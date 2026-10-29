@@ -12,6 +12,8 @@ export interface WebViewOverrideValues {
   scrollEnabled: boolean;
   disabledUserLongClickSelect: boolean;
   hapticBackEnabled?: boolean;
+  /** 键盘弹出时是否避让（Android 抬起页面）；false 时键盘直接覆盖，页面尺寸不变 */
+  keyboardAvoid: boolean;
   snapshotUri?: string;
   snapshotVisible: boolean;
   pageData: Record<string, unknown>;
@@ -20,6 +22,7 @@ export interface WebViewOverrideValues {
 export const DEFAULT_OVERRIDES: WebViewOverrideValues = {
   scrollEnabled: true,
   disabledUserLongClickSelect: false,
+  keyboardAvoid: true,
   snapshotVisible: false,
   pageData: {},
 };

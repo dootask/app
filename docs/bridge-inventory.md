@@ -70,6 +70,7 @@
 | setHapticBackEnabled(bool) | 仅 Android | ✅ X2（page.state → 原生 prop → setHapticFeedbackEnabled；Fabric / Paper 均已接线，实际振动待设备验收） |
 | setDisabledUserLongClickSelect(bool) | 仅 Android；原生消费长按事件，保留页面 CSS / contextmenu / selectstart 和 menuItems 联动 | ✅ X2（WebView 14.0.1 补丁覆盖跨域 iframe；开关和重载恢复已接线，输入框及实际长按待设备验收） |
 | setScrollEnabled(bool) | WebView prop + 可恢复的网页滚动拦截 | ✅ X1 |
+| setKeyboardAvoid(bool) | 新壳扩展（eeui 无此方法）：切换 KeyboardInset 避让；false 时键盘直接覆盖、页面尺寸不变，iOS 本来就不避让、无影响。前端 `$A.eeuiAppSetKeyboardAvoid`，项目 / 消息 / 通讯录顶部搜索框聚焦时关闭 | ✅ C（待设备验收） |
 
 ## 5. sendMessage action
 

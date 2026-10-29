@@ -194,7 +194,7 @@ export default function WebPage() {
         </Pressable>
       </View>
       {/* eeui softInputMode：nothing 不避让；resize（默认）/ pan / auto 均按 resize 处理（WebView 内 pan 与 resize 效果相近，前端无非默认调用） */}
-      <KeyboardInset style={styles.container} enabled={request.options.softInputMode !== 'nothing'}>
+      <KeyboardInset style={styles.container} enabled={request.options.softInputMode !== 'nothing' && webViewValues.keyboardAvoid}>
         <View ref={captureRef} collapsable={false} style={styles.container}>
           <BridgeWebView
             {...webViewProps}

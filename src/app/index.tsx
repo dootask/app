@@ -103,7 +103,7 @@ function ReadyMainPage({ bridgeRef: ref, webLoadedRef, webUrl }: {
   }, [ref]);
 
   return (
-    <KeyboardInset edgeToEdge style={{ flex: 1 }}>
+    <KeyboardInset edgeToEdge style={{ flex: 1 }} enabled={webViewValues.keyboardAvoid}>
       <View ref={captureRef} collapsable={false} style={{ flex: 1 }}>
         <BridgeWebView
           {...webViewProps}

@@ -104,7 +104,7 @@ test('X1 接口注册，alert 确认值与取消释放，剪贴板、常亮及�
   const h = createHarness();
   const { hasMethod, hasMessage } = h.load('bridge/dispatcher');
   for (const method of ['alert', 'toast', 'openWeb', 'keepScreenOn', 'keepScreenOff', 'keyboardHide', 'copyText', 'checkUpdate', 'shakeToEditOn', 'shakeToEditOff', 'getSafeAreaInsets', 'getDeviceInfo']) assert.ok(hasMethod('eeui', method), method);
-  for (const method of ['setUrl', 'createSnapshot', 'showSnapshot', 'hideSnapshot', 'setHapticBackEnabled', 'setDisabledUserLongClickSelect', 'setScrollEnabled']) assert.ok(hasMethod('webview', method), method);
+  for (const method of ['setUrl', 'createSnapshot', 'showSnapshot', 'hideSnapshot', 'setHapticBackEnabled', 'setDisabledUserLongClickSelect', 'setScrollEnabled', 'setKeyboardAvoid']) assert.ok(hasMethod('webview', method), method);
   for (const action of ['initApp', 'windowSize', 'updateTheme', 'callTel', 'setVibrate', 'gotoSetting', 'setUmengAlias', 'delUmengAlias', 'setPageData', 'createTarget', 'openUrl']) assert.ok(hasMessage(action), action);
   const p = h.page('one');
   h.call(p, 'eeui', 'alert', { title: '提示', message: '正文', button: '好的', cancelable: false }, 'alert-cb');
