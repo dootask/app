@@ -118,6 +118,8 @@ function ReadyMainPage({ bridgeRef: ref, webLoadedRef, webUrl }: {
           contentInset={Platform.OS === 'ios' ? { bottom: -insets.bottom } : undefined}
           // 对齐 eeui 首页 hiddenDone：隐藏 iOS 键盘上方的上一项/下一项/完成工具条
           hideKeyboardAccessoryView
+          // iOS 允许前端 focus() 直接弹出键盘（默认需用户点击），与 Android 一致，搜索页进入时可自动聚焦
+          keyboardDisplayRequiresUserAction={false}
           onCreateTarget={onCreateTarget}
           onLoadStart={(event) => {
             // Android 的 pushState（doUpdateVisitedHistory）也会触发 loadStart 且不会有 onLoad，此时 loading 为 false
