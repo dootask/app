@@ -1,0 +1,8 @@
+{
+  "name": "dootask-shared-webview",
+  "version": "1.0.0",
+  "description": "DooTask 全局唯一 WebView，可在多个页面占位之间搬运（原型）",
+  "main": "index.ts",
+  "private": true,
+  "license": "MIT"
+}

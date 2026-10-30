@@ -23,9 +23,17 @@ import './modules';
 
 export type WebViewInstance = ComponentRef<typeof WebView>;
 
+/** 页面实际用到的 WebView 控制方法；BridgeWebView 与共享 WebView（SharedBridgeWebView）都实现 */
+export interface WebViewController {
+  reload(): void;
+  goBack(): void;
+  goForward(): void;
+  injectJavaScript(js: string): void;
+}
+
 export interface BridgeWebViewHandle {
   readonly page: PageHandle | null;
-  readonly webview: WebViewInstance | null;
+  readonly webview: WebViewController | null;
 }
 
 export interface BridgeWebViewProps
@@ -39,7 +47,7 @@ export interface BridgeWebViewProps
 }
 
 /** UA 后缀需与 eeui 保持一致，后端据此识别 App（Base::isEEUIApp、UserDevice 等） */
-function userAgentSuffix(themeName: string) {
+export function userAgentSuffix(themeName: string) {
   if (Platform.OS === 'ios') {
     const idiom = Platform.isPad ? 'iPad' : 'iPhone';
     return `;system_theme/${themeName};ios_kuaifan_eeui/${APP_VERSION_NAME};idiom/${idiom}`;
@@ -49,11 +57,16 @@ function userAgentSuffix(themeName: string) {
 
 const WEB_SCHEME = /^(https?|about|data|blob|file):/i;
 
+/** 页面开始加载新地址时，只改 hash 的页内跳转仍是同一文档，无需刷新启动脚本 */
+export function isHashOnlyChange(prev: string, next: string) {
+  return next !== prev && next.split('#')[0] === prev.split('#')[0];
+}
+
 /**
  * iOS 的 RNCWebView 把无 host 的 URL 当文件走 loadFileURL，data: URL 会直接抛异常导致闪退，
  * 所以 data:text/html 统一转成 html source。
  */
-function toSource(url: string) {
+export function toSource(url: string): { uri: string } | { html: string } {
   const m = /^data:text\/html(;[^,]*)?,/i.exec(url);
   if (!m) return { uri: url };
   const body = url.slice(m[0].length);
@@ -124,8 +137,7 @@ export const BridgeWebView = forwardRef<BridgeWebViewHandle, BridgeWebViewProps>
       const next = e.nativeEvent.url || '';
       const prev = loadingUrl.current;
       loadingUrl.current = next;
-      const hashOnly = next !== prev && next.split('#')[0] === prev.split('#')[0];
-      if (!hashOnly) setInjected(getInjectedScript(info));
+      if (!isHashOnlyChange(prev, next)) setInjected(getInjectedScript(info));
       rest.onLoadStart?.(e);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps

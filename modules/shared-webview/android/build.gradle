@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.sharedwebview'
+version = '1.0.0'
+
+android {
+  namespace 'expo.modules.sharedwebview'
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // 文档开始脚本（addDocumentStartJavaScript），版本与 react-native-webview 一致
+  implementation "androidx.webkit:webkit:1.14.0"
+}

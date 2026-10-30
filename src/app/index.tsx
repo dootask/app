@@ -5,6 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BridgeWebView, type BridgeWebViewHandle } from '../bridge/BridgeWebView';
+import { SharedBridgeWebView } from '../bridge/SharedBridgeWebView';
 import { usePageActive } from '../bridge/hooks';
 import { handleBackPress } from '../bridge/navigation';
 import { SnapshotOverlay, usePageWebViewOverrides } from '../bridge/modules/webview/overrides';
@@ -12,7 +13,11 @@ import type { PageInfo } from '../bridge/protocol';
 import { FIRST_PAGE_NAME } from '../config';
 import { clearAllNotifications, refreshNotificationPermission } from '../features/notifications';
 import { usePushClickHandler } from '../features/push';
+import { SHARED_WEBVIEW_MAIN } from '../features/shared-webview/flag';
 import { ensureAppUniqueId, KeyboardInset, migrateLegacyCaches, useDeepLinkHandler, useLocalWebReady } from '../native';
+
+// 开关打开时 WebView 由原生模块常驻持有（单 WebView 搬运，见 docs/shared-webview.md）
+const MainWebView = SHARED_WEBVIEW_MAIN ? SharedBridgeWebView : BridgeWebView;
 
 /**
  * 主页面（对应 eeui pages/index.vue）：全屏 WebView 承载 DooTask 前端
@@ -105,7 +110,7 @@ function ReadyMainPage({ bridgeRef: ref, webLoadedRef, webUrl }: {
   return (
     <KeyboardInset edgeToEdge style={{ flex: 1 }} enabled={webViewValues.keyboardAvoid}>
       <View ref={captureRef} collapsable={false} style={{ flex: 1 }}>
-        <BridgeWebView
+        <MainWebView
           {...webViewProps}
           ref={ref}
           info={info}

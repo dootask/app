@@ -7,6 +7,7 @@ import { useBridgeRuntime } from '../bridge/hooks';
 import { useAppTheme } from '../bridge/messages/theme';
 import { ToastHost } from '../bridge/modules/eeui/ToastHost';
 import MeetingOverlay from '../features/meeting/MeetingOverlay';
+import { SharedWebViewParkHost } from '../features/shared-webview/ParkHost';
 import { useDeviceOrientation, useWindowState } from '../native';
 
 export default function RootLayout() {
@@ -18,6 +19,8 @@ export default function RootLayout() {
   return (
     <KeyboardProvider>
       <StatusBar style={themeName === 'dark' ? 'light' : 'dark'} />
+      {/* 单 WebView 搬运原型的停靠位，须在 Stack 之前渲染以位于最底层 */}
+      <SharedWebViewParkHost />
       <Stack
         screenOptions={{
           headerShown: false,

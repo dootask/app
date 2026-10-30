@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.INTERNET" />
+
+  <application>
+    <!-- 网页文件选择里拍照/录像的输出文件 -->
+    <provider
+      android:name="expo.modules.sharedwebview.SharedWebViewFileProvider"
+      android:authorities="${applicationId}.sharedwebview.fileprovider"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/shared_webview_file_paths" />
+    </provider>
+  </application>
+</manifest>

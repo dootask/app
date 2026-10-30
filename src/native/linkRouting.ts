@@ -4,7 +4,7 @@ export function isFrontendDeepLink(link: string): boolean {
   try {
     const url = new URL(link);
     const route = `${url.hostname}${url.pathname}`.replace(/^\/+|\/+$/g, '');
-    return route !== 'bridge-test' && route !== 'dev-eval';
+    return route !== 'bridge-test' && route !== 'dev-eval' && route !== 'shared-web-test' && route !== 'shared-native-test';
   } catch {
     // 旧版链接可能不是标准 URL，交给前端解析并避免进入未匹配路由。
     return true;
