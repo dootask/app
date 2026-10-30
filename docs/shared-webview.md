@@ -44,6 +44,17 @@
 - 系统返回键：壳先问网页能否层内返回
 - 网页 → 壳"打开原生页"的统一入口（替代原型的按钮）
 
+进度（2026-10-30 代码完成，iOS 真机验收通过，Android 待补测）：
+
+- 层状态：网页回报 `{type:'state', history, dialogId, taskId}`（路由变化、会话/任务开关时），协调器存进 `H5Layer`；换层时 `__shellNavigate({history, dialogId, taskId, depth}, token)` 恢复路由并经 `openTask` / `openDialog` 开关任务和会话（传 0 即关闭）。其他 iView 弹框不跟层，换层不处理。
+- 层内历史：拦截 `router.replace`，replace 替换最后一条而不是追加。壳内 `goBack` 改按层内历史后退（`router.replace` 到上一条），不再用 `router.back()`，否则换层后浏览器历史与层不一致，会退到别的层的路由。
+- 返回：上层 H5（`depth > 0`）在层底时网页发 `{type:'exitLayer'}`，协调器 `router.back()` 弹出层页面；`Back.vue` 的 `canBack` 在上层恒为真，不会回桌面。
+  - Android：层页面获得焦点时接管返回键，经主页面的桥接页面交给网页（与主页面同一套 `eeuiAppSetPageBackPressed`）。
+  - iOS：层页面只在层底（无层内历史、无会话/任务）时启用原生侧滑；此时网页的边缘滑动让出，避免两边同时返回。
+- 网页启动或重载时协调器调 `__shellSetup({depth, nativePages})` 告知层深度和可打开的原生页。
+- 打开原生页：网页 `shellOpenNative(name, params)`，名称不在 `nativePages` 里返回 false，调用方继续走网页逻辑；协调器按 `NATIVE_PAGES` 映射路由，目前只有 `test`（原生测试页），阶段 3 加真实页面。
+- 按层区分 iOS inset、键盘工具条等设置暂不做：这些设置目前只有主页面在下发，等阶段 3 有真实层页面再按需加。
+
 ### 阶段 3：第一个原生页
 
 候选：任务详情（数据结构清晰、弹窗形态，适合先行）或聊天（价值最高、复杂度最高：消息列表、输入、文件、实时推送）。原生页需要的基础：登录 token 与 API 调用、WebSocket 数据共享方式（原生自连或经网页转发）、深链/推送直达。

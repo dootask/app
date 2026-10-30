@@ -160,9 +160,9 @@ export const SharedBridgeWebView = forwardRef<BridgeWebViewHandle, SharedBridgeW
   }, [mod, keyboardDisplayRequiresUserAction]);
 
   useEffect(() => {
-    registerMainLayer(hostId);
+    registerMainLayer(hostId, info.pageName);
     void mod.setActiveHost(hostId);
-  }, [mod, hostId]);
+  }, [mod, hostId, info.pageName]);
 
   useEffect(() => {
     if (loadedUrl === url) return;

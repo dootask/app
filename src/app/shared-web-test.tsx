@@ -1,11 +1,21 @@
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SharedWebViewHost as Host } from '../../modules/shared-webview';
 import { SHARED_WEB_TEST_HTML } from '../devtools/sharedWebTestHtml';
-import { bootRootLayer, cancelCloseH5Layer, isMainLayerActive, nextHostId, scheduleCloseH5Layer } from '../features/shared-webview/coordinator';
+import { handleBackPress } from '../bridge/navigation';
+import {
+  bootRootLayer,
+  cancelCloseH5Layer,
+  getMainPage,
+  isMainLayerActive,
+  isTopLayerAtBottom,
+  nextHostId,
+  scheduleCloseH5Layer,
+  subscribeLayers,
+} from '../features/shared-webview/coordinator';
 import { useLocalWebReady } from '../native';
 
 /**
@@ -37,9 +47,21 @@ export default function SharedWebTestPage() {
     return () => scheduleCloseH5Layer(hostId);
   }, [hostId]);
 
+  // 返回先交网页层内处理（关弹窗、层内后退），到底时网页回 exitLayer 由协调器弹出本页；
+  // 网页没接管返回键时（未加载完等）返回 false，走默认出栈
+  useFocusEffect(useCallback(() => {
+    if (isRoot) return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => handleBackPress(getMainPage()));
+    return () => sub.remove();
+  }, [isRoot]));
+
+  // iOS 侧滑：层内还能后退时交给网页自己的边缘滑动返回，到底才启用原生侧滑退出本层
+  const [atBottom, setAtBottom] = useState(isTopLayerAtBottom);
+  useEffect(() => subscribeLayers(() => setAtBottom(isTopLayerAtBottom())), []);
+
   return (
     <SafeAreaView style={styles.page} edges={['top', 'bottom']}>
-      <Stack.Screen options={{ gestureEnabled: true }} />
+      <Stack.Screen options={{ gestureEnabled: isRoot || atBottom }} />
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={12}>
           <Text style={styles.back}>‹ 返回</Text>

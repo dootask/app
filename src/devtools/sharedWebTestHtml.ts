@@ -52,8 +52,8 @@ function inner() {
 function innerBack() { if (history_.length > 1) { history_.pop(); render(); post({type: 'route', history: history_}); } }
 function log(t) { document.getElementById('log').textContent = new Date().toISOString().slice(11, 23) + ' ' + t; }
 // 壳调用：切到某一层记录的路由历史，渲染并真正绘制后回 ready（双 rAF 保证已提交一帧）
-window.__shellNavigate = function (history, token) {
-  history_ = history.slice(); render(); log('navigate ' + history_[history_.length - 1]);
+window.__shellNavigate = function (state, token) {
+  history_ = (Array.isArray(state) ? state : state.history).slice(); render(); log('navigate ' + history_[history_.length - 1]);
   requestAnimationFrame(function () { requestAnimationFrame(function () { post({type: 'ready', token: token}); }); });
 };
 (function tick() { frames++; document.getElementById('frames').textContent = frames; requestAnimationFrame(tick); })();
