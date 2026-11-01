@@ -4,9 +4,12 @@ import { Alert, Linking, Platform } from 'react-native';
 
 import { registerMessage, registerModule } from '../../bridge/dispatcher';
 import { getPage, type PageHandle } from '../../bridge/pages';
+import { getMainPage } from '../shared-webview/coordinator';
 import { getLatestPhoto } from './latestPhoto';
 import { fileUri, parsePictures, parseScannerOptions } from './params';
-import { addRequest, createScanner, findRequest, removeRequest, type MediaRequest, type ScannerRequest } from './requests';
+import {
+  addRequest, createScanner, findRequest, removeRequest, type MediaRequest, type PictureRequest, type ScannerRequest, type VideoRequest,
+} from './requests';
 import { cancelUploadPhoto, uploadPhoto } from './upload';
 
 function pushRequest(page: PageHandle, request: MediaRequest, id = addRequest(page, request)) {
@@ -60,3 +63,9 @@ registerMessage('videoPreview', (page, payload) => {
   if (typeof payload.path !== 'string' || !payload.path) return;
   pushRequest(page, { kind: 'video', path: fileUri(payload.path), language: String(payload.language ?? ''), users: 0 });
 });
+
+/** 原生页打开图片画廊或视频播放；请求挂在主页面上，预览页关闭后释放 */
+export function openMediaPreview(request: Omit<PictureRequest, 'users'> | Omit<VideoRequest, 'users'>) {
+  const page = getMainPage();
+  if (page) pushRequest(page, { ...request, users: 0 });
+}

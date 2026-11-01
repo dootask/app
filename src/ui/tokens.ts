@@ -1,0 +1,150 @@
+import { Platform, type TextStyle } from 'react-native';
+
+import { useAppTheme } from '../bridge/messages/theme';
+
+/** 原生页面设计 token，取值见 docs/native-ui-spec.md。页面只引用这里，不写颜色字面量。 */
+
+const light = {
+  bg: '#F2F3F5',
+  surface: '#FFFFFF',
+  surface2: '#F7F8FA',
+  fill: '#F0F1F3',
+  fillPressed: '#E6E7EA',
+  separator: '#E5E6EB',
+  text: '#1F2329',
+  text2: '#646A73',
+  text3: '#8F959E',
+  text4: '#BBBFC4',
+  overlay: 'rgba(0,0,0,0.4)',
+  primary: '#84C56A',
+  primaryText: '#4F9A37',
+  primarySoft: '#EDF7E8',
+  rowHighlight: 'rgba(132,197,106,0.14)',
+  danger: '#F04A4A',
+  warning: '#F5A524',
+  link: '#2F7AE5',
+  online: '#34C759',
+  badge: '#F04A4A',
+  bubbleIn: '#FFFFFF',
+  bubbleInText: '#1F2329',
+  bubbleInMeta: '#8F959E',
+  bubbleOut: '#D9F2CC',
+  bubbleOutText: '#1F2329',
+  bubbleOutMeta: '#5E8A4E',
+  /** 气泡里的二级块（引用、代码、表情回应）：叠在气泡底色上 */
+  bubbleOverlay: 'rgba(0,0,0,0.05)',
+  /** 图片上的时间等浮层 */
+  mediaScrim: 'rgba(0,0,0,0.45)',
+};
+
+export type Colors = typeof light;
+
+const dark: Colors = {
+  bg: '#000000',
+  surface: '#1C1C1E',
+  surface2: '#2C2C2E',
+  fill: '#2C2C2E',
+  fillPressed: '#3A3A3C',
+  separator: '#38383A',
+  text: '#F2F2F2',
+  text2: '#AEAEB2',
+  text3: '#7C7C80',
+  text4: '#545458',
+  overlay: 'rgba(0,0,0,0.6)',
+  primary: '#84C56A',
+  primaryText: '#9AD682',
+  primarySoft: '#1F2D1A',
+  rowHighlight: 'rgba(132,197,106,0.22)',
+  danger: '#FF6961',
+  warning: '#FFB340',
+  link: '#5B9CF0',
+  online: '#30D158',
+  badge: '#FF453A',
+  bubbleIn: '#1C1C1E',
+  bubbleInText: '#F2F2F2',
+  bubbleInMeta: '#7C7C80',
+  bubbleOut: '#2B4A22',
+  bubbleOutText: '#F2F2F2',
+  bubbleOutMeta: '#9CC28C',
+  bubbleOverlay: 'rgba(255,255,255,0.08)',
+  mediaScrim: 'rgba(0,0,0,0.55)',
+};
+
+/** 无图头像底色 */
+export const avatarColors = {
+  group: {
+    department: '#5BC7B0',
+    project: '#6E99EB',
+    task: '#9B96DF',
+    okr: '#9B96DF',
+    default: '#61B2F9',
+  },
+  bot: '#61B2F9',
+  // 用户头像按 userid / 名称哈希取其一：低饱和底配白字
+  user: ['#7BA7D9', '#8FC1A9', '#D9A27B', '#B49AD6', '#D98F9F', '#7FBFC9', '#C9B26F', '#9AA6B8'],
+};
+
+/** 消息卡片里的图标色块（文件类型、位置、会议），两种主题通用，配白色图标 */
+export const tileColors = {
+  pdf: '#E8584F',
+  doc: '#4A86E8',
+  sheet: '#3BA55C',
+  slide: '#EE8A3C',
+  archive: '#B58A4C',
+  image: '#9B7BE0',
+  video: '#E05A8A',
+  audio: '#2FB5A9',
+  code: '#6B7A90',
+  other: '#8F959E',
+  location: '#F0883E',
+  meeting: '#4A86E8',
+};
+
+const font = (fontSize: number, lineHeight: number, fontWeight: TextStyle['fontWeight']): TextStyle => ({ fontSize, lineHeight, fontWeight });
+
+export const typography = {
+  title1: font(22, 28, '700'),
+  title2: font(17, 22, '600'),
+  body: font(16, 22, '400'),
+  callout: font(15, 20, '400'),
+  subhead: font(14, 19, '400'),
+  footnote: font(13, 18, '400'),
+  caption: font(12, 16, '400'),
+  caption2: font(11, 13, '500'),
+};
+
+export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, page: 16 };
+
+export const radius = {
+  bubble: 18,
+  bubbleTight: 6,
+  card: 12,
+  block: 10,
+  image: 12,
+  sheet: Platform.OS === 'ios' ? 14 : 28,
+  pill: 999,
+};
+
+export const size = {
+  navBar: 52,
+  touch: Platform.OS === 'ios' ? 44 : 48,
+  rowSingle: 52,
+  rowDouble: 64,
+};
+
+/** 等宽字体（代码） */
+export const monoFont = Platform.OS === 'ios' ? 'Menlo' : 'monospace';
+
+export const pressed = { iconOpacity: 0.5, primaryOpacity: 0.85 };
+
+export type ThemeName = 'light' | 'dark';
+
+export function colorsFor(themeName: ThemeName): Colors {
+  return themeName === 'dark' ? dark : light;
+}
+
+/** 跟随应用主题（网页里选的主题，未选时跟随系统） */
+export function useColors(): Colors {
+  const { themeName } = useAppTheme();
+  return colorsFor(themeName === 'dark' ? 'dark' : 'light');
+}

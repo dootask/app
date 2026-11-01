@@ -1,0 +1,75 @@
+import type { ReactNode } from 'react';
+
+/** 一条消息；data 由使用方定义，库只读 id、时间与作者 */
+export interface ChatMessage<T = unknown> {
+  id: string;
+  /** 毫秒时间戳，用于日期分隔 */
+  createdAt: number;
+  authorId: string;
+  data: T;
+}
+
+export interface MessageRenderInfo<T> {
+  message: ChatMessage<T>;
+  /** 时间上更早的相邻消息 */
+  older?: ChatMessage<T>;
+  /** 时间上更新的相邻消息 */
+  newer?: ChatMessage<T>;
+  isOwn: boolean;
+}
+
+export interface ScrollToBottomInfo {
+  /** 离开底部后新到的消息数 */
+  newCount: number;
+}
+
+export interface ChatViewProps<T> {
+  /** 按时间倒序：下标 0 为最新 */
+  messages: readonly ChatMessage<T>[];
+  currentUserId: string;
+  renderMessage: (info: MessageRenderInfo<T>) => ReactNode;
+  /** 日期分隔，参数为该日第一条消息的时间戳 */
+  renderDay?: (createdAt: number) => ReactNode;
+  /** 盖在列表顶部的导航栏，列表内容从它下方滚过 */
+  header?: ReactNode;
+  /** 输入栏，内部用 ChatInput 作为输入框 */
+  composer: ReactNode;
+  /** 浮在列表底部、紧贴输入栏上方的内容（如 @ 候选），不占列表布局 */
+  accessory?: ReactNode;
+  /** 面板（表情、加号等），按名称打开；高度与键盘一致 */
+  panels?: Record<string, ReactNode>;
+  /** 还没弹出过键盘时面板的高度 */
+  defaultPanelHeight?: number;
+  /** 回到底部按钮的外观；不传则不显示按钮 */
+  renderScrollToBottom?: (info: ScrollToBottomInfo) => ReactNode;
+  /** 跳转定位时目标行的闪烁底色 */
+  highlightColor: string;
+  /** 加载中提示（顶部加载更早、底部加载更新时显示） */
+  loadingIndicator?: ReactNode;
+  hasEarlier?: boolean;
+  loadingEarlier?: boolean;
+  onLoadEarlier?: () => void;
+  /** 当前数据不含最新消息（跳转到历史位置后） */
+  hasNewer?: boolean;
+  loadingNewer?: boolean;
+  onLoadNewer?: () => void;
+  /** hasNewer 时点回到底部：使用方换成最新一页后 resolve，库再滚到底 */
+  onJumpToLatest?: () => Promise<void>;
+}
+
+export interface ChatViewHandle {
+  scrollToBottom: () => void;
+  /** 滚到指定消息并闪烁高亮；消息尚未在 messages 中时，等它出现后再滚 */
+  scrollToMessage: (id: string) => void;
+}
+
+/** 输入栏与面板按钮经 useChat() 拿到的控制接口 */
+export interface ChatController {
+  activePanel: string | null;
+  /** 打开面板；已打开同一个面板时切回键盘 */
+  togglePanel: (name: string) => void;
+  closePanel: () => void;
+  focusInput: () => void;
+  /** 收起键盘或面板；有东西被收起时返回 true（用于系统返回键） */
+  dismiss: () => boolean;
+}

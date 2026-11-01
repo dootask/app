@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
@@ -83,12 +83,13 @@ function PicturePreview({ request, dismiss, onClose }: { request: PictureRequest
 
 function VideoPreview({ path, language, dismiss, onClose }: { path: string; language: string; dismiss: SharedValue<number>; onClose: () => void }) {
   const active = useMediaActive();
-  const resume = useRef(false);
+  // 打开即播放；切走时记下是否在播，回来再续上
+  const resume = useRef(true);
+  const shown = useRef(false);
   const insets = useSafeAreaInsets();
   const player = useVideoPlayer(path, (instance) => {
     instance.loop = false;
     instance.staysActiveInBackground = false;
-    if (Platform.OS === 'android') instance.play();
   });
   const [status, setStatus] = useState(player.status);
   const strings = mediaStrings(language);
@@ -102,8 +103,9 @@ function VideoPreview({ path, language, dismiss, onClose }: { path: string; lang
 
   useEffect(() => {
     if (active) {
+      shown.current = true;
       if (resume.current) player.play();
-    } else {
+    } else if (shown.current) {
       resume.current = player.playing;
       player.pause();
     }

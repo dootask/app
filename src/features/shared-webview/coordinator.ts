@@ -1,7 +1,9 @@
 import { router } from 'expo-router';
+import { Platform } from 'react-native';
 
 import { getSharedWebViewModule, PARK_HOST_ID } from '../../../modules/shared-webview';
 import { getPage } from '../../bridge/pages';
+import { handleShellRpcMessage, notifyShellBoot } from './shellRpc';
 
 /**
  * 单 WebView 搬运的导航协调
@@ -9,6 +11,8 @@ import { getPage } from '../../bridge/pages';
  * 全局页面记录只记 H5 层：每层一个占位 hostId 和它的层状态（SPA 层内历史 + 打开的会话窗口、任务详情）。
  * 规则：WebView 永远挂在记录里最上面的 H5 层；H5 层之间至少隔一个原生页（H5 跳 H5 在层内完成）。
  * 换层时先停到 park（窗口内、被盖住）切路由并等网页回 ready，再挂到目标层，避免滑入时闪旧内容。
+ * Android 上原生页完全盖住最上层 H5 时，该页面被移出窗口，WebView 随之冻结（原生页的数据全靠它取），
+ * 此时 WebView 改停 park（见 coverTopLayer）。
  */
 
 /** 网页回报的层状态，见网页端 utils/sharedWebViewShell.js */
@@ -32,6 +36,7 @@ const READY_TIMEOUT = 800;
 /** 网页可经 shellOpenNative(name, params) 打开的原生页：名称 → 路由 */
 const NATIVE_PAGES: Record<string, string> = {
   test: '/shared-native-test',
+  dialog: '/dialog',
 };
 
 const emptyState = (history: string[] = []): LayerState => ({ history, dialogId: 0, taskId: 0 });
@@ -49,6 +54,8 @@ let bootedSource: string | null = null;
 const recentRoutes: string[] = [];
 // 主页面在桥接注册表里的页面名，上层 H5 的返回键经它转给网页
 let mainPageName: string | null = null;
+// 盖在 H5 层上的原生页，各记盖上时的层数；有原生页盖着最上层时 WebView 停 park
+const covers = new Set<{ depth: number }>();
 
 function rememberRoutes(history: string[]) {
   for (const route of history) {
@@ -99,6 +106,7 @@ function ensureListener() {
     } catch {
       return;
     }
+    if (handleShellRpcMessage(msg)) return;
     if (msg.type === 'ready' && msg.token) {
       waiters.get(msg.token)?.();
     } else if ((msg.type === 'state' || msg.type === 'route' || msg.type === 'boot') && Array.isArray(msg.history)) {
@@ -107,7 +115,10 @@ function ensureListener() {
       const top = layers[layers.length - 1];
       if (top) Object.assign(top, { history: msg.history, dialogId: Number(msg.dialogId) || 0, taskId: Number(msg.taskId) || 0 });
       // 网页启动（含重载）后重新告知层深度与可用原生页
-      if (msg.type === 'boot') void setupWeb();
+      if (msg.type === 'boot') {
+        void setupWeb();
+        notifyShellBoot();
+      }
       notify();
     } else if (msg.type === 'exitLayer') {
       // 上层 H5 在层底返回：弹出该层页面，卸载时由 scheduleCloseH5Layer 换层
@@ -122,6 +133,32 @@ function ensureListener() {
 function setupWeb() {
   const config = { depth: Math.max(layers.length - 1, 0), nativePages: Object.keys(NATIVE_PAGES) };
   return requireModule().evaluate(`window.__shellSetup&&window.__shellSetup(${JSON.stringify(config)});true;`);
+}
+
+/** WebView 此刻应挂的占位：最上层 H5，或被原生页盖住时的 park */
+function targetHostId(): string {
+  const top = layers[layers.length - 1];
+  if (!top) return PARK_HOST_ID;
+  for (const cover of covers) {
+    if (cover.depth === layers.length) return PARK_HOST_ID;
+  }
+  return top.hostId;
+}
+
+/**
+ * 原生页已完全盖住最上层 H5（Android 上在入场动画结束后调用）：WebView 停到 park，保持在窗口内继续运行。
+ * 原生页出场前调用返回的函数，WebView 回到 H5 层（Android 搬走时留有快照，出场动画期间不会露空）。
+ * iOS 被盖住的页面不会移出窗口，无需处理。
+ */
+export function coverTopLayer(): () => void {
+  if (Platform.OS !== 'android') return () => {};
+  const cover = { depth: layers.length };
+  covers.add(cover);
+  void requireModule().setActiveHost(targetHostId());
+  return () => {
+    if (!covers.delete(cover)) return;
+    void requireModule().setActiveHost(targetHostId());
+  };
 }
 
 /** 最上层 H5 是否已到底（无层内历史、无打开的会话或任务），此时返回即退出该层 */
@@ -250,6 +287,6 @@ async function closeH5Layer(hostId: string): Promise<TransferResult | null> {
     return null;
   }
   const readyMs = await navigateParked(top, layers.length - 1);
-  await requireModule().setActiveHost(top.hostId);
+  await requireModule().setActiveHost(targetHostId());
   return { readyMs };
 }

@@ -1,0 +1,308 @@
+import { MessagesContainer, defaultLightTheme, ChatContext, type IChatContext, type IMessage, type MessageProps, type DayProps } from '@kesha-antonov/react-native-chat';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+import type { FlatList } from 'react-native-gesture-handler';
+import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, type SharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
+
+import { createStore, useStore, type Store } from './store';
+import type { ChatMessage, MessageRenderInfo } from './types';
+
+/**
+ * 消息列表：倒置列表（偏移 0 即底部），渲染引擎目前用 kesha 的 MessagesContainer。
+ * 对外只暴露本库自己的类型，换引擎不影响使用方。
+ *
+ * 引擎把传入的所有 props 交给每一行并按引用比较，所以传给它的东西必须引用稳定：
+ * 回调经 latest ref 读最新值，顶部留白、加载态、高亮经 store 只通知订阅它的组件。
+ */
+
+interface Row<T> extends IMessage {
+  chat: ChatMessage<T>;
+}
+
+// 离底部多远以内算「在底部」：新消息自动跟随、隐藏回到底部按钮
+const AT_BOTTOM_THRESHOLD = 80;
+/** 定位滚动多久算停下 */
+const LOCATE_SETTLE = 800;
+/** 离边缘不到几屏时加载下一页（与 onStartReachedThreshold / onEndReachedThreshold 一致） */
+const EDGE_THRESHOLD = 0.5;
+
+// kesha 内部组件从 ChatContext 取主题，只需要把列表底色置为透明，背景由使用方决定
+const theme = { ...defaultLightTheme, colors: { ...defaultLightTheme.colors, background: 'transparent' } };
+const chatContext: IChatContext = {
+  getLocale: () => 'zh',
+  getIsRTL: () => false,
+  actionSheet: () => ({ showActionSheetWithOptions: () => {} }),
+  getColorScheme: () => null,
+  getTheme: () => theme,
+};
+
+const rowCache = new WeakMap<ChatMessage<unknown>, Row<unknown>>();
+function toRow<T>(message: ChatMessage<T>): Row<T> {
+  let row = rowCache.get(message) as Row<T> | undefined;
+  if (!row) {
+    row = { _id: message.id, text: '', createdAt: message.createdAt, user: { _id: message.authorId }, chat: message };
+    rowCache.set(message, row);
+  }
+  return row;
+}
+
+interface Edges {
+  topInset: number;
+  loadingEarlier: boolean;
+  loadingNewer: boolean;
+}
+
+export interface MessageListHandle {
+  scrollToBottom: (animated?: boolean) => void;
+  scrollToMessage: (id: string) => void;
+}
+
+interface MessageListProps<T> {
+  messages: readonly ChatMessage<T>[];
+  currentUserId: string;
+  renderMessage: (info: MessageRenderInfo<T>) => ReactNode;
+  renderDay?: (createdAt: number) => ReactNode;
+  highlightColor: string;
+  loadingIndicator?: ReactNode;
+  /** 列表最顶端额外留白：内容整体被底部区域顶起时，保证最早的消息仍能滚到可见处 */
+  topInset: number;
+  hasEarlier?: boolean;
+  loadingEarlier?: boolean;
+  onLoadEarlier?: () => void;
+  hasNewer?: boolean;
+  loadingNewer?: boolean;
+  onLoadNewer?: () => void;
+  onAtBottomChange: (atBottom: boolean) => void;
+  /** 为真时在 UI 线程锁住滚动（拖动键盘期间，见 useBottomInset） */
+  scrollLocked: SharedValue<boolean>;
+}
+
+function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageListHandle>) {
+  const { messages, currentUserId, renderMessage, renderDay, highlightColor, loadingIndicator, hasNewer } = props;
+  const latest = useRef(props);
+  useLayoutEffect(() => {
+    latest.current = props;
+  });
+
+  const listRef = useRef<FlatList<Row<T>>>(null);
+  const highlight = useMemo(() => createStore<string | null>(null), []);
+  const edges = useMemo(() => createStore<Edges>({ topInset: 0, loadingEarlier: false, loadingNewer: false }), []);
+  const { topInset, hasEarlier, loadingEarlier, loadingNewer } = props;
+  // 加载提示只在那一端确实还有数据时显示：回到最新后旧的加载请求可能还没结束，
+  // 提示若留在最新一页底部，结束时整页会跟着下沉一个提示的高度
+  useLayoutEffect(() => {
+    edges.set({ topInset, loadingEarlier: !!(hasEarlier && loadingEarlier), loadingNewer: !!(hasNewer && loadingNewer) });
+  }, [edges, topInset, hasEarlier, loadingEarlier, hasNewer, loadingNewer]);
+
+  const rows = useMemo(() => messages.map(toRow), [messages]);
+  const rowsRef = useRef(rows);
+  useLayoutEffect(() => {
+    rowsRef.current = rows;
+  }, [rows]);
+  const atBottom = useRef(true);
+  // 在底部时关掉 maintainVisibleContentPosition：新消息插在偏移 0 处自然出现在底部。
+  // 不用系统的 autoscrollToTopThreshold：Android 上它先平移保持位置再平滑滚回 0，平滑滚动会被紧接着的挂载打断而停在半路
+  const [following, setFollowing] = useState(true);
+  // 显示过不含最新消息的数据后一直保持位置，直到回到底部：hasNewer 变为 false 的那次提交
+  // 正是新一页插在下标 0（如跳转后补齐了中间的缺口），此时仍要保持，否则目标被顶出可视区
+  const [holdPosition, setHoldPosition] = useState(!!hasNewer);
+  if (hasNewer && !holdPosition) setHoldPosition(true);
+  // 离开底部时调用过 scrollToBottom（如发送）：内容变化后再直接跳到底，因为滚动途中的挂载会打断平滑滚动
+  const followNext = useRef(false);
+
+  const user = useMemo(() => ({ _id: currentUserId }), [currentUserId]);
+
+  // 等待定位的消息：不在当前数据里时，数据更新后再试
+  const pendingTarget = useRef<string | null>(null);
+  const retries = useRef(0);
+  // 定位途中不触发分页：换窗口后列表先停在偏移 0，滚到目标前就会碰到边缘，
+  // 补回的一页会把目标顶走。从发起定位到滚动停下（或用户拖动）为止
+  const locatingUntil = useRef(0);
+  const locating = () => pendingTarget.current !== null || Date.now() < locatingUntil.current;
+  // 被压下的边缘回调列表不会再补发：停下后按最后一次滚动的位置自己补查
+  const metrics = useRef({ offset: 0, content: 0, viewport: 0 });
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
+  const checkEdges = useCallback(() => {
+    if (locating()) return;
+    const p = latest.current;
+    const { offset, content, viewport } = metrics.current;
+    if (p.hasNewer && !p.loadingNewer && offset < viewport * EDGE_THRESHOLD) p.onLoadNewer?.();
+    if (p.hasEarlier && !p.loadingEarlier && content - viewport - offset < viewport * EDGE_THRESHOLD) p.onLoadEarlier?.();
+  }, []);
+
+  const scrollToIndex = useCallback((index: number, id: string) => {
+    locatingUntil.current = Date.now() + LOCATE_SETTLE;
+    clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(checkEdges, LOCATE_SETTLE + 50);
+    listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+    highlight.set(null);
+    setTimeout(() => highlight.set(id), 250);
+  }, [highlight, checkEdges]);
+
+  const tryPendingTarget = useCallback(() => {
+    const id = pendingTarget.current;
+    if (!id) return;
+    const index = rowsRef.current.findIndex((r) => r._id === id);
+    if (index < 0) return;
+    pendingTarget.current = null;
+    retries.current = 0;
+    scrollToIndex(index, id);
+  }, [scrollToIndex]);
+
+  useEffect(tryPendingTarget, [rows, tryPendingTarget]);
+
+  useImperativeHandle(ref, () => ({
+    scrollToBottom: (animated = true) => {
+      if (!atBottom.current) {
+        followNext.current = true;
+        // 先关掉保持位置，否则随后插入的消息会被它平移到可视区外
+        setFollowing(true);
+      }
+      listRef.current?.scrollToOffset({ offset: 0, animated });
+    },
+    scrollToMessage: (id) => {
+      pendingTarget.current = id;
+      tryPendingTarget();
+    },
+  }), [tryPendingTarget]);
+
+  const { scrollLocked } = props;
+  const animatedProps = useAnimatedProps(() => ({ scrollEnabled: !scrollLocked.value }));
+
+  const listProps = useMemo(() => ({
+      animatedProps,
+      onScroll: (e: { contentOffset: { y: number }; contentSize: { height: number }; layoutMeasurement: { height: number } }) => {
+        metrics.current = { offset: e.contentOffset.y, content: e.contentSize.height, viewport: e.layoutMeasurement.height };
+        const next = e.contentOffset.y < AT_BOTTOM_THRESHOLD;
+        if (next && !latest.current.hasNewer) setHoldPosition(false);
+        if (next === atBottom.current) return;
+        atBottom.current = next;
+        if (next) followNext.current = false;
+        setFollowing(next);
+        latest.current.onAtBottomChange(next);
+      },
+      onScrollBeginDrag: () => {
+        pendingTarget.current = null;
+        locatingUntil.current = 0;
+      },
+      onEndReached: () => {
+        const p = latest.current;
+        if (locating()) return;
+        if (p.hasEarlier && !p.loadingEarlier) p.onLoadEarlier?.();
+      },
+      onEndReachedThreshold: EDGE_THRESHOLD,
+      onStartReached: () => {
+        const p = latest.current;
+        if (locating()) return;
+        if (p.hasNewer && !p.loadingNewer) p.onLoadNewer?.();
+      },
+      onStartReachedThreshold: EDGE_THRESHOLD,
+      // 目标行还没渲染过、高度未知：先按平均高度滚到附近，等它渲染后再精确定位
+      onScrollToIndexFailed: (info: { index: number; averageItemLength: number }) => {
+        if (retries.current >= 5) {
+          retries.current = 0;
+          return;
+        }
+        retries.current += 1;
+        listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
+        const id = rowsRef.current[info.index]?._id;
+        setTimeout(() => {
+          if (typeof id === 'string') scrollToIndex(info.index, id);
+        }, 100);
+      },
+      // 离开底部时新消息插入在下标 0 也保持阅读位置；在底部或数据不含最新消息时见上方 following
+      maintainVisibleContentPosition: following && !holdPosition ? undefined : { minIndexForVisible: 0 },
+      onContentSizeChange: () => {
+        if (!followNext.current) return;
+        followNext.current = false;
+        // 不用动画：平滑滚动同样会被随后的挂载打断
+        listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      },
+      contentContainerStyle: styles.content,
+      // 倒置列表：Footer 在视觉顶端，Header 在视觉底端
+      ListFooterComponent: <TopEdge store={edges} indicator={loadingIndicator} />,
+      ListHeaderComponent: <BottomEdge store={edges} indicator={loadingIndicator} />,
+  }), [animatedProps, following, holdPosition, edges, loadingIndicator, scrollToIndex]);
+
+  const renderRow = useCallback((p: MessageProps<Row<T>>) => {
+    const { currentMessage, previousMessage, nextMessage } = p;
+    return (
+      <HighlightRow store={highlight} id={currentMessage.chat.id} color={highlightColor}>
+        {renderMessage({
+          message: currentMessage.chat,
+          older: previousMessage?.chat,
+          newer: nextMessage?.chat,
+          isOwn: currentMessage.chat.authorId === currentUserId,
+        })}
+      </HighlightRow>
+    );
+  }, [highlight, highlightColor, renderMessage, currentUserId]);
+
+  const renderDayRow = useMemo(
+    () => renderDay && ((p: DayProps) => renderDay(typeof p.createdAt === 'number' ? p.createdAt : p.createdAt.getTime())),
+    [renderDay],
+  );
+
+  return (
+    <ChatContext.Provider value={chatContext}>
+      <MessagesContainer<Row<T>>
+        forwardRef={listRef as React.RefObject<FlatList<Row<T>>>}
+        messages={rows}
+        user={user}
+        isInverted
+        isDayAnimationEnabled={false}
+        isScrollToBottomEnabled={false}
+        renderMessage={renderRow}
+        renderDay={renderDayRow}
+        listProps={listProps}
+      />
+    </ChatContext.Provider>
+  );
+}
+
+export const MessageList = forwardRef(MessageListInner) as <T>(
+  props: MessageListProps<T> & { ref?: React.Ref<MessageListHandle> },
+) => React.ReactElement;
+
+function TopEdge({ store, indicator }: { store: Store<Edges>; indicator: ReactNode }) {
+  const topInset = useStore(store, (s) => s.topInset);
+  const loading = useStore(store, (s) => s.loadingEarlier);
+  return <View style={{ paddingTop: topInset }}>{loading ? indicator : null}</View>;
+}
+
+function BottomEdge({ store, indicator }: { store: Store<Edges>; indicator: ReactNode }) {
+  const loading = useStore(store, (s) => s.loadingNewer);
+  return loading ? <>{indicator}</> : null;
+}
+
+/** 跳转定位后目标行闪两下再淡出 */
+function HighlightRow({ store, id, color, children }: { store: Store<string | null>; id: string; color: string; children: ReactNode }) {
+  const active = useStore(store, (s) => s === id);
+  const opacity = useSharedValue(0);
+
+  useEffect(() => {
+    if (!active) return;
+    opacity.value = withSequence(
+      withTiming(1, { duration: 150 }),
+      withTiming(0.35, { duration: 200 }),
+      withTiming(1, { duration: 200 }),
+      withDelay(300, withTiming(0, { duration: 500 })),
+    );
+    const timer = setTimeout(() => store.set(null), 1350);
+    return () => clearTimeout(timer);
+  }, [active, opacity, store]);
+
+  const overlayStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+
+  return (
+    <View>
+      {active && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: color }, overlayStyle]} />}
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { paddingVertical: 8 },
+});

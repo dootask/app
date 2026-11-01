@@ -1,0 +1,9 @@
+import { TextInput, type TextInputProps } from 'react-native';
+
+import { INPUT_NATIVE_ID, useChatContextValue } from './context';
+
+/** 输入框：外观由使用方定，焦点与键盘联动由 ChatView 接管 */
+export function ChatInput(props: Omit<TextInputProps, 'nativeID'>) {
+  const { inputRef } = useChatContextValue();
+  return <TextInput {...props} ref={inputRef} nativeID={INPUT_NATIVE_ID} />;
+}

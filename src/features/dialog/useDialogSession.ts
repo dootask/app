@@ -1,0 +1,532 @@
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+
+import type { ChatMessage } from '../../../packages/chat-ui/src';
+import { onShellBoot, onShellEvent, shellRequest } from '../shared-webview/shellRpc';
+import { sameCompose, type ComposeValue } from './composer/compose';
+import { deleteRecord, recordBase64, type LocalRecord } from './record';
+import type { ReplyInfo, WebDialog, WebMember, WebMsg, WebUser } from './message/types';
+import { cancelUpload, uploadFile, UploadCancelled, type LocalFile, type UploadTarget } from './upload';
+
+/**
+ * 原生会话页的数据：经共享 WebView 向网页端 store 取（网页端见 utils/sharedWebViewDialog.js，协议见 docs/chat-rewrite/bridge.md）
+ * 打开时拿到缓存里的数据立即显示，之后由网页推送增量；发送中的消息由原生自己持有，成功后换成网页回传的消息。
+ * 文件消息由原生上传（文件在原生侧），成功后把接口返回的消息交给网页存入缓存。
+ */
+
+interface DialogUpdate {
+  session: string;
+  dialog?: WebDialog;
+  users?: WebUser[];
+  upsert?: WebMsg[];
+  remove?: number[];
+  /** 打开后的最新一页已取回 */
+  synced?: boolean;
+  error?: string;
+}
+
+interface OpenResult {
+  userId: number;
+  dialog: WebDialog | null;
+  users: WebUser[];
+  msgs: WebMsg[];
+  draft: ComposeValue;
+  /** 网页当前语言（原生预览页用） */
+  language: string;
+  /** 长按菜单的表情条 */
+  emojis: string[];
+}
+
+export interface SendOptions {
+  /** 回复的消息 */
+  reply?: ReplyInfo;
+  /** auto：与网页一样按内容判断是否 Markdown */
+  format?: 'auto' | 'md' | 'text';
+  /** 无声发送：对方不响铃 */
+  silence?: boolean;
+}
+
+/** 本地待发送的内容 */
+export type LocalContent = { kind: 'text'; text: string } | { kind: 'file'; file: LocalFile } | { kind: 'record'; record: LocalRecord };
+
+/** 列表里一条消息的数据：网页的消息（编辑提交中时 updating），或本地待发送的文本、文件、语音 */
+export type MsgData =
+  | { msg: WebMsg; updating: boolean; busy: boolean; pending?: undefined }
+  | { msg?: undefined; local: LocalContent; reply?: ReplyInfo; pending: 'sending' | 'failed' };
+
+/** 系统消息（标注、置顶、通知等）的 authorId：不属于任何人，也不与前后消息连成一组 */
+export const SYSTEM_AUTHOR = 'system';
+
+interface Pending {
+  localId: string;
+  content: { kind: 'text'; value: ComposeValue } | Exclude<LocalContent, { kind: 'text' }>;
+  options: SendOptions;
+  createdAt: number;
+  failed: boolean;
+}
+
+interface State {
+  opened: boolean;
+  userId: number;
+  dialog: WebDialog | null;
+  users: Record<number, WebUser>;
+  msgs: Map<number, WebMsg>;
+  pending: Pending[];
+  /** 编辑提交中的消息 */
+  updating: ReadonlySet<number>;
+  /** 转文字、翻译中的消息 */
+  busy: ReadonlySet<number>;
+  /** 首次打开时网页里的草稿 */
+  draft: ComposeValue | null;
+  language: string;
+  emojis: string[];
+  synced: boolean;
+  error: string | null;
+}
+
+type Update = Omit<DialogUpdate, 'session'>;
+
+type Action =
+  | { type: 'open'; result: OpenResult }
+  | { type: 'update'; update: Update }
+  | { type: 'error'; message: string }
+  | { type: 'pending'; item: Pending }
+  | { type: 'sent'; localId: string; update: Update }
+  | { type: 'failed'; localId: string }
+  | { type: 'discard'; localId: string }
+  | { type: 'updating'; id: number; on: boolean; update?: Update }
+  | { type: 'busy'; id: number; on: boolean }
+  | { type: 'emojis'; emojis: string[] };
+
+const initialState: State = {
+  opened: false, userId: 0, dialog: null, users: {}, msgs: new Map(), pending: [], updating: new Set(), busy: new Set(), draft: null, language: '', emojis: [], synced: false, error: null,
+};
+
+function applyUpdate(state: State, update: Update): State {
+  let { msgs, users, dialog, synced, error } = state;
+  if (update.upsert?.length || update.remove?.length) {
+    msgs = new Map(msgs);
+    update.upsert?.forEach((msg) => msgs.set(msg.id, msg));
+    update.remove?.forEach((id) => msgs.delete(id));
+  }
+  if (update.users?.length) {
+    users = { ...users };
+    update.users.forEach((user) => {
+      users[user.userid] = user;
+    });
+  }
+  if (update.dialog) dialog = update.dialog;
+  if (update.synced) synced = true;
+  if (update.error) error = update.error;
+  return { ...state, msgs, users, dialog, synced, error };
+}
+
+function reducer(state: State, action: Action): State {
+  switch (action.type) {
+    case 'open': {
+      const { result } = action;
+      // 网页重新加载后重新打开：沿用本地待发送的消息，草稿只取第一次的
+      return applyUpdate(
+        { ...initialState, opened: true, userId: result.userId, language: result.language, emojis: result.emojis, pending: state.pending, draft: state.draft ?? result.draft },
+        { dialog: result.dialog ?? undefined, users: result.users, upsert: result.msgs },
+      );
+    }
+    case 'update':
+      return applyUpdate(state, action.update);
+    case 'error':
+      return { ...state, error: action.message };
+    case 'pending':
+      return { ...state, pending: [...state.pending.filter((p) => p.localId !== action.item.localId), action.item] };
+    case 'sent':
+      return applyUpdate({ ...state, pending: state.pending.filter((p) => p.localId !== action.localId) }, action.update);
+    case 'failed':
+      return { ...state, pending: state.pending.map((p) => (p.localId === action.localId ? { ...p, failed: true } : p)) };
+    case 'discard':
+      return { ...state, pending: state.pending.filter((p) => p.localId !== action.localId) };
+    case 'updating': {
+      const updating = new Set(state.updating);
+      if (action.on) updating.add(action.id);
+      else updating.delete(action.id);
+      const next = { ...state, updating };
+      return action.update ? applyUpdate(next, action.update) : next;
+    }
+    case 'busy': {
+      const busy = new Set(state.busy);
+      if (action.on) busy.add(action.id);
+      else busy.delete(action.id);
+      return { ...state, busy };
+    }
+    case 'emojis':
+      return { ...state, emojis: action.emojis };
+  }
+}
+
+/**
+ * 按 id 倒序切成连续的段：相邻两条之间有分页缺口（跳到过不在缓存里的消息）时断开
+ * 段内的 prevId / nextId 只在边界上出现，指向的消息已取回即为连上
+ */
+function segmentsOf(msgs: Map<number, WebMsg>): WebMsg[][] {
+  const segments: WebMsg[][] = [];
+  let current: WebMsg[] = [];
+  [...msgs.values()].sort((a, b) => b.id - a.id).forEach((msg) => {
+    const newer = current[current.length - 1];
+    if (newer && ((newer.prevId > 0 && newer.prevId !== msg.id) || (msg.nextId > 0 && msg.nextId !== newer.id))) {
+      segments.push(current);
+      current = [];
+    }
+    current.push(msg);
+  });
+  if (current.length > 0) segments.push(current);
+  return segments;
+}
+
+let sessionSeq = 0;
+let localSeq = 0;
+
+/** 草稿停止输入后多久保存 */
+const DRAFT_DELAY = 500;
+
+export function useDialogSession(dialogId: number) {
+  const [session] = useState(() => `${Date.now().toString(36)}-${++sessionSeq}`);
+  const [state, dispatch] = useReducer(reducer, initialState);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const [loadingNewer, setLoadingNewer] = useState(false);
+  /** 显示这条消息所在的段；null 为最新的段 */
+  const [focus, setFocus] = useState<number | null>(null);
+
+  // 草稿：停止输入后保存，离开页面时立即保存未保存的
+  const draftRef = useRef<{ saved: ComposeValue | null; next: ComposeValue | null; timer?: ReturnType<typeof setTimeout> }>({ saved: null, next: null });
+  const flushDraft = useCallback(() => {
+    const draft = draftRef.current;
+    clearTimeout(draft.timer);
+    if (!draft.next || (draft.saved && sameCompose(draft.saved, draft.next))) return;
+    draft.saved = draft.next;
+    shellRequest('dialog.saveDraft', { session, ...draft.next }).catch(() => {});
+  }, [session]);
+  const saveDraft = useCallback((value: ComposeValue) => {
+    const draft = draftRef.current;
+    draft.next = value;
+    clearTimeout(draft.timer);
+    draft.timer = setTimeout(flushDraft, DRAFT_DELAY);
+  }, [flushDraft]);
+  useEffect(() => {
+    if (state.draft && !draftRef.current.saved) draftRef.current.saved = state.draft;
+  }, [state.draft]);
+
+  useEffect(() => {
+    let alive = true;
+    const open = () => {
+      shellRequest<OpenResult>('dialog.open', { session, dialogId })
+        .then((result) => alive && dispatch({ type: 'open', result }))
+        .catch((error: Error) => alive && dispatch({ type: 'error', message: error.message }));
+    };
+    const offUpdate = onShellEvent<DialogUpdate>('dialog.update', ({ session: target, ...update }) => {
+      if (alive && target === session) dispatch({ type: 'update', update });
+    });
+    // 网页重新加载后会话订阅已丢失，重新打开
+    const offBoot = onShellBoot(open);
+    open();
+    return () => {
+      alive = false;
+      offUpdate();
+      offBoot();
+      flushDraft();
+      shellRequest('dialog.close', { session }).catch(() => {});
+    };
+  }, [session, dialogId, flushDraft]);
+
+  // 列表只显示一段连续的消息：默认最新的段，跳转后为目标所在的段（目标被删除时回到最新）
+  const segments = useMemo(() => segmentsOf(state.msgs), [state.msgs]);
+  const windowMsgs = useMemo(
+    () => (focus === null ? null : segments.find((segment) => segment.some((m) => m.id === focus))) ?? segments[0] ?? [],
+    [segments, focus],
+  );
+  const latest = windowMsgs === (segments[0] ?? windowMsgs);
+  // 按时间倒序：发送中的在最前（只在最新的段显示），其后是网页的消息
+  const messages = useMemo<ChatMessage<MsgData>[]>(() => {
+    const own = String(state.userId);
+    const pending = latest ? [...state.pending].reverse().map((p) => ({
+      id: p.localId,
+      createdAt: p.createdAt,
+      authorId: own,
+      data: {
+        local: p.content.kind === 'text' ? { kind: 'text' as const, text: p.content.value.text } : p.content,
+        reply: p.options.reply,
+        pending: p.failed ? 'failed' as const : 'sending' as const,
+      },
+    })) : [];
+    return [
+      ...pending,
+      ...windowMsgs.map((m) => ({
+        id: String(m.id),
+        createdAt: m.createdAt,
+        authorId: m.body.kind === 'system' ? SYSTEM_AUTHOR : String(m.userid),
+        data: { msg: m, updating: state.updating.has(m.id), busy: state.busy.has(m.id) },
+      })),
+    ];
+  }, [windowMsgs, latest, state.pending, state.updating, state.busy, state.userId]);
+
+  const oldest = windowMsgs[windowMsgs.length - 1];
+  const newest = windowMsgs[0];
+  const hasEarlier = state.synced && !!oldest && oldest.prevId > 0;
+  const hasNewer = !latest;
+
+  // 换段（跳转、回到最新）时作废还在路上的分页：它们的结果照常进缓存，只是不再管加载状态
+  const generation = useRef(0);
+  const loading = useRef({ earlier: false, newer: false });
+  const resetLoading = useCallback(() => {
+    generation.current += 1;
+    loading.current = { earlier: false, newer: false };
+    setLoadingEarlier(false);
+    setLoadingNewer(false);
+  }, []);
+  const page = useCallback((edge: 'earlier' | 'newer', method: string, params: Record<string, number>) => {
+    if (loading.current[edge]) return;
+    const gen = generation.current;
+    const setLoading = edge === 'earlier' ? setLoadingEarlier : setLoadingNewer;
+    loading.current[edge] = true;
+    setLoading(true);
+    shellRequest(method, { session, ...params })
+      .catch(() => {})
+      .finally(() => {
+        if (gen !== generation.current) return;
+        loading.current[edge] = false;
+        setLoading(false);
+      });
+  }, [session]);
+  const loadEarlier = useCallback(() => {
+    if (oldest) page('earlier', 'dialog.loadEarlier', { prevId: oldest.prevId });
+  }, [oldest, page]);
+  const loadNewer = useCallback(() => {
+    // 边界标记缺失（如相邻消息已删除）时从下一个 id 起取
+    if (newest) page('newer', 'dialog.loadNewer', { nextId: newest.nextId || newest.id + 1 });
+  }, [newest, page]);
+
+  /** 切到消息所在的段，不在缓存里时先取它前后的一页；resolve 是否找到（已删除的找不到），之后由调用方滚过去 */
+  const jumpTo = useCallback(async (id: number) => {
+    if (!state.msgs.has(id) && !(await shellRequest<boolean>('dialog.loadAround', { session, id }))) return false;
+    resetLoading();
+    setFocus(id);
+    return true;
+  }, [state.msgs, session, resetLoading]);
+
+  // 回到最新：换成最新的段，提交后 resolve，列表再滚到底
+  const latestResolver = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    latestResolver.current?.();
+    latestResolver.current = null;
+  }, [focus]);
+  const jumpToLatest = useCallback(() => new Promise<void>((resolve) => {
+    resetLoading();
+    if (focus === null) {
+      resolve();
+      return;
+    }
+    latestResolver.current = resolve;
+    setFocus(null);
+  }), [focus, resetLoading]);
+
+  // 收到的未读消息上报已读（网页端合并后批量请求）
+  const reported = useRef(new Set<number>());
+  useEffect(() => {
+    const ids: number[] = [];
+    for (const msg of state.msgs.values()) {
+      if (!msg.read && msg.userid !== state.userId && !reported.current.has(msg.id)) {
+        reported.current.add(msg.id);
+        ids.push(msg.id);
+      }
+    }
+    if (ids.length > 0) shellRequest('dialog.read', { session, ids }).catch(() => {});
+  }, [state.msgs, state.userId, session]);
+
+  const send = useCallback((value: ComposeValue, options: SendOptions = {}, localId = `local-${++localSeq}`) => {
+    dispatch({ type: 'pending', item: { localId, content: { kind: 'text', value }, options, createdAt: Date.now(), failed: false } });
+    const { reply, format, silence } = options;
+    shellRequest<{ update: Update }>('msg.sendText', { session, ...value, format, silence, replyId: reply?.id })
+      .then(({ update }) => dispatch({ type: 'sent', localId, update }))
+      .catch(() => dispatch({ type: 'failed', localId }));
+  }, [session]);
+
+  const sendRecord = useCallback((record: LocalRecord, options: SendOptions = {}, localId = `local-${++localSeq}`) => {
+    dispatch({ type: 'pending', item: { localId, content: { kind: 'record', record }, options, createdAt: Date.now(), failed: false } });
+    recordBase64(record.uri)
+      .then((base64) => shellRequest<{ update: Update }>('msg.sendRecord', { session, base64, duration: record.duration, replyId: options.reply?.id }))
+      .then(({ update }) => {
+        dispatch({ type: 'sent', localId, update });
+        deleteRecord(record.uri);
+      })
+      .catch(() => dispatch({ type: 'failed', localId }));
+  }, [session]);
+
+  /** 录音转文字，失败时 reject（错误信息由调用方提示） */
+  const convertRecord = useCallback(async (record: LocalRecord) => {
+    const base64 = await recordBase64(record.uri);
+    return shellRequest<string>('msg.convertRecord', { session, base64, duration: record.duration });
+  }, [session]);
+
+  // 上传请求在页面内只取一次；网页重新加载后请求头（如 fd）会变，重新取
+  const targetRef = useRef<Promise<UploadTarget> | null>(null);
+  useEffect(() => onShellBoot(() => {
+    targetRef.current = null;
+  }), []);
+  const uploadTarget = useCallback(() => {
+    targetRef.current ??= shellRequest<UploadTarget>('msg.uploadTarget', { session }).catch((error: unknown) => {
+      targetRef.current = null;
+      throw error;
+    });
+    return targetRef.current;
+  }, [session]);
+
+  /** 失败时 reject 原因（取消时为 UploadCancelled）；占位已标为失败或移除 */
+  const upload = useCallback(async (file: LocalFile, options: SendOptions, localId: string, createdAt: number) => {
+    dispatch({ type: 'pending', item: { localId, content: { kind: 'file', file }, options, createdAt, failed: false } });
+    let data: unknown;
+    try {
+      const target = await uploadTarget();
+      data = await uploadFile(localId, file, target, options.reply?.id ?? 0);
+    } catch (error) {
+      dispatch(error instanceof UploadCancelled ? { type: 'discard', localId } : { type: 'failed', localId });
+      throw error;
+    }
+    // 传完消息就已发出；网页没接上（如刚重新加载）时只移除占位，消息随会话重新打开回来
+    const sent = await shellRequest<{ update: Update }>('msg.fileSent', { session, data }).catch(() => null);
+    dispatch(sent ? { type: 'sent', localId, update: sent.update } : { type: 'discard', localId });
+  }, [session, uploadTarget]);
+
+  /** 文件大小上限（字节） */
+  const uploadLimit = useCallback(() => uploadTarget().then((target) => target.maxSize), [uploadTarget]);
+
+  /** 发送文件（每个一条消息）；有失败时 reject 第一个原因（取消的不算），由调用方提示 */
+  const sendFiles = useCallback(async (files: LocalFile[], options: SendOptions = {}) => {
+    const now = Date.now();
+    const results = await Promise.allSettled(files.map((file, index) => upload(file, options, `local-${++localSeq}`, now + index)));
+    const failure = results.find((r): r is PromiseRejectedResult => r.status === 'rejected' && !(r.reason instanceof UploadCancelled));
+    if (failure) throw failure.reason;
+  }, [upload]);
+
+  const resend = useCallback((localId: string) => {
+    const item = state.pending.find((p) => p.localId === localId);
+    if (!item) return Promise.resolve();
+    if (item.content.kind === 'text') {
+      send(item.content.value, item.options, localId);
+      return Promise.resolve();
+    }
+    if (item.content.kind === 'record') {
+      sendRecord(item.content.record, item.options, localId);
+      return Promise.resolve();
+    }
+    return upload(item.content.file, item.options, localId, item.createdAt).catch((error: unknown) => {
+      if (!(error instanceof UploadCancelled)) throw error;
+    });
+  }, [state.pending, send, sendRecord, upload]);
+
+  /** 取消上传中的文件，或丢弃发送失败的消息 */
+  const discard = useCallback((localId: string) => {
+    cancelUpload(localId);
+    const item = state.pending.find((p) => p.localId === localId);
+    if (item?.content.kind === 'record') deleteRecord(item.content.record.uri);
+    dispatch({ type: 'discard', localId });
+  }, [state.pending]);
+
+  /** 提交编辑；失败时 reject（错误信息由调用方提示） */
+  const edit = useCallback(async (id: number, value: ComposeValue, options: Omit<SendOptions, 'reply'> = {}) => {
+    dispatch({ type: 'updating', id, on: true });
+    try {
+      const { update } = await shellRequest<{ update: Update }>('msg.sendText', { session, ...value, ...options, updateId: id });
+      dispatch({ type: 'updating', id, on: false, update });
+    } catch (error) {
+      dispatch({ type: 'updating', id, on: false });
+      throw error;
+    }
+  }, [session]);
+
+  /** 编辑消息时放进输入栏的内容；md 为 Markdown 原文 */
+  const editContent = useCallback(
+    (id: number) => shellRequest<ComposeValue & { md: boolean }>('msg.editContent', { session, id }),
+    [session],
+  );
+
+  /** 用网页的文件详情页打开文件消息 */
+  const openFile = useCallback((id: number) => shellRequest<boolean>('msg.openFile', { session, id }), [session]);
+
+  /** 表情回应（再点同一个取消）；失败时 reject */
+  const react = useCallback(async (id: number, symbol: string) => {
+    const { emojis } = await shellRequest<{ emojis: string[] }>('msg.react', { session, id, symbol });
+    dispatch({ type: 'emojis', emojis });
+  }, [session]);
+
+  /** 转文字、翻译：结果随消息推送，进行中气泡显示加载；失败时 reject */
+  const runBusy = useCallback(async (id: number, method: 'msg.voice2text' | 'msg.translate') => {
+    dispatch({ type: 'busy', id, on: true });
+    try {
+      await shellRequest(method, { session, id });
+    } finally {
+      dispatch({ type: 'busy', id, on: false });
+    }
+  }, [session]);
+  const voice2text = useCallback((id: number) => runBusy(id, 'msg.voice2text'), [runBusy]);
+  const translate = useCallback((id: number) => runBusy(id, 'msg.translate'), [runBusy]);
+  const hideTranslation = useCallback((id: number) => shellRequest('msg.translate', { session, id, hide: true }), [session]);
+
+  /** 标注 / 取消标注；失败时 reject */
+  const tag = useCallback((id: number) => shellRequest('msg.tag', { session, id }), [session]);
+  const favorited = useCallback((id: number) => shellRequest<boolean>('msg.favorited', { session, id }), [session]);
+  /** 收藏 / 取消收藏，resolve 结果与提示 */
+  const favorite = useCallback(
+    (id: number) => shellRequest<{ favorited: boolean; msg: string }>('msg.favorite', { session, id }),
+    [session],
+  );
+  /** 撤回自己的消息；失败时 reject */
+  const withdraw = useCallback((id: number) => shellRequest('msg.withdraw', { session, id }), [session]);
+
+  const membersRef = useRef<Promise<WebMember[]> | null>(null);
+  /** 会话成员（@ 候选），页面内只取一次 */
+  const loadMembers = useCallback(() => {
+    membersRef.current ??= shellRequest<WebMember[]>('dialog.members', { session }).catch((error: unknown) => {
+      membersRef.current = null;
+      throw error;
+    });
+    return membersRef.current;
+  }, [session]);
+
+  return {
+    opened: state.opened,
+    userId: state.userId,
+    dialog: state.dialog,
+    users: state.users,
+    draft: state.draft,
+    language: state.language,
+    emojis: state.emojis,
+    error: state.error,
+    messages,
+    hasEarlier,
+    loadingEarlier,
+    loadEarlier,
+    hasNewer,
+    loadingNewer,
+    loadNewer,
+    jumpTo,
+    jumpToLatest,
+    send,
+    sendRecord,
+    convertRecord,
+    uploadLimit,
+    sendFiles,
+    resend,
+    discard,
+    edit,
+    editContent,
+    openFile,
+    react,
+    voice2text,
+    translate,
+    hideTranslation,
+    tag,
+    favorited,
+    favorite,
+    withdraw,
+    loadMembers,
+    saveDraft,
+  };
+}
+
+export type DialogSession = ReturnType<typeof useDialogSession>;

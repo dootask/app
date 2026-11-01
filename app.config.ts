@@ -224,6 +224,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     'expo-video',
     [
+      'expo-image-picker',
+      {
+        photosPermission: usage.NSPhotoLibraryUsageDescription,
+        cameraPermission: usage.NSCameraUsageDescription,
+        microphonePermission: usage.NSMicrophoneUsageDescription,
+      },
+    ],
+    // 语音消息只在前台播放，不需要后台播放服务
+    ['expo-audio', { microphonePermission: usage.NSMicrophoneUsageDescription, enableBackgroundPlayback: false }],
+    [
       'expo-notifications',
       {
         // 远程推送由 DooPush 插件负责（aps-environment、remote-notification），这里只用本地权限/角标/点击响应
