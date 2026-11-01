@@ -1,0 +1,1 @@
+{"scenario": "first-short", "pass": true, "steps": [{"step": "mount", "expect": "none", "frames": 15, "changed_frames": 0, "total_dp": 0.0, "residual_max": 0.0, "start_s": 1.286, "end_s": 3.587, "out_of_range": [], "track": [[1.28583, 0.0]], "pass": true, "detail": "应静止，最大偏移 0.0dp"}]}

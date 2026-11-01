@@ -1,0 +1,1 @@
+{"scenario": "jump", "pass": true, "steps": [{"step": "settle", "expect": "none", "frames": 2, "changed_frames": 0, "total_dp": 0.0, "residual_max": 0.0, "start_s": 8.691, "end_s": 8.763, "out_of_range": [], "track": [[8.54194, 0.0]], "pass": true, "detail": "应静止，最大偏移 0.0dp"}]}

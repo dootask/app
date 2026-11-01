@@ -1,0 +1,1 @@
+{"scenario":"keyboard","density":2.625,"screenWidth":1080,"markerColors":["#FF0000","#00C000","#0000FF","#FFC000","#FF00FF","#00C0C0"],"marker":{"x":32,"y":269},"band":[431,1219],"steps":[{"name":"mount","index":0},{"name":"focus","index":1,"video":"up"},{"name":"dismiss","index":2,"video":"down"},{"name":"refocus","index":3},{"name":"swipe","index":4,"video":"down"}]}

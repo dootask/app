@@ -1,0 +1,1 @@
+{"scenario": "earlier", "pass": true, "steps": [{"step": "append", "expect": "none", "frames": 10, "changed_frames": 2, "total_dp": 0.0, "residual_max": 0.56, "start_s": 6.783, "end_s": 8.752, "out_of_range": [], "track": [[6.55779, 0.0], [7.2448, 0.0], [7.37516, 0.0]], "pass": true, "detail": "应静止，最大偏移 0.0dp"}]}

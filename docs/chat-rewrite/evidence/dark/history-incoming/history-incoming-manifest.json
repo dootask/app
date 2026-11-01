@@ -1,0 +1,1 @@
+{"scenario":"history-incoming","density":2.625,"screenWidth":1080,"markerColors":["#FF0000","#00C000","#0000FF","#FFC000","#FF00FF","#00C0C0"],"marker":{"x":32,"y":269},"band":[431,1219],"steps":[{"name":"mount","index":0},{"name":"to-history","index":1},{"name":"receive","index":2,"video":"none"}]}
