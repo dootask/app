@@ -1,0 +1,27 @@
+diff --git a/docs/shared-webview.md b/docs/shared-webview.md
+index 4902c61..a6b8521 100644
+--- a/docs/shared-webview.md
++++ b/docs/shared-webview.md
+@@ -59,9 +59,21 @@
+ 
+ 候选：任务详情（数据结构清晰、弹窗形态，适合先行）或聊天（价值最高、复杂度最高：消息列表、输入、文件、实时推送）。原生页需要的基础：登录 token 与 API 调用、WebSocket 数据共享方式（原生自连或经网页转发）、深链/推送直达。
+ 
++先做任务详情（2026-10-30 代码完成，待双端实测）：
++- 范围：只读 + 完成/取消完成。展示标题、项目/列表、状态、负责人/协助人员、计划时间、优先级、标签、描述（正文转为文字段落与图片）、子任务（可切换完成、点击推入子任务详情）、附件列表；其余操作点「在网页中打开」回到网页任务弹窗。
++- 数据经网页转发，原生不直连接口：原生 `shellRequest(method, params)` → 网页 `window.__shellRequest(id, method, params)` → 网页回 `{type:'response', id, ok, data|error, code}`；网页 `shellEmit` → `{type:'event', name, data}`，原生 `subscribeShellEvent` 订阅。
++- 网页端任务服务 `resources/assets/js/utils/sharedWebViewTask.js`：`task.watch` 返回快照并按任务订阅 store 变化（含 WebSocket 推送）推 `task.snapshot`，`task.unwatch` 取消；`task.complete` 走 `taskUpdate`（需选工作流状态时 code 为 -4005/-4006，原生提示到网页处理）；`task.openInWeb` 在 `withoutShellNative` 内打开网页弹窗；`task.labels` 提供文案。
++- 界面文案由网页用 `$L` 翻译后随快照下发，原生不另维护翻译。
++- 入口：`openTask` 先调 `shellOpenNative('task', {taskId})`；旧安装包不含 `task` 原生页、换层恢复中、在网页中打开时返回 false，继续用网页弹窗。
++- 原生页：`src/app/task-detail.tsx` → `src/features/task-detail/TaskDetailScreen.tsx`。
++- 页面状态跨挂载保留：网页只在文档加载时注册返回键等回调（存于 `PageHandle.state`），而共享 WebView 在组件重新挂载（如开发热重载）时不重载文档。`SharedBridgeWebView` 用模块级 `pageState` 传给 `registerPage`，否则重新挂载后 Android 主页面返回键失效。
++
++会话窗口整窗原生化（下一步，规格评审中）：见 [shared-webview-dialog.md](shared-webview-dialog.md)。完成后任务窗口复用其会话内核做整窗原生。
++
+ ## 文件
+ 
+ - 原生模块：`modules/shared-webview/`（iOS Swift、Android Kotlin、`index.ts`）
+ - 导航协调：`src/features/shared-webview/coordinator.ts`、`ParkHost.tsx`（根布局）
+ - 测试页（开发用）：`src/app/shared-web-test.tsx`（`?real=1` 加载真实网页）、`src/app/shared-native-test.tsx`、`src/devtools/sharedWebTestHtml.ts`
+-- 网页端：`resources/assets/js/utils/sharedWebViewShell.js`（主仓库）
++- 网页端：`resources/assets/js/utils/sharedWebViewShell.js`、`sharedWebViewTask.js`（主仓库）
++- 原生页：`src/app/task-detail.tsx`、`src/features/task-detail/`
