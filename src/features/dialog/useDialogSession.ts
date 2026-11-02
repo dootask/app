@@ -366,6 +366,26 @@ export function useDialogSession(dialogId: number, thread = 0) {
     setFocus(null);
   }), [focus, resetLoading]);
 
+  // @我 的消息：看到第一条未读时服务端把它之后的都标为已读，会话的 mentionIds 随之清空（K6）。
+  // 这里记下本次打开出现过的，看到了（出现在可视区或跳过去）才划掉，按钮才能逐条跳；线程里不跳
+  const [mentionIds, setMentionIds] = useState<number[]>([]);
+  const mentionsRef = useRef(mentionIds);
+  useEffect(() => {
+    mentionsRef.current = mentionIds;
+  }, [mentionIds]);
+  const mentionsPassed = useRef(new Set<number>());
+  const serverMentions = thread ? undefined : state.dialog?.mentionIds;
+  useEffect(() => {
+    const added = (serverMentions ?? []).filter((id) => !mentionsPassed.current.has(id) && !mentionsRef.current.includes(id));
+    if (added.length > 0) setMentionIds((prev) => [...prev, ...added].sort((a, b) => a - b));
+  }, [serverMentions]);
+  const passMentions = useCallback((ids: number[]) => {
+    const passed = ids.filter((id) => mentionsRef.current.includes(id));
+    if (passed.length === 0) return;
+    passed.forEach((id) => mentionsPassed.current.add(id));
+    setMentionIds((prev) => prev.filter((id) => !passed.includes(id)));
+  }, []);
+
   // 已读只报看到的：可视区内、App 在前台、打开定位完成之后（定位前列表还停在最新一页）。网页端合并后批量请求
   const visible = useRef<number[]>([]);
   const reading = useRef(false);
@@ -381,7 +401,8 @@ export function useDialogSession(dialogId: number, thread = 0) {
       return true;
     });
     if (ids.length > 0) shellRequest('dialog.read', { session, ids }).catch(() => {});
-  }, [session]);
+    passMentions(visible.current);
+  }, [session, passMentions]);
   // 消息的内容变化不会触发可见回调：刚同步回来、已看到的这条才变成未读时也要报
   useEffect(() => {
     stateRef.current = state;
@@ -682,6 +703,8 @@ export function useDialogSession(dialogId: number, thread = 0) {
     opened: state.opened,
     userId: state.userId,
     dialog: state.dialog,
+    mentionIds,
+    passMentions,
     users: state.users,
     draft: state.draft,
     language: state.language,

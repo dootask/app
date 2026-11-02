@@ -1,14 +1,16 @@
 import * as Clipboard from 'expo-clipboard';
 import { scanFromURLAsync } from 'expo-camera';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { VideoView, useVideoPlayer, type VideoPlayer } from 'expo-video';
+import { PictureInPicture } from 'lucide-react-native';
+import { VideoView, isPictureInPictureSupported, useVideoPlayer, type VideoPlayer } from 'expo-video';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
+import { Icon } from '../../ui/Icon';
 import { downloadToCache, saveToAlbum, shareFile } from '../dialog/fileActions';
 import type { PictureRequest } from './requests';
 import { mediaStrings } from './strings';
@@ -19,6 +21,8 @@ import { dismissProgress, dismissScale, shouldDismiss, type Size } from './zoom'
 const RETURN_SPRING = { damping: 24, stiffness: 240, overshootClamping: true };
 /** 视频倍速，点一下换下一档 */
 const RATES = [1, 1.5, 2, 0.5];
+// 画中画要在原生配置里声明（app.config.ts 的 expo-video supportsPictureInPicture），设备不支持时不出现入口
+const PIP = isPictureInPictureSupported();
 /** 超过该数量时圆点过密，改为“当前/总数”文字。 */
 const MAX_DOTS = 9;
 
@@ -204,34 +208,54 @@ function applyRate(player: VideoPlayer, rate: number) {
 
 function VideoPreview({ path, language, dismiss, onClose }: { path: string; language: string; dismiss: SharedValue<number>; onClose: () => void }) {
   const active = useMediaActive();
+  // 画中画时页面不在前台，视频照常播放
+  const [pip, setPip] = useState(false);
+  const running = active || pip;
   // 打开即播放；切走时记下是否在播，回来再续上
   const resume = useRef(true);
   const shown = useRef(false);
   const insets = useSafeAreaInsets();
+  const view = useRef<VideoView>(null);
   const player = useVideoPlayer(path, (instance) => {
     instance.loop = false;
     instance.staysActiveInBackground = false;
   });
   const [status, setStatus] = useState(player.status);
+  const [playing, setPlaying] = useState(player.playing);
   const [rate, setRate] = useState(1);
   const strings = mediaStrings(language);
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
 
   useEffect(() => {
-    const subscription = player.addListener('statusChange', (event) => setStatus(event.status));
-    return () => subscription.remove();
+    const subscriptions = [
+      player.addListener('statusChange', (event) => setStatus(event.status)),
+      player.addListener('playingChange', (event) => setPlaying(event.isPlaying)),
+    ];
+    return () => subscriptions.forEach((subscription) => subscription.remove());
   }, [player]);
 
+  // 进后台与进画中画的先后不定：先进后台被暂停的，进画中画后按记下的状态续上。
+  // 小窗收起而页面不在前台：展开回页面的前台状态随后就到，关掉小窗则一直留在后台。先暂停，
+  // 很快回到前台的算展开、接着播，否则算不看了（后台不跑 JS 定时器，只能回来时按时间判断）
+  const pipClosed = useRef(false);
+  const pipEnd = useRef<{ at: number; playing: boolean } | null>(null);
   useEffect(() => {
-    if (active) {
+    const closed = pipClosed.current;
+    pipClosed.current = false;
+    if (running) {
+      const end = pipEnd.current;
+      pipEnd.current = null;
+      if (end) resume.current = end.playing && Date.now() - end.at < 1000;
       shown.current = true;
       if (resume.current) player.play();
-    } else if (shown.current) {
-      resume.current = player.playing;
-      player.pause();
+      return;
     }
-  }, [active, player]);
+    if (!shown.current) return;
+    if (closed) pipEnd.current = { at: Date.now(), playing: player.playing };
+    resume.current = player.playing;
+    player.pause();
+  }, [running, player]);
 
   // 只响应向下拖动，横向留给进度条，点击留给原生播放控件。
   const pan = usePanGesture({
@@ -265,8 +289,25 @@ function VideoPreview({ path, language, dismiss, onClose }: { path: string; lang
       <Animated.View collapsable={false} style={[styles.content, { paddingTop: insets.top, paddingBottom: insets.bottom }, animatedStyle]}>
         <VideoView
           player={player} style={styles.content} nativeControls contentFit="contain"
-          fullscreenOptions={{ enable: false }} allowsPictureInPicture={false}
+          ref={view} fullscreenOptions={{ enable: false }}
+          allowsPictureInPicture={PIP} startsPictureInPictureAutomatically={PIP && playing}
+          onPictureInPictureStart={() => setPip(true)}
+          onPictureInPictureStop={() => {
+            // 页面已在前台的是展开回来，不必再按时间判断
+            pipClosed.current = AppState.currentState !== 'active';
+            setPip(false);
+          }}
         />
+        {PIP && (
+          <Pressable
+            hitSlop={8}
+            accessibilityLabel={strings.pictureInPicture}
+            onPress={() => view.current?.startPictureInPicture().catch(() => undefined)}
+            style={[styles.pip, { top: insets.top + 12 }]}
+          >
+            <Icon icon={PictureInPicture} size={18} color="#fff" />
+          </Pressable>
+        )}
         <Pressable
           hitSlop={8}
           onPress={() => {
@@ -321,6 +362,7 @@ const styles = StyleSheet.create({
   dotActive: { backgroundColor: '#fff' },
   counter: { color: '#fff', fontSize: 14 },
   rate: { position: 'absolute', right: 16, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: 'rgba(0, 0, 0, 0.5)' },
+  pip: { position: 'absolute', left: 16, padding: 6, borderRadius: 14, backgroundColor: 'rgba(0, 0, 0, 0.5)' },
   rateText: { color: '#fff', fontSize: 14, fontWeight: '600' },
   menuBackdrop: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end', backgroundColor: 'rgba(0, 0, 0, 0.4)' },
   menu: { backgroundColor: '#1C1C1E', borderTopLeftRadius: 14, borderTopRightRadius: 14, paddingTop: 8 },

@@ -54,6 +54,19 @@ const emptyState = (history: string[] = []): LayerState => ({ history, dialogId:
 const layers: H5Layer[] = [];
 const waiters = new Map<string, () => void>();
 const subscribers = new Set<() => void>();
+/** 当前显示的原生页可认领网页的打开请求（返回 true 即已就地处理，不再压新页），见 claimNativeOpen */
+const claims = new Map<string, (params: Record<string, string>) => boolean>();
+
+/**
+ * 原生页显示期间认领网页打开同名原生页的请求（如再次打开正在看的会话时就地定位，不重复压页）。
+ * 后注册的覆盖先注册的；返回取消函数，只取消自己那次注册
+ */
+export function claimNativeOpen(name: string, claim: (params: Record<string, string>) => boolean): () => void {
+  claims.set(name, claim);
+  return () => {
+    if (claims.get(name) === claim) claims.delete(name);
+  };
+}
 let hostSeq = 0;
 let tokenSeq = 0;
 let listening = false;
@@ -133,8 +146,10 @@ function ensureListener() {
       // 上层 H5 在层底返回：弹出该层页面，卸载时由 scheduleCloseH5Layer 换层
       if (layers.length > 1 && router.canGoBack()) router.back();
     } else if (msg.type === 'openNative') {
-      const route = NATIVE_PAGES[msg.name ?? 'test'];
-      if (route) router.push({ pathname: route, params: msg.params ?? {} } as never);
+      const name = msg.name ?? 'test';
+      const route = NATIVE_PAGES[name];
+      const params = msg.params ?? {};
+      if (route && !claims.get(name)?.(params)) router.push({ pathname: route, params } as never);
     }
   });
 }

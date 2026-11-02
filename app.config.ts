@@ -223,7 +223,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         granularPermissions: ['photo', 'video'],
       },
     ],
-    'expo-video',
+    ['expo-video', { supportsPictureInPicture: true }],
     [
       'expo-image-picker',
       {

@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import {
   Captions, Copy, Ellipsis, Eye, Flag, FlagOff, Forward, ImageDown, Languages, ListChecks, ListTodo, ListX, Pencil, Phone, Pin, PinOff, Reply, Share2, SquarePlus, Star, StarOff, TextSelect, Undo2,
 } from 'lucide-react-native';
@@ -12,6 +12,7 @@ import { showToast } from '../../bridge/modules/eeui/ToastHost';
 import { t, useTranslations } from '../../ui/i18n';
 import { spacing, typography, useColors } from '../../ui/tokens';
 import { openMediaPreview } from '../media';
+import { claimNativeOpen } from '../shared-webview/coordinator';
 import { useBackToWeb } from '../shared-webview/useBackToWeb';
 import { dialogInfoApi } from './info/api';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
@@ -109,7 +110,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
   const session = useDialogSession(dialogId, thread);
   const {
     opened, userId, dialog, users, error, messages, hasEarlier, loadingEarlier, loadEarlier, resend, discard, language, openFile, played,
-    hasNewer, loadingNewer, loadNewer, jumpTo, jumpToLatest, synced, unreadOne, lastPosition, onVisibleChange, startReading,
+    hasNewer, loadingNewer, loadNewer, jumpTo, jumpToLatest, synced, unreadOne, lastPosition, onVisibleChange, startReading, mentionIds, passMentions,
     emojis, react, voice2text, translate, translateLanguages, forwardTargets, forward, hideTranslation, tag, favorited, favorite, withdraw,
     toggleTop, todoDone, readList, reactionUsers, openUser, sendQuick, fileUrl, newTask, todoQuick, setTodo, loadMembers, vote, checkTodo, meetingJoin, meetingCreate,
   } = session;
@@ -432,20 +433,28 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     if (locateAt && msgId) onQuote(msgId);
   }, [locateAt, msgId, onQuote]);
 
+  // 正在看的会话又被网页打开（如点了它的推送）：留在本页，带消息的就地定位
+  useFocusEffect(useCallback(() => {
+    if (thread) return undefined;
+    return claimNativeOpen('dialog', (params) => {
+      if (Number(params.dialogId) !== dialogId) return false;
+      const target = Number(params.msgId) || 0;
+      if (target) router.setParams({ msgId: String(target), locateAt: String(Date.now()) });
+      return true;
+    });
+  }, [dialogId, thread]));
+
   const openThread = useCallback((msg: WebMsg) => {
     router.push({ pathname: '/dialog', params: { dialogId, threadId: msg.id } });
   }, [dialogId]);
 
-  // @我 的提醒是整个会话的，线程里不跳
-  const mentionIds = thread ? undefined : dialog?.mentionIds;
-  const lastMention = useRef(0);
+  // 从最早一条没看过的 @我 开始逐条跳，跳过的不再跳（消息已被删除时也不会卡住）
   const jumpToMention = useCallback(() => {
-    const sorted = [...(mentionIds ?? [])].sort((a, b) => a - b);
-    const next = sorted.find((id) => id > lastMention.current) ?? sorted[0];
+    const next = mentionIds[0];
     if (!next) return;
-    lastMention.current = next;
+    passMentions([next]);
     onQuote(next);
-  }, [mentionIds, onQuote]);
+  }, [mentionIds, passMentions, onQuote]);
 
   const rowContext = useMemo<RowContext>(
     () => ({
@@ -616,7 +625,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
         accessory={accessory}
         panels={{ emoji: emojiPanel, more: panel }}
         renderScrollToBottom={renderScrollToBottom}
-        floating={mentionIds?.length ? <MentionJump count={mentionIds.length} colors={colors} styles={styles} onPress={jumpToMention} /> : undefined}
+        floating={mentionIds.length > 0 ? <MentionJump count={mentionIds.length} colors={colors} styles={styles} onPress={jumpToMention} /> : undefined}
         onVisibleChange={onVisibleChange}
         highlightColor={colors.rowHighlight}
         loadingIndicator={<LoadingLabel styles={styles} />}
