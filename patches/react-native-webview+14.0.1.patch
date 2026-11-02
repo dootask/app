@@ -220,10 +220,19 @@ index f83033b..a056808 100644
          val view = viewWrapper.webView
          view.injectedJSBeforeContentLoaded = value
 diff --git a/node_modules/react-native-webview/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewManager.java b/node_modules/react-native-webview/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewManager.java
-index fa8efb8..01641f1 100644
+index fa8efb8..68a6dc0 100644
 --- a/node_modules/react-native-webview/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewManager.java
 +++ b/node_modules/react-native-webview/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewManager.java
-@@ -160,6 +160,18 @@ public class RNCWebViewManager extends ViewGroupManager<RNCWebViewWrapper>
+@@ -26,6 +26,8 @@ import com.reactnativecommunity.webview.events.TopOpenWindowEvent;
+ import com.reactnativecommunity.webview.events.TopRenderProcessGoneEvent;
+ import com.reactnativecommunity.webview.events.TopShouldStartLoadWithRequestEvent;
+ 
++import android.content.Context;
++import android.view.inputmethod.InputMethodManager;
+ import android.webkit.WebChromeClient;
+ 
+ import org.json.JSONException;
+@@ -160,6 +162,18 @@ public class RNCWebViewManager extends ViewGroupManager<RNCWebViewWrapper>
          mRNCWebViewManagerImpl.setIncognito(view, value);
      }
  
@@ -242,6 +251,19 @@ index fa8efb8..01641f1 100644
      @Override
      @ReactProp(name = "injectedJavaScript")
      public void setInjectedJavaScript(RNCWebViewWrapper view, @Nullable String value) {
+@@ -466,7 +480,11 @@ public class RNCWebViewManager extends ViewGroupManager<RNCWebViewWrapper>
+ 
+   @Override
+   public void requestFocus(RNCWebViewWrapper view) {
+-      view.requestFocus();
++      RNCWebView webView = view.getWebView();
++      webView.requestFocus();
++      // 让页面里程序聚焦的输入框也弹出键盘（WebView 只在用户点按时弹）
++      InputMethodManager imm = (InputMethodManager) webView.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
++      imm.showSoftInput(webView, 0);
+   }
+ 
+   @Override
 diff --git a/node_modules/react-native-webview/android/src/oldarch/com/reactnativecommunity/webview/RNCWebViewManager.java b/node_modules/react-native-webview/android/src/oldarch/com/reactnativecommunity/webview/RNCWebViewManager.java
 index 974337f..b40bdf0 100644
 --- a/node_modules/react-native-webview/android/src/oldarch/com/reactnativecommunity/webview/RNCWebViewManager.java

@@ -40,9 +40,10 @@
 | `dialog.emojis` | `{}` | `{type, emojis}[]`：按分类分组的完整 emoji |
 | `dialog.emoticons` | `{}` | `{name, icon, items: {name, keys, asset, src}[]}[]`：表情包 |
 | `dialog.stickerSearch` | `{key}` | `{name, src, asset}[]`：贴纸搜索结果 |
-| `dialog.saveDraft` | `{session, text, mentions}` | —：存为网页草稿（与网页输入框共用），空文本即清空 |
-| `msg.sendText` | `{session, text, mentions, emoticon?, format?, silence?, replyId?, updateId?}`（`emoticon` 为 `{asset, name, src}` 时发表情，忽略 `text`）| `{update}`：发送或编辑成功后的差量 |
-| `msg.sendQueued` | `{dialogId, text, mentions, format?, silence?, replyId?}` | `true`：补发断网时排队的文本，不需要会话开着；存入缓存并做发送后的处理，同 `msg.sendText`，正开着的会话经 `dialog.update` 收到 |
+| `dialog.editorPage` | `{text, mentions, html?}` | `{page, html}`：全屏编辑页（第二个 WebView 加载的完整 HTML，内含与网页输入框同一个 Quill）与转成编辑器格式的初始内容，见下节 |
+| `dialog.saveDraft` | `{session, text, mentions, html?}` | —：存为网页草稿（与网页输入框共用），空文本即清空 |
+| `msg.sendText` | `{session, text, mentions, html?, emoticon?, format?, silence?, replyId?, updateId?}`（`emoticon` 为 `{asset, name, src}` 时发表情，忽略 `text`）| `{update}`：发送或编辑成功后的差量 |
+| `msg.sendQueued` | `{dialogId, text, mentions, html?, format?, silence?, replyId?}` | `true`：补发断网时排队的文本，不需要会话开着；存入缓存并做发送后的处理，同 `msg.sendText`，正开着的会话经 `dialog.update` 收到 |
 | `msg.editContent` | `{session, id}` | `{text, mentions, md}`：编辑时放进输入栏的内容；不能无损转换时报错「该消息不支持编辑」 |
 | `msg.withdrawnContent` | `{session, id}` | `{text, mentions, md}`：撤回占位"重新编辑"放回输入栏的原文；占位已过期（网页保留 5 分钟）报错「记录不存在」 |
 | `msg.openFile` | `{session, id}` | —：打开文件消息的详情页（在线预览、下载），与网页点文件消息一样 |
@@ -116,6 +117,14 @@
 
 网页在后台做完的操作出错（如签到位置不在范围内），网页弹窗在原生页下面看不到，由原生弹 toast（`message` 已翻译）。
 
+### 全屏编辑页
+
+`dialog.editorPage` 给的页面在原生全屏编辑页的 WebView 里运行（`utils/sharedWebViewEditorPage.js`），只负责编辑，工具栏、候选、链接输入由原生提供。
+
+- 页面 → 原生（`postMessage`，JSON）：`{type: 'boot'}` 脚本就绪；`{type: 'ready'}` 初始化完成且页面里已聚焦，原生让 WebView 获得焦点（Android 同时弹出键盘）；`{type: 'change', html, text, mentions, plain}` 内容变化，`plain` 为没有格式；`{type: 'state', formats}` 光标处的格式；`{type: 'query', query: {char, text} | null}` 光标前正在输入的候选查询
+- 原生 → 页面（`window.editor.xxx`）：`init({html, append, placeholder, colors, chars})`、`theme(colors)`、`toggle(name, value)`、`link(url)`、`unlink()`、`mention({char, id, name})`、`focus()`；颜色经 CSS 变量传入，随主题切换
+- 收起时没有格式的内容回到输入框（`{text, mentions}`），有格式的带着 `html` 留作输入栏的只读预览
+
 ### 数据结构
 
 - `Msg`
@@ -145,6 +154,7 @@
 - `Member`：`User` 加 `bot`、`online`、`key`（搜索用的拼音等关键词）
 - `Compose`：原生输入栏内容 `{text, mentions: [{char: '@' | '#', id, name}]}`
   - mention 在 `text` 里是「符号 + 名称」，`mentions` 按出现顺序排列；网页依次在文本里认领后转成编辑器的 mention 标签，认领不到的忽略（`utils/sharedWebViewCompose.js`）
+  - 带格式时另有 `html`（网页编辑器格式，全屏编辑写的或网页草稿、撤回原文带格式），此时 `text` 只是它的纯文本（预览、判空用），网页发送、存草稿直接用 `html`。`dialog.open` 的 `draft`、`msg.withdrawnContent` 转纯文本会丢东西时带上 `html`；`msg.editContent` 仍只给无损的
   - `@` 的 `id` 为 0 即 @所有人
 - `Msg.translation`：译文 `{label, text}`，`label` 为目标语言名称，`text` 为纯文本（Markdown 先渲染再去 HTML）；没有译文时不带
 - `Msg.editable`：自己发的文本消息能在原生输入栏编辑——Markdown 消息，或 HTML 只含段落、换行、文字、@成员、#任务、文字与地址相同的链接（转换不丢东西）

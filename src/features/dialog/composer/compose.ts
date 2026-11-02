@@ -15,6 +15,8 @@ export interface Mention {
 export interface ComposeValue {
   text: string;
   mentions: Mention[];
+  /** 全屏编辑器写的带格式内容（网页输入框格式），有它时以它为准，text 与 mentions 只是它的纯文本 */
+  html?: string;
 }
 
 export const EMPTY_COMPOSE: ComposeValue = { text: '', mentions: [] };
@@ -112,5 +114,5 @@ export function composeSegments(value: ComposeValue): { text: string; mention: b
 }
 
 export function sameCompose(a: ComposeValue, b: ComposeValue): boolean {
-  return a.text === b.text && JSON.stringify(a.mentions) === JSON.stringify(b.mentions);
+  return a.text === b.text && a.html === b.html && JSON.stringify(a.mentions) === JSON.stringify(b.mentions);
 }

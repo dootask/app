@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import { AtSign, ChevronDown, ChevronLeft, Keyboard, Reply, SendHorizontal, Smile } from 'lucide-react-native';
+import { AtSign, ChevronDown, ChevronLeft, Keyboard, Maximize2, Reply, SendHorizontal, Smile } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type TextInputProps } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
@@ -21,7 +21,7 @@ export type ViewRef = ComponentRef<typeof View>;
  */
 
 /** 部件用到的原文，页面挂载时一并取译文 */
-export const PARTS_TEXTS = ['今天', '昨天', '(*)月(*)日', '(*)年(*)月(*)日', '输入消息...', '加载中...', '以下为新消息', '连接中...'] as const;
+export const PARTS_TEXTS = ['今天', '昨天', '(*)月(*)日', '(*)年(*)月(*)日', '输入消息...', '全屏编辑', '加载中...', '以下为新消息', '连接中...'] as const;
 
 /** 断线超过这么久才显示「连接中」，短暂重连不闪 */
 const CONNECTING_DELAY = 1500;
@@ -339,35 +339,61 @@ export function InputBlockBar({ text, colors, styles }: { text: string; colors: 
  * 输入栏：表情面板开关 + 输入框 + 尾部按钮；有内容时尾部为发送，没有内容时为 trailing（如加号面板），未提供则为禁用的发送
  * top：输入框上方的条（回复、编辑）；inputContent：输入框里的分段文字（高亮 mention），提供时代替 text 显示
  */
+/** 输入框超过一行（内容高度超过单行）时显示展开到全屏编辑的按钮 */
+const MULTILINE_HEIGHT = 40;
+
 export function Composer({
-  text, onChangeText, onSelectionChange, selection, onSend, trailing, top, inputContent, sendIcon = SendHorizontal, sendRef, onLongPressSend, enterSend, colors, styles,
+  text, onChangeText, onSelectionChange, selection, onSend, trailing, top, inputContent, sendIcon = SendHorizontal, sendRef, onLongPressSend, enterSend, rich, onExpand, colors, styles,
 }: {
   text: string; onChangeText: (text: string) => void; onSend: () => void; trailing?: ReactNode;
   onSelectionChange?: TextInputProps['onSelectionChange']; selection?: TextInputProps['selection'];
   top?: ReactNode; inputContent?: ReactNode; sendIcon?: LucideIcon; sendRef?: Ref<ViewRef>; onLongPressSend?: () => void; enterSend?: boolean;
+  /** 内容带格式（全屏编辑器写的）：输入框换成只读预览，点按回到全屏编辑 */
+  rich?: boolean;
+  /** 展开到全屏编辑 */
+  onExpand?: () => void;
   colors: Colors; styles: ChatStyles;
 }) {
   const controller = useChat();
   const emojiOpen = controller.activePanel === 'emoji';
   const canSend = text.trim().length > 0;
+  const [tall, setTall] = useState(false);
+  const expand = !!onExpand && (rich || tall);
+  const inputStyle = [styles.input, styles.inputInBox, expand && styles.inputExpandable];
   return (
     <View style={styles.composer}>
       {top}
       <View style={styles.composerRow}>
-        <IconButton icon={emojiOpen ? Keyboard : Smile} color={colors.text2} onPress={() => controller.togglePanel('emoji')} />
-        <ChatInput
-          style={styles.input}
-          value={inputContent ? undefined : text}
-          onChangeText={onChangeText}
-          onSelectionChange={onSelectionChange}
-          selection={selection}
-          multiline
-          {...(enterSend ? { submitBehavior: 'submit', returnKeyType: 'send', onSubmitEditing: onSend } as const : null)}
-          placeholder={t('输入消息...')}
-          placeholderTextColor={colors.text4}
-        >
-          {inputContent}
-        </ChatInput>
+        {!rich && <IconButton icon={emojiOpen ? Keyboard : Smile} color={colors.text2} onPress={() => controller.togglePanel('emoji')} />}
+        <View style={[styles.inputBox, rich && styles.inputBoxRich]}>
+          {rich
+            ? (
+              <Pressable onPress={onExpand} style={inputStyle}>
+                <Text style={styles.inputText} numberOfLines={4}>{text}</Text>
+              </Pressable>
+            )
+            : (
+              <ChatInput
+                style={inputStyle}
+                value={inputContent ? undefined : text}
+                onChangeText={onChangeText}
+                onSelectionChange={onSelectionChange}
+                onContentSizeChange={(event) => setTall(event.nativeEvent.contentSize.height > MULTILINE_HEIGHT)}
+                selection={selection}
+                multiline
+                {...(enterSend ? { submitBehavior: 'submit', returnKeyType: 'send', onSubmitEditing: onSend } as const : null)}
+                placeholder={t('输入消息...')}
+                placeholderTextColor={colors.text4}
+              >
+                {inputContent}
+              </ChatInput>
+            )}
+          {expand && (
+            <Pressable onPress={onExpand} hitSlop={spacing.xs} accessibilityLabel={t('全屏编辑')} style={styles.inputExpand}>
+              {({ pressed: down }) => <Icon icon={Maximize2} color={down ? colors.text4 : colors.text3} size={16} />}
+            </Pressable>
+          )}
+        </View>
         {canSend || !trailing
           ? (
             <IconButton
@@ -453,6 +479,13 @@ export function createChatStyles(c: Colors) {
       ...typography.body, color: c.text, flex: 1, minHeight: 36, maxHeight: 120, marginVertical: (size.touch - 36) / 2,
       backgroundColor: c.fill, borderRadius: radius.block, paddingHorizontal: spacing.md, paddingTop: 7, paddingBottom: 7,
     },
+    inputBox: { flex: 1 },
+    /** 预览左侧没有表情键，与左边留出间距 */
+    inputBoxRich: { marginLeft: spacing.sm },
+    inputInBox: { flex: 0 },
+    inputExpandable: { paddingRight: spacing.md + 20 },
+    inputText: { ...typography.body, color: c.text },
+    inputExpand: { position: 'absolute', top: (size.touch - 36) / 2 + 2, right: 2, width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
     panel: { flex: 1, backgroundColor: c.surface },
     toBottom: {
       width: 40, height: 40, borderRadius: 20, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center',

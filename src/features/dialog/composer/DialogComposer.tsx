@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { BellOff, Check, Code, Keyboard, Pencil, Plus, Reply, Type, X } from 'lucide-react-native';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type TextInputSelectionChangeEvent } from 'react-native';
+import { Keyboard as SystemKeyboard, Pressable, StyleSheet, Text, View, type EmitterSubscription, type TextInputSelectionChangeEvent } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { useChat } from '../../../../packages/chat-ui/src';
@@ -18,6 +18,7 @@ import type { DialogSession, SendOptions } from '../useDialogSession';
 import {
   applyTextChange, composeSegments, dropLoneMention, EMPTY_COMPOSE, insertMention, mentionQuery, sameCompose, type ComposeValue, type MentionChar,
 } from './compose';
+import { FULL_EDITOR_TEXTS, FullEditor } from './FullEditor';
 import { EMOJI_TEXTS, EmojiPanel, QuickEmoticons, StickerSearchSheet, useQuickEmoticons } from './EmojiPanel';
 import type { Emoticon } from './emojiData';
 import { MENTION_TEXTS, MentionPicker, useMentionSections } from './MentionPicker';
@@ -31,7 +32,7 @@ import { SEND_PREVIEW_TEXTS, SendPreview } from './SendPreview';
 import { useVoiceInput, VOICE_TEXTS } from './useVoiceInput';
 
 export const COMPOSER_TEXTS = [
-  ...MORE_TEXTS, ...VOTE_SHEET_TEXTS, ...WORD_CHAIN_TEXTS, ...ANON_TEXTS, ...SEND_PREVIEW_TEXTS, ...VOICE_TEXTS, ...EMOJI_TEXTS, ...MENTION_TEXTS, '回复 (*)', '编辑消息', '无声发送', 'MD 格式发送', '普通格式发送', '该消息不支持编辑', 'AI 助手',
+  ...MORE_TEXTS, ...VOTE_SHEET_TEXTS, ...WORD_CHAIN_TEXTS, ...ANON_TEXTS, ...SEND_PREVIEW_TEXTS, ...VOICE_TEXTS, ...EMOJI_TEXTS, ...MENTION_TEXTS, ...FULL_EDITOR_TEXTS, '回复 (*)', '编辑消息', '无声发送', 'MD 格式发送', '普通格式发送', '该消息不支持编辑', 'AI 助手',
   '发送失败', '未开启相机权限', '文件 (*) 太大，不能超过：(*)',
 ] as const;
 
@@ -94,6 +95,10 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
   const [chainMsg, setChainMsg] = useState<WebMsg | null>(null);
   /** 待确认发送的图片、视频 */
   const [preview, setPreview] = useState<{ files: LocalFile[]; original: boolean } | null>(null);
+  /** 全屏编辑；append 为进入时追加的文字（富文本内容时插入表情、语音转文字等） */
+  const [editor, setEditor] = useState<{ append?: string } | null>(null);
+  // 全屏编辑器写的带格式内容：输入栏只读预览，改动都回到全屏编辑
+  const rich = !!value.html;
   const sendRef = useRef<ViewRef>(null);
 
   // 打开时填入网页的草稿（只填一次，用户已经输入了就不覆盖）
@@ -108,7 +113,7 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
   const update = useCallback((next: ComposeValue, nextCursor: number, place: boolean) => {
     setValue(next);
     setCursor(nextCursor);
-    if (!next.text) setMd(false);
+    if (!next.text || next.html) setMd(false);
     if (place) setSelection({ start: nextCursor, end: nextCursor });
     // 编辑消息时的内容不是草稿
     if (!mode || mode.kind === 'reply') saveDraft(next);
@@ -126,6 +131,10 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
   }, []);
 
   const insertText = useCallback((piece: string) => {
+    if (value.html) {
+      setEditor({ append: piece });
+      return;
+    }
     const text = value.text.slice(0, cursor) + piece + value.text.slice(cursor);
     const result = applyTextChange(value, text);
     update(result.value, cursor + piece.length, true);
@@ -140,7 +149,7 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
     update(result.value, result.cursor, true);
   }, [value, cursor, update]);
 
-  const query = mentionQuery(value, cursor, group ? GROUP_MENTION_CHARS : MENTION_CHARS);
+  const query = rich ? null : mentionQuery(value, cursor, group ? GROUP_MENTION_CHARS : MENTION_CHARS);
   const sections = useMentionSections({ query, userId, loadMembers, mentionSource });
 
   const pickMention = useCallback((char: MentionChar, item: WebMentionItem) => {
@@ -159,6 +168,8 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
     const { mode: current, group: inGroup, userId: me, users: known, update: apply, value: content, cursor: at } = latest.current;
     if (current?.kind !== 'edit') {
       setMode({ kind: 'reply', reply: replyInfo(msg) });
+      // 带格式的内容不自动 @（预览里改不了，要去全屏编辑）
+      if (content.html) return;
       // 换了回复对象时，上一个自动 @ 不再留着
       const base = current ? dropLoneMention(content, current.reply.userid) : content;
       const name = known[msg.userid]?.nickname ?? msg.senderName;
@@ -207,15 +218,15 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
       setValue(mode.stash);
       setCursor(mode.stash.text.length);
       setSelection({ start: mode.stash.text.length, end: mode.stash.text.length });
-    } else if (mode) {
+    } else if (mode && !value.html) {
       const rest = dropLoneMention(value, mode.reply.userid);
       if (rest !== value) update(rest, 0, true);
     }
     setMode(null);
   }, [mode, value, update]);
 
-  const submit = useCallback((options: Omit<SendOptions, 'reply'> = {}) => {
-    const content = { ...latest.current.value, text: latest.current.value.text.trim() };
+  const submitContent = useCallback((value: ComposeValue, options: Omit<SendOptions, 'reply'> = {}) => {
+    const content = { ...value, text: value.text.trim() };
     if (!content.text) return;
     // 同步取走：回车可能连着触发两次提交，第二次不能再发一遍
     latest.current.value = EMPTY_COMPOSE;
@@ -231,6 +242,26 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
     update(EMPTY_COMPOSE, 0, false);
     onSent();
   }, [md, mode, cancelMode, edit, send, update, onSent]);
+
+  const submit = useCallback((options: Omit<SendOptions, 'reply'> = {}) => submitContent(latest.current.value, options), [submitContent]);
+
+  const refocus = useRef<EmitterSubscription | null>(null);
+  useEffect(() => () => refocus.current?.remove(), []);
+
+  /**
+   * 全屏编辑收起：没有格式的回到输入框继续编辑，有格式的留作预览
+   * 编辑页是单独的窗口（Modal），它还在时聚焦输入框无效，关闭时键盘随之收起，所以等这次收起后再聚焦；在编辑页里已收起键盘的不再弹出
+   */
+  const closeEditor = useCallback((next: ComposeValue) => {
+    setEditor(null);
+    update(next, next.text.length, !next.html);
+    if (next.html || !SystemKeyboard.isVisible()) return;
+    refocus.current = SystemKeyboard.addListener('keyboardDidHide', () => {
+      refocus.current?.remove();
+      refocus.current = null;
+      setFocusToken((n) => n + 1);
+    });
+  }, [update]);
 
   /** 表情包直接发出，带上正在回复的消息；快捷表情发出后输入的文字（表情名）不再需要 */
   const pickEmoticon = useCallback((item: Emoticon, clear: boolean) => {
@@ -329,10 +360,12 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
     : undefined;
 
   let top: ReactNode = null;
+  let modeTitle = '';
   if (mode) {
     const title = mode.kind === 'edit'
       ? t('编辑消息')
       : t('回复 (*)', mode.reply.userid === -1 ? mode.reply.name || t('AI 助手') : users[mode.reply.userid]?.nickname ?? '');
+    modeTitle = title;
     top = (
       <ModeBar
         icon={mode.kind === 'edit' ? Pencil : Reply}
@@ -357,14 +390,16 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
       inputContent={inputContent}
       sendIcon={mode?.kind === 'edit' ? Check : undefined}
       sendRef={sendRef}
-      onLongPressSend={mode?.kind === 'edit' ? undefined : openSendMenu}
+      onLongPressSend={mode?.kind === 'edit' || rich ? undefined : openSendMenu}
       enterSend={enterSend}
+      rich={rich}
+      onExpand={() => setEditor({})}
       colors={colors}
       styles={styles}
     />
   );
 
-  const quickEmoticons = useQuickEmoticons(mode?.kind === 'edit' || value.mentions.length > 0 ? '' : value.text);
+  const quickEmoticons = useQuickEmoticons(mode?.kind === 'edit' || rich || value.mentions.length > 0 ? '' : value.text);
   let accessory = voice.hud;
   if (!accessory && query && sections.length > 0) {
     accessory = <MentionPicker sections={sections} char={query.char} colors={colors} onPick={pickMention} />;
@@ -398,6 +433,24 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
           load={wordChainList}
           onSend={(id, text, list) => wordChainSend(id, text, list).then(onSent)}
           onClose={closeWordChain}
+        />
+      )}
+      {editor && (
+        <FullEditor
+          value={value}
+          append={editor.append}
+          chars={group ? GROUP_MENTION_CHARS : MENTION_CHARS}
+          title={modeTitle}
+          edit={mode?.kind === 'edit'}
+          colors={colors}
+          userId={userId}
+          loadMembers={loadMembers}
+          mentionSource={mentionSource}
+          onClose={closeEditor}
+          onSend={(next) => {
+            setEditor(null);
+            submitContent(next);
+          }}
         />
       )}
       {preview && (
