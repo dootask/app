@@ -206,6 +206,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     './plugins/with-web-assets',
+    './plugins/with-text-bounds',
     [
       'expo-camera',
       {

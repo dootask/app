@@ -169,7 +169,7 @@
 | K4 | Android 输入框连续注入文字时丢字 | ⬜ | 模拟器上 `adb input text` 一次注入约 60 字符，只进输入框 29～34 个，发出去就是截断的内容；逐字注入 46 个不丢。没有确认真人快速打字是否会发生，也没查出原因。J7 用正式包复测，会丢字就要修 |
 | K5 | 主题选"跟随系统"时，系统切深色不会实时生效 | ✅ | 网页原来只在前后台切换时刷新主题，从下拉快捷设置切深色不会经过前后台切换。已在网页 `App.vue` 监听系统配色变化（`prefers-color-scheme`，客户端仍用 `systemThemeChanged`），原生页跟着网页走。Android 已验：原生会话页开着时切深色、切浅色都即时生效 |
 | K6 | 看到第一条未读（或 @ 我的消息）时，整个会话的未读被全部标为已读 | ✅ | `msg__read` 带会话 ID 时取的 `min` 恒为 0，等于不限范围，连更早的未读也被标掉。已改为取上报消息的最小 id，只标记这条及更新的消息（网页同样生效）。看到第一条未读时后面的仍会全部标为已读，这是网页一直以来的语义，保留 |
-| K7 | Android 15 上短文本气泡偶尔被量窄，最后一个词换行后被裁掉 | ⬜ | 例：「j6 offline」只显示「j6」，内容是完整的；同一条有时正常有时被裁。模拟器 API 35。疑似 Android 15 默认按字形墨迹边界断行（`useBoundsForWidth`），而 RN 按字宽量尺寸，量出的宽度差约 2px（参考 RN issue #57957）。试过 `textBreakStrategy="simple"`：不再裁掉，但仍提前换行，其他气泡多出空行，已撤回。修复方向是在 Android 主题里关掉 `useBoundsForWidth`（config plugin，需要重新出包验证） |
+| K7 | Android 15 上短文本气泡偶尔被量窄，最后一个词换行后被裁掉 | ✅ | 起因：Android 15 起 TextView 默认按字形墨迹边界断行（`useBoundsForWidth`），RN 仍按字宽量尺寸，量出的宽度差约 2px，收缩到内容宽度的气泡就提前换行并裁掉最后一行（参考 RN issue #57957）。`plugins/with-text-bounds.js` 给 AppTheme 设 `textViewStyle`，关掉 `useBoundsForWidth`，与 RN 测量一致；低版本系统忽略该属性。曾试过 `textBreakStrategy="simple"`：提前换行、其他气泡多空行，已撤回。验收：API 35 浅色与深色下「j6 offline」等短气泡完整单行，长文本气泡无多余空行 |
 
 ## 不做
 
