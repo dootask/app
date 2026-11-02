@@ -11,6 +11,12 @@ export interface Run {
   code?: boolean;
   href?: string;
   mention?: 'user' | 'me' | 'task';
+  /** 点了打开的微应用（配置原样交回网页） */
+  app?: Record<string, unknown>;
+  /** 点了填进输入栏的命令：替换或插入 */
+  fill?: 'set' | 'insert';
+  /** 查找高亮，只在阅读页出现 */
+  hl?: 'match' | 'current';
   id?: number;
 }
 
@@ -28,6 +34,8 @@ export interface ImageBlock {
 export interface ListItem {
   mark: 'ordered' | 'bullet' | 'checked' | 'unchecked';
   num?: number;
+  /** 待办在正文里的序号，勾选时用 */
+  index?: number;
   indent?: number;
   blocks: Block[];
 }
@@ -38,7 +46,10 @@ export type Block =
   | { t: 'quote'; blocks: Block[] }
   | { t: 'reasoning'; blocks: Block[] }
   | { t: 'list'; items: ListItem[] }
-  | { t: 'code'; lang: string; text: string }
+  /** runs：查找时带高亮的代码，平时没有 */
+  | { t: 'code'; lang: string; text: string; runs?: Run[] }
+  /** 块级数学公式：text 是源码，mathml 用于查看 */
+  | { t: 'math'; text: string; mathml: string }
   | { t: 'table'; head: boolean; rows: Run[][][] }
   | ImageBlock
   | { t: 'hr' };
@@ -48,20 +59,113 @@ export interface SystemPart {
   text?: string;
 }
 
+/** 接龙名单的一条；case 是发起人写的示例 */
+export interface WordChainEntry {
+  id: number;
+  type: 'case' | 'text';
+  userid: number;
+  text: string;
+}
+
 export type MsgBody =
   | { kind: 'rich'; blocks: Block[]; long?: boolean; sticker?: boolean }
   | { kind: 'typing' }
+  | { kind: 'expired' }
+  | AiBody
   | { kind: 'image' | 'video'; src: string; width: number; height: number; url: string }
   | { kind: 'file'; name: string; ext: string; size: number }
   | { kind: 'record'; url: string; duration: number; text: string }
-  | { kind: 'location'; title: string; address: string }
+  | { kind: 'location'; title: string; address: string; lng: number; lat: number }
   | { kind: 'meeting'; name: string; ended: boolean }
-  | { kind: 'vote'; blocks: Block[]; multiple: boolean; anonymous: boolean; options: { id: string | number; text: string }[]; voted: boolean }
-  | { kind: 'wordChain'; blocks: Block[]; example: string; entries: string[] }
+  | { kind: 'vote'; blocks: Block[]; multiple: boolean; anonymous: boolean; options: { id: string | number; text: string; voters: number[]; count: number; percent: number }[]; voted: boolean; active: boolean; own: boolean }
+  | { kind: 'wordChain'; blocks: Block[]; creatorId: number; example: string; entries: string[] }
   | { kind: 'mergeForward'; title: string; lines: { userid: number; text: string }[]; count: number }
-  | { kind: 'template'; title: string }
+  | { kind: 'template'; blocks: Block[] }
   | { kind: 'system'; parts: SystemPart[] }
   | { kind: 'unknown' };
+
+/** AI 回复（见 bridge.md「AI 回复」）：块时间线 + 运行状态 */
+export interface AiBody {
+  kind: 'ai';
+  status: 'running' | 'waiting_confirm' | 'done' | 'error' | 'cancelled';
+  /** 当前用户是发起人：能停止、确认、操作卡片 */
+  mine: boolean;
+  error?: string;
+  blocks: AiBlock[];
+}
+
+export type AiRowState = 'running' | 'done' | 'error' | 'confirming' | 'skipped';
+
+/** 执行过程里的一行：思考或工具调用 */
+export interface AiRow {
+  key: string;
+  kind: 'reasoning' | 'tool';
+  state: AiRowState;
+  /** 工具名 */
+  name: string;
+  summary: string;
+  /** 思考全文，或工具参数 */
+  detail?: string;
+  /** 工具结果 */
+  result?: string;
+}
+
+export interface AiConfirm {
+  id: string;
+  status: 'pending' | 'approved' | 'rejected' | 'expired';
+  summary: string;
+  targets: string[];
+}
+
+export interface AiTaskRow {
+  /** 0 为还没建成的任务（只有名字） */
+  id: number;
+  name: string;
+  note: string;
+  /** 本地有缓存时的实时信息 */
+  task?: {
+    name: string;
+    complete: boolean;
+    flowName: string;
+    flowStatus: string;
+    flowColor: string;
+    owners: number[];
+    end: string;
+    overdue: boolean;
+    today: boolean;
+  };
+  /** 取不到（已删除或无权限） */
+  missing?: boolean;
+}
+
+interface AiCardBase {
+  t: 'card';
+  key: string;
+  /** 卡片动作用 */
+  id: string;
+  title: string;
+}
+
+export type AiCard =
+  | (AiCardBase & { card: 'tasks'; rows: AiTaskRow[] })
+  | (AiCardBase & {
+    card: 'batch';
+    project: string;
+    column: string;
+    items: { name: string; end: string }[];
+    /** '' 待处理 / created 已创建 / dismissed 已取消 */
+    status: '' | 'created' | 'dismissed';
+    created: { taskId: number; name: string }[];
+    canAct: boolean;
+  })
+  | (AiCardBase & { card: 'fallback'; blocks: Block[] });
+
+export type AiBlock =
+  | { t: 'process'; key: string; live: boolean; toolCount: number; failedCount: number; startedAt: number; items: AiRow[] }
+  | { t: 'confirm'; key: string; row?: AiRow; risk: boolean; confirm: AiConfirm }
+  | { t: 'plan'; key: string; completed: number; finished: boolean; items: { text: string; status: string }[] }
+  | { t: 'text'; key: string; live: boolean; blocks: Block[] }
+  | AiCard;
 
 export interface ReplyInfo {
   id: number;
@@ -104,8 +208,13 @@ export interface WebMsg {
   senderName?: string;
   /** 自己发的消息的已读百分比 */
   readPercent?: number;
+  /** 收到的语音还没播放（红点） */
+  unplayed?: boolean;
   /** 自己发的文本消息能否在原生输入栏编辑 */
   editable?: boolean;
+  /** 自己刚撤回的消息占位，可以重新编辑 */
+  forwardable?: boolean;
+  reEdit?: boolean;
   /** 译文：label 为目标语言名称 */
   translation?: { label: string; text: string };
 }
@@ -116,12 +225,90 @@ export interface WebDialog {
   type: 'user' | 'group';
   groupType: string;
   people: number;
+  /** 单聊真人才有电话按钮 */
+  canCall: boolean;
+  /** 单聊对方 */
+  peerId: number;
+  /** @ 我且未读的消息 */
+  mentionIds: number[];
+  /** AI 机器人单聊才有 */
+  ai: WebDialogAi | null;
+  /** 输入区可用 AI 生成消息 */
+  aiCompose: boolean;
+  /** 不能发言的原因：被禁言、对方账号已停用 */
+  inputBlock: 'mute' | 'disabled' | null;
+  /** 键盘回车发送，否则换行 */
+  enterSend: boolean;
+  /** 置顶消息 */
+  top: WebDialogTop | null;
+  /** 未完成的待办，新的在前 */
+  todos: WebTodo[];
+  /** 快捷消息 */
+  quicks: WebQuick[];
+  /** 其他会话的未读总数（已格式化，如 999+），没有时为空 */
+  otherUnread: string;
+  /** 标题旁的标签 */
+  tags: WebDialogTag[];
+  /** 单聊对方的在线状态，群聊和机器人为 null */
+  online: { online: boolean; text: string } | null;
+  /** 与服务器的实时连接断开、正在重连 */
+  connecting: boolean;
+}
+
+export interface WebDialogTop {
+  id: number;
+  userid: number;
+  text: string;
+  /** 置顶的人 */
+  byUserid: number;
+}
+
+export interface WebTodo {
+  id: number;
+  msgId: number;
+  text: string;
+}
+
+export interface WebQuick {
+  key: string;
+  label: string;
+}
+
+export interface WebDialogTag {
+  text: string;
+  tone: 'default' | 'success' | 'danger';
+}
+
+export interface WebDialogAi {
+  /** 可选模型与当前模型 */
+  models?: { list: { value: string; label: string }[]; current: string };
+  /** 支持新会话 / 历史会话 */
+  sessions: boolean;
 }
 
 export interface WebUser {
   userid: number;
   nickname: string;
   userimg: string;
+}
+
+/** 输入栏候选的一项（@ 成员、# 任务、~ 文件、% 报告） */
+export interface WebMentionItem {
+  id: number;
+  name: string;
+  /** 右侧的说明，如任务已完成 */
+  tip?: string;
+  userimg?: string;
+  online?: boolean;
+  bot?: boolean;
+  /** 搜索用：昵称、邮箱、拼音，小写 */
+  key?: string;
+}
+
+export interface WebMentionSection {
+  /** 分组标题，空则不显示 */
+  label: string;
+  items: WebMentionItem[];
 }
 
 /** 会话成员（@ 候选） */

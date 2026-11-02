@@ -3,7 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import {
   GestureDetector, useCompetingGestures, useExclusiveGestures, usePanGesture, usePinchGesture,
-  useSimultaneousGestures, useTapGesture,
+  useLongPressGesture, useSimultaneousGestures, useTapGesture,
 } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 
@@ -25,10 +25,11 @@ interface Props {
   dismiss: SharedValue<number>;
   onZoomChange: (zoomed: boolean) => void;
   onClose: () => void;
+  onLongPress?: () => void;
   strings: ReturnType<typeof mediaStrings>;
 }
 
-export default function ZoomableImage({ uri, viewport, active, dismiss, onZoomChange, onClose, strings }: Props) {
+export default function ZoomableImage({ uri, viewport, active, dismiss, onZoomChange, onClose, onLongPress, strings }: Props) {
   const [imageSize, setImageSize] = useState<Size>({ width: 0, height: 0 });
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -147,9 +148,18 @@ export default function ZoomableImage({ uri, viewport, active, dismiss, onZoomCh
     },
   });
 
+  const longPress = useLongPressGesture({
+    enabled: !!onLongPress,
+    maxDistance: TAP_MAX_DIST,
+    onActivate: () => {
+      'worklet';
+      if (onLongPress) runOnJS(onLongPress)();
+    },
+  });
+
   const gesture = useCompetingGestures(
     useSimultaneousGestures(pinch, pan),
-    useExclusiveGestures(doubleTap, singleTap),
+    useExclusiveGestures(longPress, doubleTap, singleTap),
   );
 
   const animatedStyle = useAnimatedStyle(() => {

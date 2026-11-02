@@ -18,6 +18,12 @@ export interface PictureRequest extends RequestLifetime {
   paths: string[];
   position: number;
   language: string;
+  /** 以下只有原生页打开时给 */
+  /** 每张图所属的消息（与 paths 对应），有的才能转发 */
+  ids?: (number | undefined)[];
+  /** 翻到最早一张时取更早的图（从早到晚）；返回空表示到头 */
+  loadOlder?: () => Promise<{ paths: string[]; ids: (number | undefined)[] }>;
+  onForward?: (id: number) => void;
 }
 
 export interface VideoRequest extends RequestLifetime {

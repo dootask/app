@@ -1,8 +1,11 @@
+import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
-import { Square, SquareCheck } from 'lucide-react-native';
+import { router } from 'expo-router';
+import { ChevronRight, Copy, Sigma, Square, SquareCheck } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
 
+import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
 import { monoFont, radius, spacing, typography } from '../../../ui/tokens';
@@ -10,7 +13,7 @@ import { fitSize, INLINE_IMAGE_BOX } from './media';
 import type { Block, ImageBlock, ListItem, Run } from './types';
 
 /** 富文本 */
-export const RICH_TEXTS = ['思考过程'] as const;
+export const RICH_TEXTS = ['思考过程', '复制成功', '复制', '数学公式'] as const;
 
 /** 气泡里文字的配色：自己与对方的气泡底色不同 */
 export interface BubbleTone {
@@ -25,12 +28,18 @@ export interface BubbleTone {
   separator: string;
   /** 图片上的浮层 */
   scrim: string;
+  /** 提醒红点 */
+  danger: string;
 }
 
 export interface RichHandlers {
   onPressRun?: (run: Run) => void;
   /** 点正文里的图片（有原图的才响应） */
   onPressImage?: (block: ImageBlock) => void;
+  /** 勾选待办（只有发送人的消息才给） */
+  onToggleCheck?: (index: number, checked: boolean) => void;
+  /** 文字可长按选择（阅读页用；气泡里长按是消息菜单） */
+  selectable?: boolean;
 }
 
 /**
@@ -83,9 +92,35 @@ function BlockView({ block, tone, handlers }: { block: Block; tone: BubbleTone; 
       );
     case 'code':
       return (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.code, { backgroundColor: tone.overlay }]}>
-          <Text style={[styles.codeText, { color: tone.text }]}>{block.text}</Text>
-        </ScrollView>
+        <View style={[styles.code, { backgroundColor: tone.overlay }]}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <Runs runs={block.runs ?? [{ text: block.text }]} tone={tone} handlers={handlers} style={[styles.codeText, { color: tone.text }]} />
+          </ScrollView>
+          <Pressable
+            hitSlop={8}
+            accessibilityLabel={t('复制')}
+            onPress={() => {
+              Clipboard.setStringAsync(block.text).then(() => showToast({ message: t('复制成功') })).catch(() => {});
+            }}
+            style={[styles.codeCopy, { backgroundColor: tone.overlay }]}
+          >
+            <Icon icon={Copy} color={tone.muted} size={16} />
+          </Pressable>
+        </View>
+      );
+    case 'math':
+      return (
+        <Pressable
+          onPress={() => router.push({ pathname: '/dialog-math', params: { mathml: block.mathml, source: block.text } })}
+          style={[styles.math, { backgroundColor: tone.overlay }]}
+        >
+          <Icon icon={Sigma} color={tone.accent} size={20} />
+          <View style={styles.mathBody}>
+            <Text style={[typography.subhead, { color: tone.text }]}>{t('数学公式')}</Text>
+            <Text style={[styles.mathSource, { color: tone.muted }]} numberOfLines={1}>{block.text}</Text>
+          </View>
+          <Icon icon={ChevronRight} color={tone.muted} size={18} />
+        </Pressable>
       );
     case 'table':
       return <Table rows={block.rows} head={block.head} tone={tone} handlers={handlers} />;
@@ -114,7 +149,15 @@ function ListItemView({ item, tone, handlers }: { item: ListItem; tone: BubbleTo
   switch (item.mark) {
     case 'checked':
     case 'unchecked':
-      marker = <Icon icon={item.mark === 'checked' ? SquareCheck : Square} color={tone.accent} size={18} />;
+      marker = (
+        <Pressable
+          hitSlop={8}
+          disabled={!handlers?.onToggleCheck || item.index === undefined}
+          onPress={() => handlers?.onToggleCheck?.(item.index!, item.mark !== 'checked')}
+        >
+          <Icon icon={item.mark === 'checked' ? SquareCheck : Square} color={tone.accent} size={18} />
+        </Pressable>
+      );
       break;
     case 'ordered':
       marker = <Text style={[typography.body, { color: tone.muted }]}>{item.num}.</Text>;
@@ -175,14 +218,14 @@ function Runs({ runs, tone, handlers, style, numberOfLines }: {
   runs: Run[]; tone: BubbleTone; handlers?: RichHandlers; style: (TextStyle | false | undefined)[]; numberOfLines?: number;
 }) {
   return (
-    <Text style={style} numberOfLines={numberOfLines}>
+    <Text style={style} numberOfLines={numberOfLines} selectable={handlers?.selectable}>
       {runs.length === 0 ? ' ' : runs.map((run, index) => <RunText key={index} run={run} tone={tone} handlers={handlers} />)}
     </Text>
   );
 }
 
 function RunText({ run, tone, handlers }: { run: Run; tone: BubbleTone; handlers?: RichHandlers }) {
-  const linked = !!run.href || !!run.mention;
+  const linked = !!run.href || !!run.mention || !!run.app || !!run.fill;
   let decoration: TextStyle['textDecorationLine'];
   if (run.u || run.s) decoration = run.u && run.s ? 'underline line-through' : run.u ? 'underline' : 'line-through';
   const style: TextStyle = {
@@ -190,10 +233,10 @@ function RunText({ run, tone, handlers }: { run: Run; tone: BubbleTone; handlers
     fontStyle: run.i ? 'italic' : undefined,
     textDecorationLine: decoration,
     fontFamily: run.code ? monoFont : undefined,
-    backgroundColor: run.code ? tone.overlay : undefined,
-    color: linked ? tone.link : undefined,
+    backgroundColor: run.hl ? findColors[run.hl] : run.code ? tone.overlay : undefined,
+    color: run.hl ? '#000000' : linked ? tone.link : undefined,
   };
-  const pressable = !!run.href || run.mention === 'task';
+  const pressable = !!run.href || !!run.app || !!run.fill || (!!run.mention && !!run.id);
   return (
     <Text style={style} onPress={pressable && handlers?.onPressRun ? () => handlers.onPressRun?.(run) : undefined}>
       {run.text}
@@ -201,14 +244,21 @@ function RunText({ run, tone, handlers }: { run: Run; tone: BubbleTone; handlers
   );
 }
 
+/** 查找高亮：两种配色下都用黄底黑字 */
+const findColors = { match: '#FFE082', current: '#FFB300' };
+
 const styles = StyleSheet.create({
   quote: { borderLeftWidth: 3, paddingLeft: spacing.sm },
   listItem: { flexDirection: 'row' },
   // 高度与正文行高一致，符号与首行对齐
   listMarker: { minWidth: 20, height: typography.body.lineHeight, marginRight: spacing.xs, justifyContent: 'center' },
   listBody: { flexShrink: 1 },
-  code: { borderRadius: radius.block / 2, flexGrow: 0 },
-  codeText: { fontFamily: monoFont, fontSize: 14, lineHeight: 20, padding: spacing.sm },
+  code: { borderRadius: radius.block / 2, overflow: 'hidden' },
+  codeCopy: { position: 'absolute', top: spacing.xs, right: spacing.xs, padding: spacing.xs, borderRadius: radius.block / 2 },
+  codeText: { fontFamily: monoFont, fontSize: 14, lineHeight: 20, padding: spacing.sm, paddingRight: spacing.xxl + spacing.sm },
+  math: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm, borderRadius: radius.block / 2 },
+  mathBody: { flexShrink: 1 },
+  mathSource: { fontFamily: monoFont, fontSize: 12, lineHeight: 16 },
   image: { borderRadius: radius.block },
   hr: { height: StyleSheet.hairlineWidth, marginVertical: spacing.xs },
   table: { flexDirection: 'row', borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.block / 2, overflow: 'hidden' },

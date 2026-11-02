@@ -2,6 +2,7 @@
 
 > 2026-11-01 定。本文只写目标、已定的决定和验收标准；怎么做由开发的会话读代码、实测后自己判断。
 > 背景与踩坑：[`../deprecated-dialog-native-v1/README.md`](../deprecated-dialog-native-v1/README.md)。设计标准：[`../native-ui-spec.md`](../native-ui-spec.md)。
+> 功能清单与进度：[`features.md`](features.md)（以 v1 为底线的对照审计，汇报进度以它为准）。
 
 ## 目标
 

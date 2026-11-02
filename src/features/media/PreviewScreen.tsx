@@ -1,11 +1,15 @@
+import * as Clipboard from 'expo-clipboard';
+import { scanFromURLAsync } from 'expo-camera';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { VideoView, useVideoPlayer } from 'expo-video';
+import { VideoView, useVideoPlayer, type VideoPlayer } from 'expo-video';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { showToast } from '../../bridge/modules/eeui/ToastHost';
+import { downloadToCache, saveToAlbum, shareFile } from '../dialog/fileActions';
 import type { PictureRequest } from './requests';
 import { mediaStrings } from './strings';
 import { closeMediaRoute, useMediaActive, useMediaRoute } from './useMediaRoute';
@@ -13,6 +17,8 @@ import ZoomableImage from './ZoomableImage';
 import { dismissProgress, dismissScale, shouldDismiss, type Size } from './zoom';
 
 const RETURN_SPRING = { damping: 24, stiffness: 240, overshootClamping: true };
+/** 视频倍速，点一下换下一档 */
+const RATES = [1, 1.5, 2, 0.5];
 /** 超过该数量时圆点过密，改为“当前/总数”文字。 */
 const MAX_DOTS = 9;
 
@@ -41,12 +47,45 @@ function Indicator({ count, position, dismiss }: { count: number; position: numb
   );
 }
 
+interface PictureItem { url: string; id?: number }
+
 function PicturePreview({ request, dismiss, onClose }: { request: PictureRequest; dismiss: SharedValue<number>; onClose: () => void }) {
   const [viewport, setViewport] = useState<Size>({ width: 0, height: 0 });
+  const [items, setItems] = useState<PictureItem[]>(() => request.paths.map((url, index) => ({ url, id: request.ids?.[index] })));
   const [position, setPosition] = useState(request.position);
   const [pagingEnabled, setPagingEnabled] = useState(true);
+  const [menu, setMenu] = useState<PictureItem | null>(null);
   const onZoomChange = useCallback((zoomed: boolean) => setPagingEnabled(!zoomed), []);
   const strings = mediaStrings(request.language);
+  const list = useRef<FlatList<PictureItem>>(null);
+  const loading = useRef(false);
+  const ended = useRef(!request.loadOlder);
+
+  // 翻到最早一张时接着取更早的，插到前面后保持停在当前这张
+  const loadOlder = useCallback(() => {
+    if (loading.current || ended.current || !request.loadOlder) return;
+    loading.current = true;
+    request.loadOlder().then(({ paths, ids }) => {
+      if (paths.length === 0) {
+        ended.current = true;
+        return;
+      }
+      setItems((current) => [...paths.map((url, index) => ({ url, id: ids[index] })), ...current]);
+      setPosition((current) => current + paths.length);
+    }).catch(() => {}).finally(() => {
+      loading.current = false;
+    });
+  }, [request]);
+
+  useEffect(() => {
+    if (position === 0) loadOlder();
+  }, [position, loadOlder]);
+
+  useEffect(() => {
+    if (viewport.width > 0) list.current?.scrollToOffset({ offset: viewport.width * position, animated: false });
+    // 只在前面插入了图（items 变长）时校正位置，翻页时由列表自己滚
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items.length]);
 
   return (
     <View style={styles.content} onLayout={(event) => {
@@ -56,29 +95,111 @@ function PicturePreview({ request, dismiss, onClose }: { request: PictureRequest
     }}>
       {viewport.width > 0 && viewport.height > 0 && (
         <FlatList
+          ref={list}
           // 旋转时重建布局，初始索引取当前图，避免沿用旧页面宽度的偏移量。
           key={`${viewport.width}:${viewport.height}`}
-          data={request.paths} horizontal pagingEnabled scrollEnabled={pagingEnabled}
+          data={items} horizontal pagingEnabled scrollEnabled={pagingEnabled}
           initialScrollIndex={position} initialNumToRender={1} maxToRenderPerBatch={2} windowSize={3}
           showsHorizontalScrollIndicator={false} bounces={false} removeClippedSubviews={false}
-          keyExtractor={(_item, index) => String(index)}
+          keyExtractor={(item, index) => `${index}:${item.url}`}
           getItemLayout={(_data, index) => ({ length: viewport.width, offset: viewport.width * index, index })}
           onMomentumScrollEnd={(event) => {
-            const index = Math.max(0, Math.min(request.paths.length - 1, Math.round(event.nativeEvent.contentOffset.x / viewport.width)));
+            const index = Math.max(0, Math.min(items.length - 1, Math.round(event.nativeEvent.contentOffset.x / viewport.width)));
             setPosition(index);
             setPagingEnabled(true);
           }}
           renderItem={({ item, index }) => (
             <ZoomableImage
-              uri={item} viewport={viewport} active={position === index} dismiss={dismiss}
-              onZoomChange={onZoomChange} onClose={onClose} strings={strings}
+              uri={item.url} viewport={viewport} active={position === index} dismiss={dismiss}
+              onZoomChange={onZoomChange} onClose={onClose} onLongPress={() => setMenu(item)} strings={strings}
             />
           )}
         />
       )}
-      <Indicator count={request.paths.length} position={position} dismiss={dismiss} />
+      <Indicator count={items.length} position={position} dismiss={dismiss} />
+      {menu && (
+        <PictureMenu
+          item={menu}
+          strings={strings}
+          onForward={request.onForward}
+          onDismiss={() => setMenu(null)}
+          onClose={onClose}
+        />
+      )}
     </View>
   );
+}
+
+/**
+ * 长按图片的操作：保存、分享、转发（有所属消息时），图里识别出二维码时再多一项
+ * 预览页固定深色，菜单也用深色，不跟随主题
+ */
+function PictureMenu({ item, strings, onForward, onDismiss, onClose }: {
+  item: PictureItem; strings: ReturnType<typeof mediaStrings>; onForward?: (id: number) => void; onDismiss: () => void; onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [code, setCode] = useState<string | null>(null);
+
+  useEffect(() => {
+    let stale = false;
+    downloadToCache('preview', item.url)
+      .then((file) => scanFromURLAsync(file.uri))
+      .then((results) => !stale && results[0]?.data && setCode(results[0].data))
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [item.url]);
+
+  const run = (task: () => void) => () => {
+    onDismiss();
+    task();
+  };
+  const rows: { label: string; onPress: () => void }[] = [
+    {
+      label: strings.save,
+      onPress: run(() => saveToAlbum('preview', item.url).then(() => showToast({ message: strings.saved })).catch(() => showToast({ message: strings.saveFailed }))),
+    },
+    { label: strings.share, onPress: run(() => shareFile('preview', item.url).catch(() => {})) },
+  ];
+  if (onForward && item.id !== undefined) {
+    const id = item.id;
+    rows.push({ label: strings.forward, onPress: run(() => {
+      onClose();
+      onForward(id);
+    }) });
+  }
+  if (code) {
+    rows.push({ label: strings.scan, onPress: run(() => {
+      if (/^(https?|dootask):\/\//i.test(code)) {
+        onClose();
+        Linking.openURL(code).catch(() => {});
+      } else {
+        Clipboard.setStringAsync(code).then(() => showToast({ message: strings.copied })).catch(() => {});
+      }
+    }) });
+  }
+
+  return (
+    <Pressable style={styles.menuBackdrop} onPress={onDismiss}>
+      <View style={[styles.menu, { paddingBottom: insets.bottom + 8 }]}>
+        {rows.map((row) => (
+          <Pressable key={row.label} onPress={row.onPress} style={({ pressed }) => [styles.menuRow, pressed && styles.menuRowPressed]}>
+            <Text style={styles.menuText}>{row.label}</Text>
+          </Pressable>
+        ))}
+        <View style={styles.menuGap} />
+        <Pressable onPress={onDismiss} style={({ pressed }) => [styles.menuRow, pressed && styles.menuRowPressed]}>
+          <Text style={styles.menuText}>{strings.cancel}</Text>
+        </Pressable>
+      </View>
+    </Pressable>
+  );
+}
+
+/** 播放器是原生对象，倍速只能直接赋值 */
+function applyRate(player: VideoPlayer, rate: number) {
+  player.playbackRate = rate;
 }
 
 function VideoPreview({ path, language, dismiss, onClose }: { path: string; language: string; dismiss: SharedValue<number>; onClose: () => void }) {
@@ -92,6 +213,7 @@ function VideoPreview({ path, language, dismiss, onClose }: { path: string; lang
     instance.staysActiveInBackground = false;
   });
   const [status, setStatus] = useState(player.status);
+  const [rate, setRate] = useState(1);
   const strings = mediaStrings(language);
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
@@ -145,6 +267,17 @@ function VideoPreview({ path, language, dismiss, onClose }: { path: string; lang
           player={player} style={styles.content} nativeControls contentFit="contain"
           fullscreenOptions={{ enable: false }} allowsPictureInPicture={false}
         />
+        <Pressable
+          hitSlop={8}
+          onPress={() => {
+            const next = RATES[(RATES.indexOf(rate) + 1) % RATES.length];
+            applyRate(player, next);
+            setRate(next);
+          }}
+          style={[styles.rate, { top: insets.top + 12 }]}
+        >
+          <Text style={styles.rateText}>{`${rate}x`}</Text>
+        </Pressable>
         {status === 'loading' && <ActivityIndicator pointerEvents="none" style={styles.loading} color="#fff" />}
         {status === 'error' && <View pointerEvents="none" style={styles.error}><Text style={styles.text}>{strings.videoFailed}</Text></View>}
       </Animated.View>
@@ -187,4 +320,12 @@ const styles = StyleSheet.create({
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255, 255, 255, 0.4)' },
   dotActive: { backgroundColor: '#fff' },
   counter: { color: '#fff', fontSize: 14 },
+  rate: { position: 'absolute', right: 16, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: 'rgba(0, 0, 0, 0.5)' },
+  rateText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+  menuBackdrop: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end', backgroundColor: 'rgba(0, 0, 0, 0.4)' },
+  menu: { backgroundColor: '#1C1C1E', borderTopLeftRadius: 14, borderTopRightRadius: 14, paddingTop: 8 },
+  menuRow: { minHeight: 52, alignItems: 'center', justifyContent: 'center' },
+  menuRowPressed: { backgroundColor: 'rgba(255, 255, 255, 0.08)' },
+  menuText: { color: '#fff', fontSize: 17 },
+  menuGap: { height: 8, backgroundColor: '#000' },
 });

@@ -13,13 +13,19 @@ function blockImages(blocks: Block[], out: string[]) {
   }
 }
 
-/** 会话画廊：图片消息与正文图片的原图，按时间从早到晚；msgs 为从新到旧 */
-export function galleryOf(msgs: readonly WebMsg[]): string[] {
-  const urls: string[] = [];
+/** 会话画廊：图片消息与正文图片的原图及所属消息，按时间从早到晚；msgs 为从新到旧 */
+export function galleryItems(msgs: readonly WebMsg[]): { url: string; id: number }[] {
+  const items: { url: string; id: number }[] = [];
   for (let i = msgs.length - 1; i >= 0; i--) {
-    const { body } = msgs[i];
+    const { body, id } = msgs[i];
+    const urls: string[] = [];
     if (body.kind === 'image') urls.push(body.url);
     else if (body.kind === 'rich') blockImages(body.blocks, urls);
+    urls.forEach((url) => items.push({ url, id }));
   }
-  return urls;
+  return items;
+}
+
+export function galleryOf(msgs: readonly WebMsg[]): string[] {
+  return galleryItems(msgs).map((item) => item.url);
 }

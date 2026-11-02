@@ -2,23 +2,29 @@ import { Image } from 'expo-image';
 import type { LucideIcon } from 'lucide-react-native';
 import {
   File, FileArchive, FileCode, FileImage, FileMusic, FileSpreadsheet, FileText, FileVideoCamera, MapPin, Pause, Play,
-  Presentation, Square, Circle, Video, Vote,
+  Presentation, Video, X,
 } from 'lucide-react-native';
-import { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
 import { tileColors, radius, spacing, typography } from '../../../ui/tokens';
+import { useDownloadProgress } from '../fileActions';
 import { fitSize, MEDIA_BOX, STICKER_BOX } from './media';
 import { RichBlocks, RICH_TEXTS, type BubbleTone, type RichHandlers } from './RichText';
-import type { MsgBody, WebUser } from './types';
+import type { AiBody, MsgBody, WebUser } from './types';
 import { useVoiceProgress } from './voice';
+import { VOTE_TEXTS, VoteBody, type VoteHandler } from './VoteBody';
 
 export const BODY_TEXTS = [
-  ...RICH_TEXTS, '投票', '单选', '多选', '匿名', '实名', '接龙', '[example_label].例', '共(*)条消息', '会议已结束', '点击加入会议', '未知的消息',
+  ...RICH_TEXTS, ...VOTE_TEXTS, '接龙', '展开', '参与接龙', '[example_label].例', '共(*)条消息', '会议已结束', '点击加入会议', '未知的消息', '此消息已经过期', '查看全文',
 ] as const;
+
+/** 接龙名单超过多少条时收起，收起时留几条（与网页一致） */
+const WORD_CHAIN_FOLD = 4;
+const WORD_CHAIN_FOLD_SHOW = 2;
 
 /** 不套文字气泡、内容铺满气泡的消息体 */
 export function isMediaBody(body: MsgBody): body is Extract<MsgBody, { kind: 'image' | 'video' }> {
@@ -36,7 +42,7 @@ export function MediaBody({ body, tone, overlay }: {
   const box = fitSize(body.width, body.height, MEDIA_BOX);
   return (
     <View style={[box, styles.media, { backgroundColor: tone.overlay }]}>
-      <Image source={body.src} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={body.src} transition={150} />
+      <Image source={body.src} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={body.src} cachePolicy="memory-disk" transition={150} />
       {body.kind === 'video' && (
         <View style={styles.playWrap}>
           <View style={[styles.play, { backgroundColor: tone.scrim }]}><Icon icon={Play} color="#FFFFFF" size={22} /></View>
@@ -54,23 +60,37 @@ export function StickerBody({ body }: { body: Extract<MsgBody, { kind: 'rich' }>
 }
 
 /**
- * 文字气泡里的消息体
+ * 文字气泡里的消息体（AI 回复另见 ai/AiBody）
  */
-export function MessageBody({ body, tone, users, handlers }: {
-  body: MsgBody; tone: BubbleTone; users: Record<number, WebUser>; handlers?: RichHandlers;
+export function MessageBody({ body, msgId, tone, users, handlers, unplayed, onVote, onWordChain }: {
+  body: Exclude<MsgBody, AiBody>;
+  /** 所属消息（文件消息据此显示下载进度） */
+  msgId?: number;
+  tone: BubbleTone; users: Record<number, WebUser>; handlers?: RichHandlers; unplayed?: boolean;
+  onVote?: VoteHandler;
+  onWordChain?: () => void;
 }) {
   switch (body.kind) {
     case 'rich':
-      return <RichBlocks blocks={body.blocks} tone={tone} handlers={handlers} />;
+      return (
+        <>
+          <RichBlocks blocks={body.blocks} tone={tone} handlers={handlers} />
+          {body.long && <Text style={[typography.footnote, styles.more, { color: tone.link }]}>{t('查看全文')}</Text>}
+        </>
+      );
     case 'typing':
       return <TypingDots color={tone.muted} />;
+    case 'expired':
+      return <Text style={[typography.body, styles.italic, { color: tone.muted }]}>{t('此消息已经过期')}</Text>;
     case 'image':
     case 'video':
       return <MediaBody body={body} tone={tone} />;
     case 'file':
-      return <FileCard name={body.name} ext={body.ext} size={body.size} tone={tone} />;
+      return msgId === undefined
+        ? <FileCard name={body.name} ext={body.ext} size={body.size} tone={tone} />
+        : <DownloadableFile msgId={msgId} body={body} tone={tone} />;
     case 'record':
-      return <RecordBody url={body.url} duration={body.duration} text={body.text} tone={tone} />;
+      return <RecordBody url={body.url} duration={body.duration} text={body.text} tone={tone} unplayed={unplayed} />;
     case 'location':
       return <IconCard icon={MapPin} color={tileColors.location} title={body.title} subtitle={body.address} tone={tone} />;
     case 'meeting':
@@ -84,31 +104,9 @@ export function MessageBody({ body, tone, users, handlers }: {
         />
       );
     case 'vote':
-      return (
-        <View style={styles.cardGap}>
-          <CardLabel icon={Vote} tone={tone} text={[t('投票'), t(body.multiple ? '多选' : '单选'), t(body.anonymous ? '匿名' : '实名')].join(' · ')} />
-          <RichBlocks blocks={body.blocks} tone={tone} handlers={handlers} />
-          <View style={styles.options}>
-            {body.options.map((option) => (
-              <View key={option.id} style={[styles.option, { backgroundColor: tone.overlay }]}>
-                <Icon icon={body.multiple ? Square : Circle} color={tone.muted} size={18} />
-                <Text style={[typography.subhead, styles.optionText, { color: tone.text }]}>{option.text}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-      );
+      return <VoteBody body={body} tone={tone} users={users} handlers={handlers} onVote={onVote} />;
     case 'wordChain':
-      return (
-        <View style={styles.cardGap}>
-          <CardLabel tone={tone} text={t('接龙')} />
-          <RichBlocks blocks={body.blocks} tone={tone} handlers={handlers} />
-          {!!body.example && <Text style={[typography.subhead, { color: tone.muted }]}>{t('[example_label].例')} {body.example}</Text>}
-          {body.entries.map((entry, index) => (
-            <Text key={index} style={[typography.subhead, { color: tone.text }]}>{index + 1}. {entry}</Text>
-          ))}
-        </View>
-      );
+      return <WordChainBody body={body} tone={tone} handlers={handlers} onWordChain={onWordChain} />;
     case 'mergeForward':
       return (
         <View style={[styles.cardGap, styles.minCard]}>
@@ -125,11 +123,37 @@ export function MessageBody({ body, tone, users, handlers }: {
         </View>
       );
     case 'template':
-      return <Text style={[typography.body, { color: tone.text }]}>{body.title}</Text>;
+      return <RichBlocks blocks={body.blocks} tone={tone} handlers={handlers} />;
     case 'system':
     case 'unknown':
       return <Text style={[typography.body, styles.italic, { color: tone.muted }]}>{t('未知的消息')}</Text>;
   }
+}
+
+/** 接龙名单较长时先收起中间，点开看全部 */
+function WordChainBody({ body, tone, handlers, onWordChain }: {
+  body: Extract<MsgBody, { kind: 'wordChain' }>; tone: BubbleTone; handlers?: RichHandlers; onWordChain?: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const fold = !expanded && body.entries.length > WORD_CHAIN_FOLD;
+  return (
+    <View style={[styles.cardGap, styles.minCard]}>
+      <CardLabel tone={tone} text={t('接龙')} />
+      <RichBlocks blocks={body.blocks} tone={tone} handlers={handlers} />
+      {!!body.example && <Text style={[typography.subhead, { color: tone.muted }]}>{t('[example_label].例')} {body.example}</Text>}
+      {(fold ? body.entries.slice(0, WORD_CHAIN_FOLD_SHOW) : body.entries).map((entry, index) => (
+        <Text key={index} style={[typography.subhead, { color: tone.text }]}>{index + 1}. {entry}</Text>
+      ))}
+      {fold && (
+        <Text onPress={() => setExpanded(true)} style={[typography.subhead, { color: tone.link }]}>...{t('展开')}...</Text>
+      )}
+      {!!onWordChain && (
+        <Pressable onPress={onWordChain} style={({ pressed }) => [styles.chainButton, { backgroundColor: tone.overlay }, pressed && { opacity: 0.7 }]}>
+          <Text style={[typography.subhead, { color: tone.text }]}>{t('参与接龙')}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
 }
 
 function CardLabel({ icon, text, tone }: { icon?: LucideIcon; text: string; tone: BubbleTone }) {
@@ -142,10 +166,32 @@ function CardLabel({ icon, text, tone }: { icon?: LucideIcon; text: string; tone
 }
 
 /** 左侧色块图标 + 标题 / 副标题（文件、位置、会议） */
-function IconCard({ icon, color, title, subtitle, tone }: { icon: LucideIcon; color: string; title: string; subtitle?: string; tone: BubbleTone }) {
+/** 文件消息：点了下载后用系统打开；下载中图标变成取消、图标底色自下而上填充表示进度，气泡尺寸不变 */
+function DownloadableFile({ msgId, body, tone }: { msgId: number; body: Extract<MsgBody, { kind: 'file' }>; tone: BubbleTone }) {
+  const progress = useDownloadProgress(msgId);
+  if (progress === null) return <FileCard name={body.name} ext={body.ext} size={body.size} tone={tone} />;
+  const [color] = fileKind(body.ext);
+  return (
+    <IconCard
+      icon={X}
+      color={color}
+      progress={progress}
+      title={body.name}
+      subtitle={`${formatBytes(body.size * progress)} / ${formatBytes(body.size)}`}
+      tone={tone}
+    />
+  );
+}
+
+function IconCard({ icon, color, title, subtitle, tone, progress }: {
+  icon: LucideIcon; color: string; title: string; subtitle?: string; tone: BubbleTone;
+  /** 下载进度（0–1），在图标底色上自下而上填充 */
+  progress?: number;
+}) {
   return (
     <View style={[styles.iconCard, styles.minCard]}>
       <View style={[styles.iconTile, { backgroundColor: color }]}>
+        {progress !== undefined && <View style={[styles.tileFill, { height: `${progress * 100}%` }]} />}
         <Icon icon={icon} color="#FFFFFF" size={22} />
       </View>
       <View style={styles.iconCardText}>
@@ -194,8 +240,10 @@ export function formatSeconds(seconds: number): string {
   return seconds >= 60 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : `${seconds}″`;
 }
 
-/** 语音：宽度随时长增长，点气泡播放 / 停止，播放时进度条走动、时间显示剩余；转写文字在下方 */
-export function RecordBody({ url, duration, text, tone }: { url: string; duration: number; text: string; tone: BubbleTone }) {
+/** 语音：宽度随时长增长，点气泡播放 / 停止，播放时进度条走动、时间显示剩余；转写文字在下方；没播放过的时间后有红点 */
+export function RecordBody({ url, duration, text, tone, unplayed }: {
+  url: string; duration: number; text: string; tone: BubbleTone; unplayed?: boolean;
+}) {
   const progress = useVoiceProgress(url);
   const seconds = Math.max(1, Math.round(duration / 1000));
   const shown = progress === null ? seconds : Math.max(0, Math.ceil(seconds * (1 - progress)));
@@ -209,6 +257,7 @@ export function RecordBody({ url, duration, text, tone }: { url: string; duratio
           <View style={[styles.recordFill, { width: `${(progress ?? 0) * 100}%`, backgroundColor: tone.accent }]} />
         </View>
         <Text style={[typography.subhead, styles.recordTime, { color: tone.muted }]}>{formatSeconds(shown)}</Text>
+        {unplayed && progress === null && <View style={[styles.recordDot, { backgroundColor: tone.danger }]} />}
       </View>
       {!!text && (
         <>
@@ -245,20 +294,21 @@ const styles = StyleSheet.create({
   cardGap: { gap: spacing.sm },
   minCard: { minWidth: 200 },
   bold: { fontWeight: '600' },
+  more: { marginTop: spacing.sm },
   italic: { fontStyle: 'italic' },
   cardLabel: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  options: { gap: spacing.xs },
-  option: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderRadius: radius.block, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
-  optionText: { flexShrink: 1 },
+  chainButton: { alignItems: 'center', justifyContent: 'center', minHeight: 38, borderRadius: radius.block },
   divider: { height: StyleSheet.hairlineWidth },
   iconCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  iconTile: { width: 44, height: 44, borderRadius: radius.block, alignItems: 'center', justifyContent: 'center' },
+  iconTile: { width: 44, height: 44, borderRadius: radius.block, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   iconCardText: { flexShrink: 1, gap: 2 },
   record: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   recordPlay: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   recordTrack: { flex: 1, height: 4, borderRadius: 2, overflow: 'hidden' },
   recordFill: { height: 4 },
+  tileFill: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(255,255,255,0.35)' },
   recordTime: { fontVariant: ['tabular-nums'] },
+  recordDot: { width: 8, height: 8, borderRadius: 4 },
   typing: { flexDirection: 'row', gap: 5, height: typography.body.lineHeight, alignItems: 'center' },
   dot: { width: 7, height: 7, borderRadius: 3.5 },
 });

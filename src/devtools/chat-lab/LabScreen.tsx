@@ -6,7 +6,7 @@ import Animated, { runOnJS, runOnUI, type AnimatedRef } from 'react-native-reani
 
 import { ChatView, useChat, type ChatController, type ChatViewHandle, type MessageRenderInfo, type ScrollToBottomInfo } from '../../../packages/chat-ui/src';
 import {
-  BubbleFrame, ChatHeader, Composer, createChatStyles, DayLabel, EmojiPanel, formatTime, IconButton, ScrollToBottom, type ChatStyles,
+  BubbleFrame, ChatHeader, Composer, createChatStyles, DayLabel, formatTime, IconButton, ScrollToBottom, type ChatStyles,
 } from '../../features/dialog/parts';
 import { Icon } from '../../ui/Icon';
 import { colorsFor, radius, size, spacing, typography, type Colors, type ThemeName } from '../../ui/tokens';
@@ -273,7 +273,7 @@ export function LabScreen({ scenarioKey, autoRun, themeName }: { scenarioKey: st
               />
             </ProbeBox>
           )}
-          panels={{ emoji: <EmojiPanel styles={styles} />, plus: <PlusPanel colors={colors} labStyles={labStyles} /> }}
+          panels={{ emoji: <View style={styles.panel} />, plus: <PlusPanel colors={colors} labStyles={labStyles} /> }}
           renderScrollToBottom={renderScrollToBottom}
           highlightColor={colors.rowHighlight}
           loadingIndicator={<Text style={styles.loading}>加载中…</Text>}

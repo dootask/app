@@ -29,42 +29,92 @@
 
 | method | params | 返回 |
 |---|---|---|
-| `dialog.open` | `{session, dialogId}` | `{userId, language, dialog, users, msgs, draft, emojis}`：缓存里已有的数据，立即可显示；`language` 为网页当前语言（App 语言代码）；`draft` 为网页里的草稿（`Compose`）；`emojis` 为长按菜单的快捷表情（最近用过的 3 个在前，与网页一致） |
+| `dialog.open` | `{session, dialogId, thread?}` | `{userId, language, dialog, users, msgs, draft, emojis}`：缓存里已有的数据，立即可显示；`language` 为网页当前语言（App 语言代码）；`draft` 为网页里的草稿（`Compose`）；`emojis` 为长按菜单的快捷表情（最近用过的 3 个在前，与网页一致） |
 | `dialog.close` | `{session}` | — |
 | `dialog.loadEarlier` | `{session, prevId}` | —（数据经 `dialog.update` 到达，应答在其后） |
 | `dialog.loadNewer` | `{session, nextId}` | 同上，取更新的一页（看跳转后的历史段时） |
 | `dialog.loadAround` | `{session, id}` | `boolean` 是否取到目标（已删除的取不到）；目标前后的一页，数据同上 |
 | `dialog.read` | `{session, ids}` | — |
 | `dialog.members` | `{session}` | `Member[]`：会话成员（@ 候选），顺带更新会话人数 |
+| `dialog.mentionSource` | `{session, char, query, exclude}` | `{label, items}[]`：`#` 任务、`~` 文件、`%` 报告候选；`@` 只返回群外成员（`exclude` 为群内成员，仅群主可见） |
+| `dialog.emojis` | `{}` | `{type, emojis}[]`：按分类分组的完整 emoji |
+| `dialog.emoticons` | `{}` | `{name, icon, items: {name, keys, asset, src}[]}[]`：表情包 |
+| `dialog.stickerSearch` | `{key}` | `{name, src, asset}[]`：贴纸搜索结果 |
 | `dialog.saveDraft` | `{session, text, mentions}` | —：存为网页草稿（与网页输入框共用），空文本即清空 |
-| `msg.sendText` | `{session, text, mentions, format?, silence?, replyId?, updateId?}` | `{update}`：发送或编辑成功后的差量 |
+| `msg.sendText` | `{session, text, mentions, emoticon?, format?, silence?, replyId?, updateId?}`（`emoticon` 为 `{asset, name, src}` 时发表情，忽略 `text`）| `{update}`：发送或编辑成功后的差量 |
+| `msg.sendQueued` | `{dialogId, text, mentions, format?, silence?, replyId?}` | `true`：补发断网时排队的文本，不需要会话开着；存入缓存并做发送后的处理，同 `msg.sendText`，正开着的会话经 `dialog.update` 收到 |
 | `msg.editContent` | `{session, id}` | `{text, mentions, md}`：编辑时放进输入栏的内容；不能无损转换时报错「该消息不支持编辑」 |
+| `msg.withdrawnContent` | `{session, id}` | `{text, mentions, md}`：撤回占位"重新编辑"放回输入栏的原文；占位已过期（网页保留 5 分钟）报错「记录不存在」 |
 | `msg.openFile` | `{session, id}` | —：打开文件消息的详情页（在线预览、下载），与网页点文件消息一样 |
 | `msg.uploadTarget` | `{session}` | `{url, headers, fields, maxSize, chunked}`：原生上传文件消息的请求（`dialog/msg/sendfile` 地址、身份与语言等请求头（值均为字符串）、表单字段 `dialog_id`）；`maxSize` 为大小上限（字节，取系统设置）；`chunked` 为大文件的分片接口 `{threshold, baseUrl, sceneParams}`（不小于 `threshold` 字节走分片，`baseUrl` 后接 `init`、`chunk`、`merge`、`cancel`，`sceneParams` 为 `dialog_file` 场景参数） |
 | `msg.fileSent` | `{session, data}` | `{update}`：原生上传成功，`data` 为接口返回的消息；存入缓存并做发送后的处理，同 `msg.sendText` |
 | `msg.react` | `{session, id, symbol}` | `{emojis}`：表情回应（已回应的再点即取消），更新最近使用并返回新的快捷表情 |
 | `msg.voice2text` | `{session, id}` | —：语音转文字，结果随消息推送（`body.text`） |
-| `msg.translate` | `{session, id, hide?}` | —：翻译成网页设置的翻译语言，结果随消息推送（`translation`）；`hide` 为隐藏译文 |
+| `msg.translate` | `{session, id, language?, force?, hide?}` | —：翻译，结果随消息推送（`translation`）；`language` 换目标语言并记住，`force` 重新翻译，`hide` 隐藏译文 |
+| `msg.translateLanguages` | — | `{languages: [{value, label}], active}`：可选翻译语言与当前语言 |
+| `forward.targets` | `{key}` | `{targets: [{id, name, avatar, group}], showSource}`：转发可选目标（`id` 形如 `u:用户` / `d:会话`） |
+| `msg.forward` | `{session, ids, merge, targets, showSource, message}` | `{msg}`：转发，一条或多条，`merge` 为合并转发 |
 | `msg.tag` | `{session, id}` | —：标注 / 取消标注，结果与新增的提示消息随推送到达 |
 | `msg.favorited` | `{session, id}` | `boolean`：是否已收藏 |
 | `msg.favorite` | `{session, id}` | `{favorited, msg}`：收藏 / 取消收藏，`msg` 为接口提示 |
+| `msg.played` | `{session, id}` | —：收到的语音播放过了，去掉未播放红点 |
 | `msg.withdraw` | `{session, id}` | —：撤回自己的消息，成功后随推送移除 |
+| `msg.top` | `{session, id}` | —：置顶 / 取消置顶（`id` 为当前置顶时即取消），结果随 `dialog.update` 的 `top` 到达 |
+| `msg.download` | `{session, id}` | `{url, name}`：文件消息的下载地址（带身份）与文件名，原生下载到缓存后交给系统分享 |
+| `msg.newTask` | `{session, id}` | `{leave}`：用文本消息新建任务，网页弹出新建任务窗口；`leave` 为真时原生页退到下面的 H5 层 |
+| `msg.todoOptions` | `{session, id}` | `{quick: number[]}`：设待办时默认列出的人（自己、单聊对方（非机器人）、消息里 @ 到的人） |
+| `msg.todo` | `{session, id, type, userids?, remind?}` | `{msg}`：`type` 为 `all` 所有成员、`user` 指定成员（`userids`）、`cancel` 取消待办；`remind` 为 `1h` / `tonight` / `tomorrow`，或本机选的 `YYYY-MM-DD HH:mm`，空为不提醒；结果与提示消息随推送到达，`msg` 为接口提示 |
+| `msg.readList` | `{session, id}` | `{read: User[], unread: User[]}`：自己消息的已读、未读名单（不含自己） |
+| `msg.reactionUsers` | `{session, id, symbol}` | `User[]`：回应了该表情的人 |
+| `msg.vote` | `{session, id, type, vote?}` | `{update}`：投票、再次发起、结束 |
+| `dialog.voteCreate` | `{session, text, list, multiple, anonymous}` | `{update}`：发起投票 |
+| `msg.wordChainList` | `{session, id?}` | `{text, list, nickname}`：接龙编辑页的初始内容 |
+| `msg.wordChainSend` | `{session, id?, text, list}` | `{update}`：发起或参与接龙 |
+| `msg.meetingJoin` | `{session, id}` | `{leave}`：打开网页会议弹窗，原生页退回网页 |
+| `dialog.meetingCreate` | `{session}` | `{leave}`：同上，新建会议 |
+| `msg.mergeDetail` | `{id}` | `{msgs, users, language}`：合并转发的原消息，只读，`msgs` 项为 `{id, userid, createdAt, body}` |
+| `msg.longDetail` | `{id}` | `{blocks, language}`：长文本消息的全文块结构（全屏阅读页用） |
+| `msg.checked` | `{session, id, index, checked}` | `{update}`：勾选 / 取消自己消息里的待办项，`index` 为块结构里待办项的序号（`ListItem.index`） |
+| `dialog.todoDone` | `{session, id}` | —：完成待办（`id` 为待办 id），待办列表随推送更新 |
+| `dialog.openUser` | `{userid}` | —：打开与某人的单聊（原生再开一层会话页） |
+| `dialog.quick` | `{session, key}` | `{leave?, update?}`：点快捷消息。`leave` 表示要到网页操作（会议弹窗），原生页退出；普通快捷消息发出后带 `update`；定位签到立即返回，选点、发送在网页后台完成，消息随推送到达，出错经事件 `dialog.notice` 提示 |
 | `i18n.translate` | `{texts}` | 译文数组，按 `$A.L` 翻译，`(*)` 占位由原生 `t()` 替换 |
 
 `dialog.open` 做的事：
 - 会话不在缓存时先取会话信息
 - 登记为打开状态（`saveInDialog`），网页因此会处理这个会话的实时消息
-- 拉取最新一页，完成后推 `{synced: true}`；失败时推 `{error}`
+- 拉取最新一页，完成后推 `{synced: true, unreadOne}`（第一条未读，无则 0；原生同步后才定位并开始上报已读）；失败时推 `{error}`
+
+回复线程（`thread` 为根消息 id）：
+- 消息只有根消息与它的回复（回复的 `reply` 为 null，都引用根消息）；`unreadOne` 恒为 0，不读写草稿，关闭时不按关闭会话裁剪消息
+- 线程分页与会话分页无关：网页直接取 `dialog/msg/list?msg_id=thread`，存入 store 时去掉线程相对的 `prev_id`/`next_id`；推给原生的消息只有最早一条回复带 `prevId`（更早一页的锚点），翻到头才带上根消息
+- `dialog.loadAround` 只往前翻到取回目标为止；发送（`msg.sendText`、`msg.sendRecord`、上传）由原生带 `replyId = thread`
 
 ### 事件 `dialog.update`
 
 ```
-{session, upsert?: Msg[], remove?: number[], users?: User[], dialog?: Dialog, synced?: true, error?: string}
+{session, upsert?: Msg[], remove?: number[], users?: User[], dialog?: Dialog, synced?: true, unreadOne?: number, error?: string}
 ```
 
 - 差量按消息内容签名比较，只推有变化的消息
 - 缺的成员资料由网页端补取，取回后随 `users` 推送
 - `synced`：打开后的最新一页已取回，此后原生端才判断"还有更早消息"（当前段最早一条的 `prevId > 0`）
+
+### 事件 `net.online`
+
+```
+{}
+```
+
+网络可能恢复了：网页每次连上服务器（含重新加载后），或系统网络恢复时发出（断网期间长连接不一定会断）。原生收到后补发排队的消息。
+
+### 事件 `dialog.notice`
+
+```
+{session, message}
+```
+
+网页在后台做完的操作出错（如签到位置不在范围内），网页弹窗在原生页下面看不到，由原生弹 toast（`message` 已翻译）。
 
 ### 数据结构
 
@@ -78,8 +128,19 @@
   - `reply`：引用的原消息 `{id, userid, name, text, thumb?}`，`name` 只在原消息是 AI 助手时有值，`thumb` 为图片缩略图
   - `forward`：转发来源 `{userid}`
   - `reactions`：表情回应 `[{symbol, count, mine}]`
+  - `unplayed`：收到的语音还没播放（红点）
   - `replyNum`（回复数）、`tag`（已标注）、`todo`（`'todo'` / `'done'` / `''`）、`modified`（已编辑）
 - `Dialog`：`{id, name, type: 'user' | 'group', groupType, people}`
+  - `canCall`：单聊真人（非机器人、非自己）显示电话按钮；`peerId`：单聊对方 userid，群聊为 0；`mentionIds`：@我 的消息 id
+  - `inputBlock`：不能发言的原因，`'mute'` 全员禁言（管理员不受限）、`'disabled'` 会话已停用，`null` 可发言；输入栏换成提示条
+  - `enterSend`：键盘回车发送（网页设置项），否则换行
+  - `top`：置顶消息 `{id, userid, text, byUserid}` 或 `null`（`byUserid` 为置顶人）
+  - `todos`：自己未完成的待办 `[{id, msgId, text}]`
+  - `quicks`：快捷消息 `[{key, label}]`（`~` 开头的 AI 快捷项不给，AI 会话的入口在 `ai` 里）
+  - `otherUnread`：其他会话未读总数（`''` 为没有，超过 999 为 `'999+'`）
+  - `tags`：导航栏标签 `[{text, tone: 'default' | 'success' | 'danger'}]`（全员、部门、机器人与网页的会话标签）
+  - `online`：单聊（非机器人）对方在线状态 `{online, text}`，`text` 如「在线」「最后在线于…」；其他会话为 `null`
+  - `connecting`：网页 WebSocket 断开、正在重连（随连接状态推送）；原生持续 1.5 秒以上才在导航栏副标题显示「连接中...」
 - `User`：`{userid, nickname, userimg}`
 - `Member`：`User` 加 `bot`、`online`、`key`（搜索用的拼音等关键词）
 - `Compose`：原生输入栏内容 `{text, mentions: [{char: '@' | '#', id, name}]}`
@@ -87,6 +148,7 @@
   - `@` 的 `id` 为 0 即 @所有人
 - `Msg.translation`：译文 `{label, text}`，`label` 为目标语言名称，`text` 为纯文本（Markdown 先渲染再去 HTML）；没有译文时不带
 - `Msg.editable`：自己发的文本消息能在原生输入栏编辑——Markdown 消息，或 HTML 只含段落、换行、文字、@成员、#任务、文字与地址相同的链接（转换不丢东西）
+- `Msg.reEdit`：自己刚撤回的文本消息占位（`type: withdraw`，系统消息样式），可以"重新编辑"，原文经 `msg.withdrawnContent` 取
 
 ### 消息体 `body`
 
@@ -94,17 +156,17 @@
 
 | kind | 字段 | 来源 |
 |---|---|---|
-| `rich` | `blocks`、`long?`（长文本，正文只是开头）、`sticker?`（只有一张表情图，不套气泡） | text、longtext |
+| `rich` | `blocks`、`long?`（长文本，正文只是开头，全文经 `msg.longDetail` 取）、`sticker?`（只有一张表情图，不套气泡） | text、longtext |
 | `typing` | — | AI 回复还没有内容（正文为 `...`） |
 | `image` / `video` | `src`、`width`、`height`（显示比例，过长的图已换成裁剪缩略图）、`url`（原图 / 视频文件） | file |
 | `file` | `name`、`ext`、`size`（字节） | file |
 | `record` | `url`（音频文件）、`duration`（毫秒）、`text`（转写文字） | record |
-| `location` | `title`、`address` | location |
+| `location` | `title`、`address`、`lng`、`lat` | location |
 | `meeting` | `name`、`ended` | meeting |
-| `vote` | `blocks`（题目）、`multiple`、`anonymous`、`options [{id, text}]`、`voted`（自己已投） | vote |
-| `wordChain` | `blocks`（题目）、`example`、`entries [text]` | word-chain |
+| `vote` | `blocks`（题目）、`multiple`、`anonymous`、`options [{id, text, voters, count, percent}]`、`voted`（自己已投）、`active`（进行中）、`own`（自己发起） | vote |
+| `wordChain` | `blocks`（题目）、`example`、`entries [text]`、`creatorId` | word-chain |
 | `mergeForward` | `title`、`lines [{userid, text}]`（最多 3 条）、`count` | merge-forward |
-| `template` | `title` | template（机器人、审批等模板消息，先只显示标题） |
+| `template` | `blocks` | template（机器人、审批、任务列表、文件下载等：网页模板组件渲染后解析，内容与网页一致） |
 | `system` | `parts [{userid} \| {text}]`，原生按成员资料把 `userid` 换成名字后拼成一句 | tag、top、todo、notice、withdraw |
 | `unknown` | — | 其它 |
 
@@ -119,13 +181,17 @@
 | `p` | `runs` |
 | `h` | `level`、`runs` |
 | `quote` / `reasoning`（思考过程） | `blocks` |
-| `list` | `items [{mark, num?, indent?, blocks}]`：`mark` 为 `ordered` / `bullet` / `checked` / `unchecked`，`num` 为有序项的编号，`indent` 为缩进级数（网页编辑器的列表靠缩进表示层级，Markdown 的子列表在 `blocks` 里） |
-| `code` | `lang`、`text`（公式块的 `lang` 为 `latex`，`text` 为公式源码） |
+| `list` | `items [{mark, num?, indent?, index?, blocks}]`：`mark` 为 `ordered` / `bullet` / `checked` / `unchecked`，`num` 为有序项的编号，`indent` 为缩进级数（网页编辑器的列表靠缩进表示层级，Markdown 的子列表在 `blocks` 里），`index` 为待办项在整条消息里的序号（勾选用，与后端 `dialog/msg/checked` 一致） |
+| `code` | `lang`、`text` |
+| `math` | `text`（公式源码）、`mathml`（KaTeX 渲染出的 MathML，原生在 WebView 里显示）；没有 MathML 时退回 `code` |
 | `table` | `head`（首行是表头）、`rows`（行 → 单元格 → `runs`） |
 | `img` | `src`、`width`、`height`、`url?`（原图，表情没有）、`emoticon?`、`alt?` |
 | `hr` | — |
 
-行内片段 `run`：`{text, b?, i?, u?, s?, code?, href?, mention?: 'user' | 'me' | 'task', id?}`。
+行内片段 `run`：`{text, b?, i?, u?, s?, code?, href?, mention?: 'user' | 'me' | 'task', id?, app?, fill?}`。
+
+- `app` 为微应用配置（网页 `open-micro-app` 元素、`#OKR` 提及），点了调 `dialog.openMicroApp`
+- `fill` 为快捷命令（`/help` 卡片里的命令）：`set` 替换输入栏内容，`insert` 插入光标处
 
 - 普通文本消息里网页编辑器是每行一个段落，相邻段落合并成一段、用换行分隔；Markdown 的段落保留为独立的块
 - 图片总是自成一块，带显示比例，原生先按比例占位，图片晚到不会改变高度
@@ -136,18 +202,115 @@
 - 原生端先插入一条发送中的本地消息（`local-N`）
 - `msg.sendText` 成功时，应答里的 `update` 与本地消息的移除在同一次状态更新里完成，不会出现重复或闪烁
 - 失败时该消息标为失败，点击后用同一个 localId 重发
+- 断网：`msg.sendText` 发文本（不含表情、编辑）时网络不通，报错 `offline`。原生把这条转入排队（写到文件，App 重启后还在），照常显示为发送中；收到 `net.online`、网页（重新）加载好，或停下 30 秒后，按排队先后用 `msg.sendQueued` 补发。超过 24 小时的转为失败，由用户重发或丢弃；接口拒绝的也转为失败并提示原因。请求超时、网页未就绪或重新加载时不算失败，留着下次再发——请求已到服务器但应答丢了的话会重复发出一条
 - 网页端发送后走与网页输入框相同的后续处理：更新会话列表、最后一条消息、任务消息数、回复数
 - `format`：`auto`（默认，与网页一样按内容判断是否 Markdown）、`md`、`text`；`silence` 为无声发送；`replyId` 为回复的消息
 - 文件（相册、拍摄、文件）：每个文件一条本地消息，原生直接上传到 `msg.uploadTarget` 给的地址（multipart，文件字段 `files`，另带 `filename` 原名、`reply_id`），显示本地预览与上传进度，可取消；成功后把返回的消息交给 `msg.fileSent`，与 `msg.sendText` 一样在同一次更新里换掉本地消息。失败时标为失败，点击重传，也可丢弃。大文件走分片：算 MD5 后 `init`，3 片并发上传（网络问题每片重试 3 次），`merge` 返回的消息同样交给 `msg.fileSent`；`scene_params` 带 `client_attempt`（localId），重传时服务端按 hash + 目标续传已收的分片，取消或丢弃时调 `cancel` 清掉服务端会话
 - 语音：`msg.sendRecord {session, base64, duration, replyId}` 发送（`base64` 带 `data:audio/m4a;base64,` 前缀，`duration` 毫秒），本地消息与重发同文本；`msg.convertRecord {session, base64, duration}` 只转文字不发送，返回识别结果，由原生填进输入框
 - 编辑（`updateId`）：不插本地消息，原消息提交中半透明；成功后只更新这条消息，不动最后一条消息、任务消息数、回复数；失败时原生提示错误。Markdown 原文用 `format: 'md'` 提交
 
+## AI 会话（ai）
+
+`dialog.update` 的 `dialog` 带 `ai`（模型列表、当前模型、是否支持多会话）和 `aiCompose`（输入区 AI 生成是否可用）。AI 回复的时间线由网页算好，放在消息体里给原生显示。
+
+| method | params | 返回 |
+|---|---|---|
+| `ai.cancel` | `{session, id}` | —：停止生成 |
+| `ai.resume` | `{session, id, confirmId, approved}` | —：确认或拒绝 |
+| `ai.cardAction` | `{session, id, cardId, action}` | —：卡片动作（如 `dismiss`） |
+| `ai.batchCreate` | `{session, id, cardId, rows}` | `{created, errors}`：勾选的行逐条建任务，`errors` 为各行失败原因 |
+| `ai.setModel` | `{session, model}` | — |
+| `ai.sessionCreate` | `{session}` | —：完成后网页已换成新会话的消息 |
+| `ai.sessionList` | `{session, page}` | `{list, hasMore}` |
+| `ai.sessionOpen` | `{session, id}` | —：同 `ai.sessionCreate` |
+| `ai.sessionRename` | `{session, id, title}` | `{title}` |
+| `ai.composeModels` | `{session}` | `{groups, current}` |
+| `ai.compose` | `{session, prompt, model, draft, replyId?}` | 生成 id，内容经事件 `ai.compose` 推送 |
+| `ai.composeCancel` | `{session, id}` | — |
+
+事件 `ai.compose`：`{session, id, text, status, error?}`，`status` 为 `running` / `done` / `error` / `cancelled`。
+
+## 任务（task）
+
+| method | params | 返回 |
+|---|---|---|
+| `task.open` | `{id}` | —：打开任务页 |
+| `task.statusMenu` | `{id}` | 有工作流时 `{flow, current}`（`current` 为 0 表示没有），否则 `{complete}` |
+| `task.setStatus` | `{id, flowItemId?, complete?}` | `{msg}`；有多个结束（或开始）状态时 `{choose}`，选一个后带上 `flowItemId` 与 `complete` 再调用 |
+
+## 会话信息与成员（dialog.info / group.*）
+
+网页端 `utils/sharedWebViewDialogInfo.js`。改设置的方法统一返回 `{info, msg?}`：`info` 为改完后的 `dialog.info`，`msg` 为后端提示。
+
+`dialog.info` `{dialogId}` 返回：
+- `id`、`me`（当前用户）、`type`、`groupType`、`name`、`avatar`（单聊为对方头像）、`peer {userid, bot}`（仅单聊）
+- `people`、`ownerId`、`deputyIds`
+- `mediaTypes`（有内容的媒体分类，见 `dialog.media`）、`linked`（项目群 / 任务群 / OKR 群关联的对象：`project / task / okr`，没有为空）、`language`（图片预览的界面语言）
+- `top`、`silence`、`silenceLocked`（系统群不能免打扰）、`unread`、`color`、`colors`（可选颜色 `{value, name, primary?}`）
+- `can`：`avatar`、`rename`、`addMember`、`manageDeputy`、`transfer`、`disband`、`exit`、`report`、`anon`、`createGroup`、`editBot`、`editPrompt`。权限由网页按后端规则算好，原生只照着显示
+
+| method | params | 返回 |
+|---|---|---|
+| `dialog.setTop` | `{dialogId}` | `{info, msg}`：切换置顶 |
+| `dialog.setSilence` | `{dialogId, silence}` | `{info, msg}` |
+| `dialog.setColor` | `{dialogId, color}` | `{info, msg}`：空字符串为默认 |
+| `dialog.markUnread` | `{dialogId}` | `{info, msg}`：已读未读互换 |
+| `dialog.media` | `{dialogId, type, prevId?}` | `{list, prevId, language}`：`type` 取 `image / file / link / tag / todo`；`list` 项 `{id, time, text, images:[{src, url}], file?:{name, size}, href?}` |
+| `dialog.openFile` | `{id, name, size}` | 打开网页文件页 |
+| `dialog.openLinked` | `{dialogId}` | `{leave}`：打开关联的项目、任务或 OKR（与网页标题下的入口一致）。项目页与 OKR 微应用在网页层，`leave` 为 true；任务开在子页面，为 false |
+| `dialog.tel` | `{dialogId}` | `{tel}`：取对方电话，后端在会话里留一条提示 |
+| `dialog.reportImage` | `{image64}` 等上传参数 | `{path}`：上传举报图片 |
+| `dialog.report` | `{dialogId, type, reason, paths}` | `true` |
+| `dialog.sendAnon` | `{userid, text}` | `{msg}` |
+| `dialog.searchMsgs` | `{dialogId, key}` | `[{id, userid, nickname, userimg, text, time}]`：文本消息搜索，最多 50 条 |
+| `dialog.hide` | `{dialogId}` | `true`：不显示该会话（置顶的不能隐藏，原生不给入口） |
+| `group.rename` | `{dialogId, name}` | `{info, msg}` |
+| `group.setAvatar` | `{dialogId, image64}` | `{info, msg}`：网页上传后设为群头像，超时放宽到 60 秒 |
+| `group.members` | `{dialogId}` | `[{userid, nickname, userimg, bot, online, role, key}]`：群主、副群主在前；`role` 为 `owner` / `deputy` / 空；`key` 为搜索用的昵称、邮箱、拼音 |
+| `group.candidates` | `{key}` | `[{userid, nickname, userimg, bot}]`：添加成员的候选人，`key` 为空时是最近单聊 |
+| `group.addMembers` | `{dialogId, userids}` | `{msg}` |
+| `group.removeMember` | `{dialogId, userid}` | `{msg}` |
+| `group.setDeputy` | `{dialogId, userid, deputy}` | `{info, msg}` |
+| `group.transfer` | `{dialogId, userid}` | `{info, msg}` |
+| `group.exit` | `{dialogId}` | `{msg}`：网页同时移除该会话 |
+| `group.disband` | `{dialogId}` | `{msg}`：同上 |
+
+## 用户资料（user.*）
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `user.profile` | `{userid}` | 资料、`online`、`tags`、`tagTotal`、`groups`（共同群组数）、`chat`、`works`（能否看其项目与任务）、`language` |
+| `user.tags` / `user.tagAdd` / `user.tagUpdate` / `user.tagDelete` / `user.tagRecognize` | `{userid, name?, tagId?}` | `{list, total, msg}`：都回完整列表，同时更新网页资料缓存 |
+| `user.groups` | `{userid, page}` | `{list, hasMore}` |
+| `user.workCounts` | `{userid, owner}` | `{project, todo, done}`；`owner` 为 1 负责、0 协作、null 全部（只影响任务数） |
+| `user.workProjects` | `{userid, page}` | `{list, hasMore}`，项为 `{id, name, role, taskDone, taskTotal}`，`role` 为 `owner / deputy / member` |
+| `user.workTasks` | `{userid, done, owner, page}` | `{list, hasMore}`，项为 `{id, name, complete, flowName, flowStatus, flowColor, owner, project, end, overdue}` |
+| `user.openProject` | `{projectId}` | `{leave: true}` |
+| `user.openDialog` | `{dialogId}` | 打开会话，原生再开一层会话页 |
+| `user.createGroup` | `{userid}` | `{leave: true}`：网页弹出建群窗口（预选自己和对方），原生页要退出 |
+
+## 机器人（bot.*）
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `bot.info` / `bot.save` | `{dialogId, ...改动字段}` | 资料与可选事件；保存只传改动的字段，带头像时超时放宽到 60s |
+| `bot.prompt` / `bot.savePrompt` | `{dialogId, value?}` | 当前会话的 AI 提示词 |
+
+入口由 `dialog.info` 的 `can.editBot`、`can.editPrompt` 决定。
+
+## 链接（dialog.openLink）
+
+`dialog.openLink` `{href}` 返回 `{leave}`：处理 `dootask://` 链接（link、task、project、file、contact、message）。`leave` 为 true 表示网页跳了路由，原生页要退出才看得到。其他链接由原生用系统打开。
+
+`dialog.openMicroApp` `{config}` 返回 `{leave}`：用富文本 `run.app` 的配置打开微应用。微应用开在网页层，`leave` 总为 true；未安装时网页提示。
+
 ## 打开原生页
 
 网页 `openDialog` 在以下条件都满足时，交给原生页打开，不再打开网页会话窗口：
 - App 竖屏
 - 安装包声明了原生 `dialog` 页（`__shellSetup` 的 `nativePages`）
-- 不是"定位到某条消息"（这种情况暂时仍由网页处理）
+
+路由参数 `{dialogId, msgId}`：`msgId` 为要定位的消息（搜索结果、消息链接、推送），没有时为 0。
 
 ## Android：原生页盖住时 WebView 冻结
 

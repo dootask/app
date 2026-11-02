@@ -1,0 +1,104 @@
+import { shellRequest } from '../shared-webview/shellRpc';
+
+/**
+ * 用户资料页、标签页、共同群组页向网页取数与操作（网页端 utils/sharedWebViewUser.js，协议见 docs/chat-rewrite/bridge.md）
+ */
+
+export interface UserTag {
+  id: number;
+  name: string;
+  /** 我是否认可过 */
+  recognized: boolean;
+  recognitions: number;
+  creator: string;
+  canEdit: boolean;
+  canDelete: boolean;
+}
+
+export interface UserProfile {
+  userid: number;
+  self: boolean;
+  nickname: string;
+  userimg: string;
+  bot: boolean;
+  online: { online: boolean; text: string };
+  profession: string;
+  department: string;
+  email: string;
+  tel: string;
+  birthday: string;
+  introduction: string;
+  /** 前几个标签（按认可数），总数见 tagTotal */
+  tags: UserTag[];
+  tagTotal: number;
+  /** 共同群组数（自己则为我的群组数） */
+  groups: number;
+  /** 能否与其聊天 */
+  chat: boolean;
+  /** 能否看其参与的项目与任务 */
+  works: boolean;
+  language: string;
+}
+
+export interface CommonGroup {
+  id: number;
+  name: string;
+  avatar: string;
+  groupType: string;
+  people: number;
+}
+
+export interface WorkCounts { project: number; todo: number; done: number }
+
+/** 其参与的项目；role 为其在项目里的身份 */
+export interface WorkProject {
+  id: number;
+  name: string;
+  role: 'owner' | 'deputy' | 'member';
+  taskDone: number;
+  taskTotal: number;
+}
+
+/** 其参与的任务 */
+export interface WorkTask {
+  id: number;
+  name: string;
+  complete: boolean;
+  flowName: string;
+  flowStatus: string;
+  flowColor: string;
+  /** 是负责人（否则为协作） */
+  owner: boolean;
+  project: string;
+  /** 截止时间（已格式化），空为没有 */
+  end: string;
+  overdue: boolean;
+}
+
+/** 任务身份筛选：1 负责、0 协作、null 全部 */
+export type WorkOwner = 1 | 0 | null;
+
+interface Page<T> { list: T[]; hasMore: boolean }
+
+interface Tags { list: UserTag[]; total: number; msg?: string }
+
+export const userApi = {
+  profile: (userid: number) => shellRequest<UserProfile>('user.profile', { userid }),
+  tags: (userid: number) => shellRequest<Tags>('user.tags', { userid }),
+  tagAdd: (userid: number, name: string) => shellRequest<Tags>('user.tagAdd', { userid, name }),
+  tagUpdate: (userid: number, tagId: number, name: string) => shellRequest<Tags>('user.tagUpdate', { userid, tagId, name }),
+  tagDelete: (userid: number, tagId: number) => shellRequest<Tags>('user.tagDelete', { userid, tagId }),
+  tagRecognize: (userid: number, tagId: number) => shellRequest<Tags>('user.tagRecognize', { userid, tagId }),
+  groups: (userid: number, page: number) => shellRequest<Page<CommonGroup>>('user.groups', { userid, page }),
+  workCounts: (userid: number, owner: WorkOwner) => shellRequest<WorkCounts>('user.workCounts', { userid, owner }),
+  workProjects: (userid: number, page: number) => shellRequest<Page<WorkProject>>('user.workProjects', { userid, page }),
+  workTasks: (userid: number, done: boolean, owner: WorkOwner, page: number) =>
+    shellRequest<Page<WorkTask>>('user.workTasks', { userid, done, owner, page }),
+  /** 打开项目（网页页面），原生页要退出才看得到 */
+  openProject: (projectId: number) => shellRequest<{ leave: boolean }>('user.openProject', { projectId }),
+  openDialog: (dialogId: number) => shellRequest('user.openDialog', { dialogId }),
+  /** 网页弹建群窗口（带上自己和对方），原生页要退出才看得到 */
+  createGroup: (userid: number) => shellRequest<{ leave: boolean }>('user.createGroup', { userid }),
+  /** 打开与其的单聊 */
+  chat: (userid: number) => shellRequest('dialog.openUser', { userid }),
+};

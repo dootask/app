@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import type { ChatMessage } from '../../../packages/chat-ui/src';
+import { showToast } from '../../bridge/modules/eeui/ToastHost';
+import { t } from '../../ui/i18n';
 import { onShellBoot, onShellEvent, shellRequest } from '../shared-webview/shellRpc';
 import { sameCompose, type ComposeValue } from './composer/compose';
+import type { Emoticon } from './composer/emojiData';
 import { deleteRecord, recordBase64, type LocalRecord } from './record';
-import type { ReplyInfo, WebDialog, WebMember, WebMsg, WebUser } from './message/types';
+import type { ReplyInfo, WebDialog, WebMember, WebMentionSection, WebMsg, WebUser, WordChainEntry } from './message/types';
+import { enqueue, inOutbox, isOffline, removeFromOutbox, retryOutbox, useOutbox } from './outbox';
 import { cancelUpload, uploadFile, UploadCancelled, type LocalFile, type UploadTarget } from './upload';
 
 /**
@@ -21,6 +26,8 @@ interface DialogUpdate {
   remove?: number[];
   /** 打开后的最新一页已取回 */
   synced?: boolean;
+  /** 随 synced：打开时的第一条未读 */
+  unreadOne?: number;
   error?: string;
 }
 
@@ -80,6 +87,8 @@ interface State {
   language: string;
   emojis: string[];
   synced: boolean;
+  /** 打开时的第一条未读，之后边看边已读也不变 */
+  unreadOne: number;
   error: string | null;
 }
 
@@ -98,11 +107,11 @@ type Action =
   | { type: 'emojis'; emojis: string[] };
 
 const initialState: State = {
-  opened: false, userId: 0, dialog: null, users: {}, msgs: new Map(), pending: [], updating: new Set(), busy: new Set(), draft: null, language: '', emojis: [], synced: false, error: null,
+  opened: false, userId: 0, dialog: null, users: {}, msgs: new Map(), pending: [], updating: new Set(), busy: new Set(), draft: null, language: '', emojis: [], synced: false, unreadOne: 0, error: null,
 };
 
 function applyUpdate(state: State, update: Update): State {
-  let { msgs, users, dialog, synced, error } = state;
+  let { msgs, users, dialog, synced, unreadOne, error } = state;
   if (update.upsert?.length || update.remove?.length) {
     msgs = new Map(msgs);
     update.upsert?.forEach((msg) => msgs.set(msg.id, msg));
@@ -115,18 +124,21 @@ function applyUpdate(state: State, update: Update): State {
     });
   }
   if (update.dialog) dialog = update.dialog;
-  if (update.synced) synced = true;
+  if (update.synced) {
+    unreadOne ||= update.unreadOne ?? 0;
+    synced = true;
+  }
   if (update.error) error = update.error;
-  return { ...state, msgs, users, dialog, synced, error };
+  return { ...state, msgs, users, dialog, synced, unreadOne, error };
 }
 
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'open': {
       const { result } = action;
-      // 网页重新加载后重新打开：沿用本地待发送的消息，草稿只取第一次的
+      // 网页重新加载后重新打开：沿用本地待发送的消息，草稿、未读分割线只取第一次的
       return applyUpdate(
-        { ...initialState, opened: true, userId: result.userId, language: result.language, emojis: result.emojis, pending: state.pending, draft: state.draft ?? result.draft },
+        { ...initialState, opened: true, userId: result.userId, language: result.language, emojis: result.emojis, pending: state.pending, draft: state.draft ?? result.draft, unreadOne: state.unreadOne },
         { dialog: result.dialog ?? undefined, users: result.users, upsert: result.msgs },
       );
     }
@@ -180,12 +192,27 @@ function segmentsOf(msgs: Map<number, WebMsg>): WebMsg[][] {
 }
 
 let sessionSeq = 0;
-let localSeq = 0;
+// 从启动时刻起编号：断网排队的消息跨 App 重启保留，编号不能与之重复
+let localSeq = Date.now();
 
 /** 草稿停止输入后多久保存 */
 const DRAFT_DELAY = 500;
 
-export function useDialogSession(dialogId: number) {
+/** 退出时不在底部的会话：下次打开回到这条（App 运行期间有效） */
+const lastPositions = new Map<number, number>();
+
+/** 转发目标：id 形如 u:用户 / d:会话，group 是群类型（单聊为空） */
+export interface ForwardTarget {
+  id: string;
+  name: string;
+  avatar: string;
+  group: string;
+}
+
+/**
+ * thread 为回复线程的根消息：只看它与它的回复，发出的都回复它（0 为整个会话）
+ */
+export function useDialogSession(dialogId: number, thread = 0) {
   const [session] = useState(() => `${Date.now().toString(36)}-${++sessionSeq}`);
   const [state, dispatch] = useReducer(reducer, initialState);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
@@ -215,12 +242,16 @@ export function useDialogSession(dialogId: number) {
   useEffect(() => {
     let alive = true;
     const open = () => {
-      shellRequest<OpenResult>('dialog.open', { session, dialogId })
+      shellRequest<OpenResult>('dialog.open', { session, dialogId, thread })
         .then((result) => alive && dispatch({ type: 'open', result }))
         .catch((error: Error) => alive && dispatch({ type: 'error', message: error.message }));
     };
     const offUpdate = onShellEvent<DialogUpdate>('dialog.update', ({ session: target, ...update }) => {
       if (alive && target === session) dispatch({ type: 'update', update });
+    });
+    // 网页在后台做完的操作（如定位签到）出错时的提示
+    const offNotice = onShellEvent<{ session: string; message: string }>('dialog.notice', ({ session: target, message }) => {
+      if (alive && target === session && message) showToast({ message });
     });
     // 网页重新加载后会话订阅已丢失，重新打开
     const offBoot = onShellBoot(open);
@@ -228,11 +259,12 @@ export function useDialogSession(dialogId: number) {
     return () => {
       alive = false;
       offUpdate();
+      offNotice();
       offBoot();
       flushDraft();
       shellRequest('dialog.close', { session }).catch(() => {});
     };
-  }, [session, dialogId, flushDraft]);
+  }, [session, dialogId, thread, flushDraft]);
 
   // 列表只显示一段连续的消息：默认最新的段，跳转后为目标所在的段（目标被删除时回到最新）
   const segments = useMemo(() => segmentsOf(state.msgs), [state.msgs]);
@@ -241,10 +273,19 @@ export function useDialogSession(dialogId: number) {
     [segments, focus],
   );
   const latest = windowMsgs === (segments[0] ?? windowMsgs);
+  const outbox = useOutbox(dialogId, thread);
   // 按时间倒序：发送中的在最前（只在最新的段显示），其后是网页的消息
   const messages = useMemo<ChatMessage<MsgData>[]>(() => {
     const own = String(state.userId);
-    const pending = latest ? [...state.pending].reverse().map((p) => ({
+    // 断网排队中的显示为发送中，排队超时的显示为失败
+    const queued: Pending[] = outbox.map((item) => ({
+      localId: item.localId,
+      content: { kind: 'text', value: item.value },
+      options: { reply: item.reply, format: item.format, silence: item.silence },
+      createdAt: item.createdAt,
+      failed: item.failed,
+    }));
+    const pending = latest ? [...state.pending, ...queued].sort((a, b) => b.createdAt - a.createdAt).map((p) => ({
       id: p.localId,
       createdAt: p.createdAt,
       authorId: own,
@@ -263,7 +304,7 @@ export function useDialogSession(dialogId: number) {
         data: { msg: m, updating: state.updating.has(m.id), busy: state.busy.has(m.id) },
       })),
     ];
-  }, [windowMsgs, latest, state.pending, state.updating, state.busy, state.userId]);
+  }, [windowMsgs, latest, state.pending, outbox, state.updating, state.busy, state.userId]);
 
   const oldest = windowMsgs[windowMsgs.length - 1];
   const newest = windowMsgs[0];
@@ -325,37 +366,94 @@ export function useDialogSession(dialogId: number) {
     setFocus(null);
   }), [focus, resetLoading]);
 
-  // 收到的未读消息上报已读（网页端合并后批量请求）
+  // 已读只报看到的：可视区内、App 在前台、打开定位完成之后（定位前列表还停在最新一页）。网页端合并后批量请求
+  const visible = useRef<number[]>([]);
+  const reading = useRef(false);
   const reported = useRef(new Set<number>());
-  useEffect(() => {
-    const ids: number[] = [];
-    for (const msg of state.msgs.values()) {
-      if (!msg.read && msg.userid !== state.userId && !reported.current.has(msg.id)) {
-        reported.current.add(msg.id);
-        ids.push(msg.id);
-      }
-    }
+  const stateRef = useRef(state);
+  const reportVisible = useCallback(() => {
+    if (!reading.current || AppState.currentState !== 'active') return;
+    const { msgs, userId } = stateRef.current;
+    const ids = visible.current.filter((id) => {
+      const msg = msgs.get(id);
+      if (!msg || msg.read || msg.userid === userId || reported.current.has(id)) return false;
+      reported.current.add(id);
+      return true;
+    });
     if (ids.length > 0) shellRequest('dialog.read', { session, ids }).catch(() => {});
-  }, [state.msgs, state.userId, session]);
+  }, [session]);
+  // 消息的内容变化不会触发可见回调：刚同步回来、已看到的这条才变成未读时也要报
+  useEffect(() => {
+    stateRef.current = state;
+    reportVisible();
+  }, [state, reportVisible]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', reportVisible);
+    return () => sub.remove();
+  }, [reportVisible]);
+  const onVisibleChange = useCallback((ids: string[]) => {
+    // 卸载时列表会回调一次空列表，不能覆盖退出前的位置
+    if (ids.length === 0) return;
+    visible.current = ids.map(Number).filter((id) => id > 0);
+    reportVisible();
+  }, [reportVisible]);
+  const startReading = useCallback(() => {
+    reading.current = true;
+    reportVisible();
+  }, [reportVisible]);
+
+  // 退出时记下位置：在底部（看得到最新一条）就清掉
+  const newestId = useRef(0);
+  useEffect(() => {
+    newestId.current = hasNewer ? 0 : (newest?.id ?? 0);
+  }, [hasNewer, newest]);
+  useEffect(() => () => {
+    if (!reading.current || thread > 0) return;
+    const seen = visible.current;
+    if (seen.length === 0 || seen.includes(newestId.current)) lastPositions.delete(dialogId);
+    else lastPositions.set(dialogId, Math.min(...seen));
+  }, [dialogId, thread]);
 
   const send = useCallback((value: ComposeValue, options: SendOptions = {}, localId = `local-${++localSeq}`) => {
-    dispatch({ type: 'pending', item: { localId, content: { kind: 'text', value }, options, createdAt: Date.now(), failed: false } });
+    const createdAt = Date.now();
+    dispatch({ type: 'pending', item: { localId, content: { kind: 'text', value }, options, createdAt, failed: false } });
     const { reply, format, silence } = options;
-    shellRequest<{ update: Update }>('msg.sendText', { session, ...value, format, silence, replyId: reply?.id })
+    shellRequest<{ update: Update }>('msg.sendText', { session, ...value, format, silence, replyId: thread || reply?.id })
       .then(({ update }) => dispatch({ type: 'sent', localId, update }))
-      .catch(() => dispatch({ type: 'failed', localId }));
-  }, [session]);
+      .catch((error: Error) => {
+        if (isOffline(error)) {
+          // 网络不通：转入排队，连上后自动补发
+          dispatch({ type: 'discard', localId });
+          enqueue({ localId, dialogId, thread, value, reply, format, silence, createdAt });
+          return;
+        }
+        dispatch({ type: 'failed', localId });
+        // 行内只写「发送失败」，具体原因（如接口拒绝）在这里告诉用户
+        if (error.message) showToast({ message: error.message });
+      });
+  }, [session, dialogId, thread]);
+
+  const sendEmoticon = useCallback((emoticon: Emoticon, { reply }: SendOptions = {}) => {
+    const { asset, name, src } = emoticon;
+    shellRequest<{ update: Update }>('msg.sendText', { session, emoticon: { asset, name, src }, replyId: thread || reply?.id })
+      .then(({ update }) => dispatch({ type: 'update', update }))
+      .catch((error: Error) => showToast({ message: error.message || t('发送失败') }));
+  }, [session, thread]);
 
   const sendRecord = useCallback((record: LocalRecord, options: SendOptions = {}, localId = `local-${++localSeq}`) => {
     dispatch({ type: 'pending', item: { localId, content: { kind: 'record', record }, options, createdAt: Date.now(), failed: false } });
     recordBase64(record.uri)
-      .then((base64) => shellRequest<{ update: Update }>('msg.sendRecord', { session, base64, duration: record.duration, replyId: options.reply?.id }))
+      .then((base64) => shellRequest<{ update: Update }>('msg.sendRecord', { session, base64, duration: record.duration, replyId: thread || options.reply?.id }))
       .then(({ update }) => {
         dispatch({ type: 'sent', localId, update });
         deleteRecord(record.uri);
       })
-      .catch(() => dispatch({ type: 'failed', localId }));
-  }, [session]);
+      .catch((error: Error) => {
+        dispatch({ type: 'failed', localId });
+        // 行内只写「发送失败」，具体原因（如接口拒绝）在这里告诉用户
+        if (error.message) showToast({ message: error.message });
+      });
+  }, [session, thread]);
 
   /** 录音转文字，失败时 reject（错误信息由调用方提示） */
   const convertRecord = useCallback(async (record: LocalRecord) => {
@@ -382,7 +480,7 @@ export function useDialogSession(dialogId: number) {
     let data: unknown;
     try {
       const target = await uploadTarget();
-      data = await uploadFile(localId, file, target, options.reply?.id ?? 0);
+      data = await uploadFile(localId, file, target, thread || (options.reply?.id ?? 0));
     } catch (error) {
       dispatch(error instanceof UploadCancelled ? { type: 'discard', localId } : { type: 'failed', localId });
       throw error;
@@ -390,7 +488,7 @@ export function useDialogSession(dialogId: number) {
     // 传完消息就已发出；网页没接上（如刚重新加载）时只移除占位，消息随会话重新打开回来
     const sent = await shellRequest<{ update: Update }>('msg.fileSent', { session, data }).catch(() => null);
     dispatch(sent ? { type: 'sent', localId, update: sent.update } : { type: 'discard', localId });
-  }, [session, uploadTarget]);
+  }, [session, thread, uploadTarget]);
 
   /** 文件大小上限（字节） */
   const uploadLimit = useCallback(() => uploadTarget().then((target) => target.maxSize), [uploadTarget]);
@@ -404,6 +502,10 @@ export function useDialogSession(dialogId: number) {
   }, [upload]);
 
   const resend = useCallback((localId: string) => {
+    if (inOutbox(localId)) {
+      retryOutbox(localId);
+      return Promise.resolve();
+    }
     const item = state.pending.find((p) => p.localId === localId);
     if (!item) return Promise.resolve();
     if (item.content.kind === 'text') {
@@ -422,6 +524,7 @@ export function useDialogSession(dialogId: number) {
   /** 取消上传中的文件，或丢弃发送失败的消息 */
   const discard = useCallback((localId: string) => {
     cancelUpload(localId);
+    removeFromOutbox(localId);
     const item = state.pending.find((p) => p.localId === localId);
     if (item?.content.kind === 'record') deleteRecord(item.content.record.uri);
     dispatch({ type: 'discard', localId });
@@ -445,6 +548,12 @@ export function useDialogSession(dialogId: number) {
     [session],
   );
 
+  /** 撤回的消息重新编辑时放回输入栏的内容 */
+  const withdrawnContent = useCallback(
+    (id: number) => shellRequest<ComposeValue & { md: boolean }>('msg.withdrawnContent', { session, id }),
+    [session],
+  );
+
   /** 用网页的文件详情页打开文件消息 */
   const openFile = useCallback((id: number) => shellRequest<boolean>('msg.openFile', { session, id }), [session]);
 
@@ -455,18 +564,76 @@ export function useDialogSession(dialogId: number) {
   }, [session]);
 
   /** 转文字、翻译：结果随消息推送，进行中气泡显示加载；失败时 reject */
-  const runBusy = useCallback(async (id: number, method: 'msg.voice2text' | 'msg.translate') => {
+  const runBusy = useCallback(async (id: number, method: 'msg.voice2text' | 'msg.translate', params?: object) => {
     dispatch({ type: 'busy', id, on: true });
     try {
-      await shellRequest(method, { session, id });
+      await shellRequest(method, { session, id, ...params });
     } finally {
       dispatch({ type: 'busy', id, on: false });
     }
   }, [session]);
   const voice2text = useCallback((id: number) => runBusy(id, 'msg.voice2text'), [runBusy]);
-  const translate = useCallback((id: number) => runBusy(id, 'msg.translate'), [runBusy]);
+  /** 翻译：language 为改用的语言（之后都用它），force 为重新翻译 */
+  const translate = useCallback(
+    (id: number, options?: { language?: string; force?: boolean }) => runBusy(id, 'msg.translate', options),
+    [runBusy],
+  );
   const hideTranslation = useCallback((id: number) => shellRequest('msg.translate', { session, id, hide: true }), [session]);
+  const forwardTargets = useCallback(
+    (key: string) => shellRequest<{ targets: ForwardTarget[]; showSource: boolean }>('forward.targets', { key }),
+    [],
+  );
+  const forward = useCallback(
+    (ids: number[], options: { merge: boolean; targets: string[]; showSource: boolean; message: string }) => (
+      shellRequest<{ msg: string }>('msg.forward', { session, ids, ...options })
+    ),
+    [session],
+  );
+  const translateLanguages = useCallback(
+    () => shellRequest<{ languages: { value: string; label: string }[]; active: string }>('msg.translateLanguages'),
+    [],
+  );
 
+  /** 置顶 / 取消置顶；失败时 reject */
+  const toggleTop = useCallback((id: number) => shellRequest('msg.top', { session, id }), [session]);
+  const todoDone = useCallback((id: number) => shellRequest('dialog.todoDone', { session, id }), [session]);
+  const readList = useCallback((id: number) => shellRequest<{ read: WebUser[]; unread: WebUser[] }>('msg.readList', { session, id }), [session]);
+  const reactionUsers = useCallback((id: number, symbol: string) => shellRequest<WebUser[]>('msg.reactionUsers', { session, id, symbol }), [session]);
+  const openUser = useCallback((userid: number) => shellRequest('dialog.openUser', { userid }), []);
+  /** 点快捷消息；resolve 的 leave 表示要退出原生页才看得到结果，sent 表示发出了消息 */
+  const sendQuick = useCallback(async (key: string) => {
+    const { update, leave } = await shellRequest<{ update?: Update; leave?: boolean }>('dialog.quick', { session, key });
+    if (update) dispatch({ type: 'sent', localId: '', update });
+    return { leave: !!leave, sent: !!update };
+  }, [session]);
+  /** 卡片消息（投票、接龙）的请求：网页发出后把差异送回来 */
+  const cardRequest = useCallback(async (method: string, params: Record<string, unknown>) => {
+    const { update } = await shellRequest<{ update: Update }>(method, { session, ...params });
+    dispatch({ type: 'sent', localId: '', update });
+  }, [session]);
+  const voteCreate = useCallback(
+    (vote: { text: string; list: { id: number; text: string }[]; multiple: boolean; anonymous: boolean }) => cardRequest('dialog.voteCreate', vote),
+    [cardRequest],
+  );
+  const vote = useCallback(
+    (id: number, type: 'vote' | 'again' | 'finish', options?: (string | number)[]) => cardRequest('msg.vote', { id, type, vote: options }),
+    [cardRequest],
+  );
+  const wordChainList = useCallback(
+    (id?: number) => shellRequest<{ text: string; list: WordChainEntry[]; nickname: string }>('msg.wordChainList', { session, id }),
+    [session],
+  );
+  const wordChainSend = useCallback(
+    (id: number | undefined, text: string, list: WordChainEntry[]) => cardRequest('msg.wordChainSend', { id, text, list }),
+    [cardRequest],
+  );
+  /** 进会议：网页接手，原生页要退回网页层 */
+  const checkTodo = useCallback(
+    (id: number, index: number, checked: boolean) => cardRequest('msg.checked', { id, index, checked }),
+    [cardRequest],
+  );
+  const meetingJoin = useCallback((id: number) => shellRequest<{ leave: boolean }>('msg.meetingJoin', { session, id }), [session]);
+  const meetingCreate = useCallback(() => shellRequest<{ leave: boolean }>('dialog.meetingCreate', { session }), [session]);
   /** 标注 / 取消标注；失败时 reject */
   const tag = useCallback((id: number) => shellRequest('msg.tag', { session, id }), [session]);
   const favorited = useCallback((id: number) => shellRequest<boolean>('msg.favorited', { session, id }), [session]);
@@ -477,6 +644,28 @@ export function useDialogSession(dialogId: number) {
   );
   /** 撤回自己的消息；失败时 reject */
   const withdraw = useCallback((id: number) => shellRequest('msg.withdraw', { session, id }), [session]);
+  const played = useCallback((id: number) => shellRequest('msg.played', { session, id }), [session]);
+  /** 文件消息的下载地址（带身份）与文件名 */
+  const fileUrl = useCallback((id: number) => shellRequest<{ url: string; name: string }>('msg.download', { session, id }), [session]);
+  /** 用文本消息新建任务：网页弹出新建任务窗口，resolve 的 leave 表示要退出原生页才看得到 */
+  const newTask = useCallback((id: number) => shellRequest<{ leave: boolean }>('msg.newTask', { session, id }), [session]);
+  /** 设待办时可一键勾选的人 */
+  const todoQuick = useCallback(
+    (id: number) => shellRequest<{ quick: number[] }>('msg.todoOptions', { session, id }).then(({ quick }) => quick),
+    [session],
+  );
+  /** 设待办（all 所有成员 / user 指定成员）或取消待办，resolve 提示语；remind 见 bridge.md */
+  const setTodo = useCallback(
+    (id: number, todo: { type: 'all' | 'user' | 'cancel'; userids?: number[]; remind?: string }) => (
+      shellRequest<{ msg: string }>('msg.todo', { session, id, ...todo })
+    ),
+    [session],
+  );
+
+  /** 输入栏候选：@ 只取群外成员（exclude 为群内成员），其余取任务、文件、报告 */
+  const mentionSource = useCallback((char: string, query: string, exclude: number[]) => (
+    shellRequest<WebMentionSection[]>('dialog.mentionSource', { session, char, query, exclude })
+  ), [session]);
 
   const membersRef = useRef<Promise<WebMember[]> | null>(null);
   /** 会话成员（@ 候选），页面内只取一次 */
@@ -489,6 +678,7 @@ export function useDialogSession(dialogId: number) {
   }, [session]);
 
   return {
+    session,
     opened: state.opened,
     userId: state.userId,
     dialog: state.dialog,
@@ -497,6 +687,18 @@ export function useDialogSession(dialogId: number) {
     language: state.language,
     emojis: state.emojis,
     error: state.error,
+    synced: state.synced,
+    unreadOne: state.unreadOne,
+    /** 上次退出时的位置 */
+    lastPosition: thread > 0 ? 0 : lastPositions.get(dialogId) ?? 0,
+    onVisibleChange,
+    startReading,
+    toggleTop,
+    todoDone,
+    readList,
+    reactionUsers,
+    openUser,
+    sendQuick,
     messages,
     hasEarlier,
     loadingEarlier,
@@ -515,17 +717,35 @@ export function useDialogSession(dialogId: number) {
     discard,
     edit,
     editContent,
+    withdrawnContent,
     openFile,
     react,
     voice2text,
     translate,
     hideTranslation,
+    translateLanguages,
+    forwardTargets,
+    forward,
     tag,
     favorited,
     favorite,
     withdraw,
+    played,
+    fileUrl,
+    newTask,
+    todoQuick,
+    setTodo,
     loadMembers,
+    mentionSource,
+    sendEmoticon,
     saveDraft,
+    voteCreate,
+    vote,
+    wordChainList,
+    wordChainSend,
+    checkTodo,
+    meetingJoin,
+    meetingCreate,
   };
 }
 

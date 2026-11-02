@@ -1,11 +1,13 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { useBridgeRuntime } from '../bridge/hooks';
 import { useAppTheme } from '../bridge/messages/theme';
 import { ToastHost } from '../bridge/modules/eeui/ToastHost';
+import { startOutbox } from '../features/dialog/outbox';
 import MeetingOverlay from '../features/meeting/MeetingOverlay';
 import { SharedWebViewParkHost } from '../features/shared-webview/ParkHost';
 import { useDeviceOrientation, useWindowState } from '../native';
@@ -14,6 +16,8 @@ export default function RootLayout() {
   useBridgeRuntime();
   useDeviceOrientation();
   useWindowState();
+  // 断网时排队的消息不依赖会话页开着，App 一启动就等着补发
+  useEffect(startOutbox, []);
   const { themeName, backgroundColor } = useAppTheme();
 
   return (

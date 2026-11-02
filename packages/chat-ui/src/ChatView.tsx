@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffec
 import { BackHandler, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, useTapGesture } from 'react-native-gesture-handler';
 import { KeyboardGestureArea } from 'react-native-keyboard-controller';
-import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useDerivedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatViewContext, INPUT_NATIVE_ID, type ChatContextValue } from './context';
@@ -18,10 +18,11 @@ import { useBottomInset } from './useBottomInset';
  */
 function ChatViewInner<T>(props: ChatViewProps<T>, ref: React.Ref<ChatViewHandle>) {
   const {
-    messages, header, composer, accessory, panels, defaultPanelHeight = 300, renderScrollToBottom, hasNewer, onJumpToLatest,
+    messages, header, composer, accessory, panels, defaultPanelHeight = 300, renderScrollToBottom, floating, scrollLock, hasNewer, onJumpToLatest,
   } = props;
   const insets = useSafeAreaInsets();
   const { keyboard, keyboardDragging, panel, panelHeight, settledBottom, inputRef, controller } = useBottomInset(defaultPanelHeight);
+  const scrollLocked = useDerivedValue(() => keyboardDragging.value || !!scrollLock?.value);
   const listRef = useRef<MessageListHandle>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
   const [composerHeight, setComposerHeight] = useState(0);
@@ -67,8 +68,9 @@ function ChatViewInner<T>(props: ChatViewProps<T>, ref: React.Ref<ChatViewHandle
 
   useImperativeHandle(ref, () => ({
     scrollToBottom: () => void scrollToBottom(),
-    scrollToMessage: (id) => listRef.current?.scrollToMessage(id),
-  }), [scrollToBottom]);
+    dismissInput: () => controller.dismiss(),
+    scrollToMessage: (id, options) => listRef.current?.scrollToMessage(id, options),
+  }), [scrollToBottom, controller]);
 
   // 系统返回键先收起面板（键盘由系统自己收）
   useEffect(() => {
@@ -116,16 +118,20 @@ function ChatViewInner<T>(props: ChatViewProps<T>, ref: React.Ref<ChatViewHandle
                     hasNewer={hasNewer}
                     loadingNewer={props.loadingNewer}
                     onLoadNewer={props.onLoadNewer}
-                    scrollLocked={keyboardDragging}
+                    scrollLocked={scrollLocked}
                     onAtBottomChange={onAtBottomChange}
+                    onVisibleChange={props.onVisibleChange}
                   />
                 </View>
               </GestureDetector>
-              {showScrollToBottom && (
-                <Pressable style={styles.scrollToBottom} onPress={() => void scrollToBottom()}>
-                  {renderScrollToBottom({ newCount })}
-                </Pressable>
-              )}
+              <View style={styles.floating} pointerEvents="box-none">
+                {floating}
+                {showScrollToBottom && (
+                  <Pressable onPress={() => void scrollToBottom()}>
+                    {renderScrollToBottom({ newCount })}
+                  </Pressable>
+                )}
+              </View>
               {accessory != null && <View style={styles.accessory}>{accessory}</View>}
             </View>
             <View onLayout={onComposerLayout} style={{ paddingBottom: safeBottom }}>
@@ -159,6 +165,6 @@ const styles = StyleSheet.create({
   body: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   header: { position: 'absolute', left: 0, right: 0, top: 0 },
   panel: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  scrollToBottom: { position: 'absolute', right: 12, bottom: 12 },
+  floating: { position: 'absolute', right: 12, bottom: 12, gap: 12 },
   accessory: { position: 'absolute', left: 0, right: 0, bottom: 0 },
 });

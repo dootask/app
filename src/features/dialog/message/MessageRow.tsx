@@ -1,22 +1,26 @@
 import { Image } from 'expo-image';
 import type { LucideIcon } from 'lucide-react-native';
-import { Bookmark, Check, CheckCheck, Forward, ListChecks, ListTodo, MessageSquareText, Pencil, RotateCw } from 'lucide-react-native';
+import { Bookmark, Check, CheckCheck, ChevronDown, CircleAlert, Forward, ListChecks, ListTodo, MessageSquareText, Pencil } from 'lucide-react-native';
 import { memo, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { MessageRenderInfo } from '../../../../packages/chat-ui/src';
+import Svg, { Circle } from 'react-native-svg';
+
 import { Avatar, userAvatarColor } from '../../../ui/Avatar';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
 import { avatarColors, radius, spacing, typography, type Colors } from '../../../ui/tokens';
-import { formatTime, type ChatStyles, type ViewRef, BubbleFrame } from '../parts';
+import { AiBodyView, type AiActions } from '../ai/AiBody';
+import { chained, formatTime, type ChatStyles, type ViewRef, BubbleFrame } from '../parts';
 import type { LocalContent, MsgData } from '../useDialogSession';
 import { BODY_TEXTS, isMediaBody, isStickerBody, MediaBody, MessageBody, RecordBody, StickerBody } from './MessageBody';
 import { PendingFile, PendingMedia } from './PendingBody';
 import type { BubbleTone, RichHandlers } from './RichText';
 import type { ReplyInfo, WebMsg, WebUser } from './types';
+import type { VoteAction } from './VoteBody';
 
-export const ROW_TEXTS = [...BODY_TEXTS, '发送失败，点击重试', '(*)条回复', 'AI 助手'] as const;
+export const ROW_TEXTS = [...BODY_TEXTS, '发送失败', '(*)条回复', 'AI 助手', '重新编辑'] as const;
 
 export interface RowContext {
   colors: Colors;
@@ -26,23 +30,44 @@ export interface RowContext {
   group: boolean;
   users: Record<number, WebUser>;
   handlers: RichHandlers;
-  onResend: (localId: string) => void;
-  /** 取消上传中的文件，或丢弃发送失败的消息 */
+  /** 点发送失败标记：选择重新发送或删除 */
+  onFailed: (localId: string) => void;
+  /** 取消上传中的文件 */
   onDiscard: (localId: string) => void;
   /** 长按消息气泡；row 为整行的视图（用于量位置）。不传则不响应长按（如菜单里浮起的那条） */
   onLongPress?: (info: MessageRenderInfo<MsgData>, row: ViewRef) => void;
+  /** 点自己消息上的已读圆环（群聊） */
+  onReadList?: (msg: WebMsg) => void;
+  /** 长按表情回应 */
+  onReactionUsers?: (msg: WebMsg, symbol: string) => void;
   /** 点图片、视频、文件、语音消息 */
   onOpen?: (msg: WebMsg) => void;
+  onVote?: (msg: WebMsg, type: VoteAction, vote?: (string | number)[]) => Promise<void>;
+  onWordChain?: (msg: WebMsg) => void;
+  onToggleCheck?: (msg: WebMsg, index: number, checked: boolean) => void;
   /** 点消息下方的表情回应（再点自己回应过的即取消） */
   onReact?: (msg: WebMsg, symbol: string) => void;
   /** 点回复引用：跳到原消息 */
   onQuote?: (id: number) => void;
+  /** 右滑消息：回复 */
+  onSwipeReply?: (msg: WebMsg) => void;
+  /** 点「(*)条回复」：打开回复线程。不传则只显示条数（如在线程里） */
+  onReplies?: (msg: WebMsg) => void;
+  onTranslation?: (msg: WebMsg) => void;
+  /** 点撤回占位上的"重新编辑" */
+  onReEdit?: (id: number) => void;
+  /** 点群聊里对方的头像 */
+  onAvatar?: (userid: number) => void;
+  /** AI 回复里的操作（停止、确认、卡片、任务） */
+  ai?: AiActions;
 }
 
-const OPENABLE = new Set<WebMsg['body']['kind']>(['image', 'video', 'file', 'record']);
+const LIKE = '👍';
+
+const OPENABLE = new Set<WebMsg['body']['kind']>(['image', 'video', 'file', 'record', 'location', 'meeting', 'mergeForward']);
 
 export function bubbleTones(colors: Colors): RowContext['tones'] {
-  const base = { link: colors.link, overlay: colors.bubbleOverlay, separator: colors.separator, scrim: colors.mediaScrim };
+  const base = { link: colors.link, overlay: colors.bubbleOverlay, separator: colors.separator, scrim: colors.mediaScrim, danger: colors.danger };
   return {
     own: { ...base, text: colors.bubbleOutText, muted: colors.bubbleOutMeta, accent: colors.primaryText },
     peer: { ...base, text: colors.bubbleInText, muted: colors.bubbleInMeta, accent: colors.primaryText },
@@ -90,9 +115,9 @@ function PendingRow({ info, local, reply, failed, ctx }: {
         {!media && <View style={rowStyles.meta}>{time}</View>}
       </BubbleFrame>
       {failed && (
-        <Pressable onPress={() => ctx.onResend(localId)} style={styles.failedRow} hitSlop={8}>
-          <Icon icon={RotateCw} color={colors.danger} size={14} />
-          <Text style={styles.failedText}>{t('发送失败，点击重试')}</Text>
+        <Pressable onPress={() => ctx.onFailed(localId)} style={styles.failedRow} hitSlop={8}>
+          <Icon icon={CircleAlert} color={colors.danger} size={14} />
+          <Text style={styles.failedText}>{t('发送失败')}</Text>
         </Pressable>
       )}
     </View>
@@ -111,8 +136,42 @@ function SystemRow({ msg, ctx }: { msg: WebMsg; ctx: RowContext }) {
             {index > 0 ? ' ' : ''}{part.userid ? userName(ctx, part.userid) : part.text}
           </Text>
         ))}
+        {msg.reEdit && ctx.onReEdit && (
+          <Text style={{ color: colors.link }} onPress={() => ctx.onReEdit?.(msg.id)}>
+            {'  '}{t('重新编辑')}
+          </Text>
+        )}
       </Text>
     </View>
+  );
+}
+
+const READ_HIT_SLOP = 10;
+const RING_SIZE = 14;
+const RING_STROKE = 2;
+
+/** 群聊已读比例的小圆环，全部已读时换成双勾 */
+function ReadRing({ percent, color }: { percent: number; color: string }) {
+  if (percent >= 100) return <Icon icon={CheckCheck} color={color} size={RING_SIZE} />;
+  const center = RING_SIZE / 2;
+  const r = center - RING_STROKE / 2;
+  const length = 2 * Math.PI * r;
+  return (
+    <Svg width={RING_SIZE} height={RING_SIZE}>
+      <Circle cx={center} cy={center} r={r} stroke={color} strokeOpacity={0.3} strokeWidth={RING_STROKE} fill="none" />
+      <Circle
+        cx={center}
+        cy={center}
+        r={r}
+        stroke={color}
+        strokeWidth={RING_STROKE}
+        fill="none"
+        strokeLinecap="round"
+        strokeDasharray={`${(length * percent) / 100} ${length}`}
+        rotation={-90}
+        origin={`${center}, ${center}`}
+      />
+    </Svg>
   );
 }
 
@@ -125,29 +184,34 @@ function MsgRow({ info, msg, busy, ctx }: { info: MessageRenderInfo<MsgData>; ms
   const peerInGroup = group && !isOwn;
   const name = userName(ctx, msg.userid, msg.senderName);
   const user = users[msg.userid];
-  const leading = peerInGroup
-    ? (
-      <Avatar
-        key={user?.userimg}
-        uri={user?.userimg}
-        name={name}
-        color={msg.userid === -1 ? avatarColors.bot : userAvatarColor(msg.userid)}
-        size={32}
-      />
-    )
-    : undefined;
-  const showName = peerInGroup && older?.authorId !== message.authorId && !!name;
+  const avatar = peerInGroup && (
+    <Avatar
+      key={user?.userimg}
+      uri={user?.userimg}
+      name={name}
+      color={msg.userid === -1 ? avatarColors.bot : userAvatarColor(msg.userid)}
+      size={32}
+    />
+  );
+  const leading = avatar && ctx.onAvatar && msg.userid > 0
+    ? <Pressable hitSlop={4} onPress={() => ctx.onAvatar?.(msg.userid)}>{avatar}</Pressable>
+    : avatar || undefined;
+  const showName = peerInGroup && !chained(message, older) && !!name;
 
   const hasHeader = showName || !!msg.forward || !!msg.reply;
   const hasFooter = msg.reactions.length > 0 || msg.replyNum > 0;
   const meta = (onMedia: boolean) => <Meta msg={msg} own={isOwn} busy={busy} tone={tone} ctx={ctx} onMedia={onMedia} />;
   const onLongPress = ctx.onLongPress && ((row: ViewRef) => ctx.onLongPress?.(info, row));
-  const onPress = ctx.onOpen && OPENABLE.has(body.kind) ? () => ctx.onOpen?.(msg) : undefined;
+  const onPress = ctx.onOpen && (OPENABLE.has(body.kind) || (body.kind === 'rich' && body.long)) ? () => ctx.onOpen?.(msg) : undefined;
+  const onSwipe = ctx.onSwipeReply && (() => ctx.onSwipeReply?.(msg));
+  // 双击点赞（再双击取消）
+  const onDoubleTap = ctx.onReact && (() => ctx.onReact?.(msg, LIKE));
+  const gestures = { onLongPress, onSwipe, onDoubleTap };
 
   // 贴纸：不套气泡，时间浮在下方
   if (isStickerBody(body) && !hasHeader && !hasFooter) {
     return (
-      <BubbleFrame info={info} colors={colors} styles={styles} leading={leading} variant="bare" onLongPress={onLongPress}>
+      <BubbleFrame info={info} colors={colors} styles={styles} leading={leading} variant="bare" {...gestures}>
         <StickerBody body={body} />
         <View style={rowStyles.stickerMeta}>{meta(true)}</View>
       </BubbleFrame>
@@ -170,10 +234,15 @@ function MsgRow({ info, msg, busy, ctx }: { info: MessageRenderInfo<MsgData>; ms
   const footer = hasFooter && (
     <View style={[rowStyles.footer, media && rowStyles.mediaPad]}>
       {msg.replyNum > 0 && (
-        <View style={rowStyles.replyNum}>
+        <Pressable
+          disabled={!ctx.onReplies}
+          hitSlop={8}
+          onPress={() => ctx.onReplies?.(msg)}
+          style={({ pressed }) => [rowStyles.replyNum, pressed && rowStyles.pressed]}
+        >
           <Icon icon={MessageSquareText} color={tone.accent} size={14} />
           <Text style={[typography.caption, { color: tone.accent }]}>{t('(*)条回复', msg.replyNum)}</Text>
-        </View>
+        </Pressable>
       )}
       {msg.reactions.length > 0 && (
         <View style={rowStyles.reactions}>
@@ -182,6 +251,7 @@ function MsgRow({ info, msg, busy, ctx }: { info: MessageRenderInfo<MsgData>; ms
               key={reaction.symbol}
               disabled={!ctx.onReact}
               onPress={() => ctx.onReact?.(msg, reaction.symbol)}
+              onLongPress={() => ctx.onReactionUsers?.(msg, reaction.symbol)}
               hitSlop={{ top: 11, bottom: 11 }}
               style={({ pressed }) => [rowStyles.reaction, { backgroundColor: reaction.mine ? tone.accent : tone.overlay }, pressed && rowStyles.pressed]}
             >
@@ -197,7 +267,7 @@ function MsgRow({ info, msg, busy, ctx }: { info: MessageRenderInfo<MsgData>; ms
   if (media) {
     // 没有底部内容时时间浮在图片上，否则放在底部内容的右下角
     return (
-      <BubbleFrame info={info} colors={colors} styles={styles} leading={leading} variant="media" onPress={onPress} onLongPress={onLongPress}>
+      <BubbleFrame info={info} colors={colors} styles={styles} leading={leading} variant="media" onPress={onPress} {...gestures}>
         {header}
         <MediaBody body={body} tone={tone} overlay={!hasFooter && <View style={rowStyles.mediaMeta}>{meta(true)}</View>} />
         {footer}
@@ -207,10 +277,23 @@ function MsgRow({ info, msg, busy, ctx }: { info: MessageRenderInfo<MsgData>; ms
   }
 
   return (
-    <BubbleFrame info={info} colors={colors} styles={styles} leading={leading} onPress={onPress} onLongPress={onLongPress}>
+    <BubbleFrame info={info} colors={colors} styles={styles} leading={leading} onPress={onPress} {...gestures}>
       {header}
-      <MessageBody body={body} tone={tone} users={users} handlers={ctx.handlers} />
-      {msg.translation && <Translation translation={msg.translation} tone={tone} ctx={ctx} />}
+      {body.kind === 'ai'
+        ? <AiBodyView msgId={msg.id} body={body} tone={tone} colors={colors} users={users} handlers={ctx.handlers} actions={ctx.ai} />
+        : (
+          <MessageBody
+            body={body}
+            msgId={msg.id}
+            tone={tone}
+            users={users}
+            handlers={ctx.onToggleCheck && isOwn && body.kind === 'rich' ? { ...ctx.handlers, onToggleCheck: (index, checked) => ctx.onToggleCheck?.(msg, index, checked) } : ctx.handlers}
+            unplayed={msg.unplayed}
+            onVote={ctx.onVote && ((type, vote) => ctx.onVote!(msg, type, vote))}
+            onWordChain={ctx.onWordChain && (() => ctx.onWordChain?.(msg))}
+          />
+        )}
+      {msg.translation && <Translation translation={msg.translation} tone={tone} ctx={ctx} onPress={ctx.onTranslation && (() => ctx.onTranslation?.(msg))} />}
       {footer}
       {meta(false)}
     </BubbleFrame>
@@ -236,17 +319,20 @@ function ReplyQuote({ reply, tone, ctx }: { reply: ReplyInfo; tone: BubbleTone; 
   );
 }
 
-/** 译文：分隔线中间是目标语言 */
-function Translation({ translation, tone, ctx }: { translation: NonNullable<WebMsg['translation']>; tone: BubbleTone; ctx: RowContext }) {
+/** 译文：分隔线中间是目标语言，点它换语言、重新翻译或隐藏 */
+function Translation({ translation, tone, ctx, onPress }: {
+  translation: NonNullable<WebMsg['translation']>; tone: BubbleTone; ctx: RowContext; onPress?: () => void;
+}) {
   const { rowStyles } = ctx;
-  const line = <View style={[rowStyles.translationLine, { backgroundColor: tone.separator }]} />;
+  const line = <View style={[rowStyles.translationLine, { backgroundColor: tone.muted }]} />;
   return (
     <View style={rowStyles.translation}>
-      <View style={rowStyles.translationLabel}>
+      <Pressable style={rowStyles.translationLabel} onPress={onPress} disabled={!onPress} hitSlop={8}>
         {line}
         <Text style={[typography.caption2, { color: tone.muted }]} numberOfLines={1}>{translation.label}</Text>
+        {onPress && <Icon icon={ChevronDown} color={tone.muted} size={12} />}
         {line}
-      </View>
+      </Pressable>
       <Text style={[typography.body, { color: tone.text }]}>{translation.text}</Text>
     </View>
   );
@@ -263,7 +349,14 @@ function Meta({ msg, own, busy, tone, ctx, onMedia }: {
   if (msg.tag) icons.push(Bookmark);
   if (msg.todo) icons.push(msg.todo === 'done' ? ListChecks : ListTodo);
   let read: ReactNode = null;
-  if (own) read = <Icon icon={(msg.readPercent ?? 0) > 0 ? CheckCheck : Check} color={color} size={14} />;
+  if (own && !ctx.group) read = <Icon icon={(msg.readPercent ?? 0) > 0 ? CheckCheck : Check} color={color} size={14} />;
+  if (own && ctx.group) {
+    read = (
+      <Pressable disabled={!ctx.onReadList} hitSlop={READ_HIT_SLOP} onPress={() => ctx.onReadList?.(msg)}>
+        <ReadRing percent={msg.readPercent ?? 0} color={color} />
+      </Pressable>
+    );
+  }
   return (
     <View style={[rowStyles.meta, onMedia && [rowStyles.metaOnMedia, { backgroundColor: tone.scrim }]]}>
       {busy && <ActivityIndicator size="small" color={color} style={rowStyles.busy} />}
@@ -298,7 +391,7 @@ export function createRowStyles() {
     busy: { width: 12, height: 12, transform: [{ scale: 0.6 }] },
     translation: { gap: spacing.xs, marginTop: spacing.sm },
     translationLabel: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-    translationLine: { flex: 1, height: StyleSheet.hairlineWidth },
+    translationLine: { flex: 1, minWidth: spacing.md, height: StyleSheet.hairlineWidth, opacity: 0.5 },
     meta: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', gap: 3, marginTop: 2 },
     metaOnMedia: { borderRadius: radius.pill, paddingHorizontal: 6, paddingVertical: 2, marginTop: 0 },
     mediaMeta: { position: 'absolute', right: spacing.sm, bottom: spacing.sm },

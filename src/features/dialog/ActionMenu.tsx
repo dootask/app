@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import type { LucideIcon } from 'lucide-react-native';
-import { Plus } from 'lucide-react-native';
+import { Check, Plus } from 'lucide-react-native';
 import { Fragment, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useKeyboardState } from 'react-native-keyboard-controller';
@@ -14,7 +14,11 @@ import { EMOJIS } from './parts';
 export interface MenuItem {
   key: string;
   label: string;
-  icon: LucideIcon;
+  /** 右侧图标；选择类菜单不用图标，当前项右侧打勾 */
+  icon?: LucideIcon;
+  checked?: boolean;
+  /** 左侧色点（如工作流状态的颜色） */
+  dot?: string;
   danger?: boolean;
   onPress: () => void;
 }
@@ -30,8 +34,8 @@ export interface Rect {
 export interface MenuRequest {
   /** 菜单贴着它显示 */
   anchor: Rect;
-  /** 菜单与 anchor 哪一侧对齐 */
-  align: 'left' | 'right';
+  /** 菜单与 anchor 哪一侧对齐；center 为居中在 anchor 正下（上）方，此时不用 inset */
+  align: 'left' | 'right' | 'center';
   /** 对齐一侧离屏幕边缘的距离 */
   inset: number;
   /** 分组的菜单项，组间加粗分隔 */
@@ -110,6 +114,9 @@ export function ActionMenu({ request, colors, onClose }: { request: MenuRequest;
     menuTop = top + anchor.height + GAP + menuHeight <= maxBottom ? top + anchor.height + GAP : top - GAP - menuHeight;
   }
   const side = (width: number) => {
+    if (request.align === 'center') {
+      return { left: Math.max(MARGIN, Math.min(anchor.x + (anchor.width - width) / 2, screenWidth - width - MARGIN)) };
+    }
     const offset = Math.min(request.inset, screenWidth - width - MARGIN);
     return request.align === 'left' ? { left: offset } : { right: offset };
   };
@@ -192,10 +199,12 @@ export function ActionMenu({ request, colors, onClose }: { request: MenuRequest;
                         index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator },
                       ]}
                     >
+                      {!!item.dot && <View style={[styles.dot, { backgroundColor: item.dot }]} />}
                       <Text style={[typography.callout, { flex: 1, color: item.danger ? colors.danger : colors.text }]} numberOfLines={1}>
                         {item.label}
                       </Text>
-                      <Icon icon={item.icon} color={item.danger ? colors.danger : colors.text2} size={20} />
+                      {item.checked && <Icon icon={Check} color={colors.primaryText} size={20} />}
+                      {!!item.icon && <Icon icon={item.icon} color={item.danger ? colors.danger : colors.text2} size={20} />}
                     </Pressable>
                   ))}
                 </Fragment>
@@ -215,6 +224,7 @@ const shadow = {
 const styles = StyleSheet.create({
   preview: { position: 'absolute', left: 0, right: 0 },
   menu: { position: 'absolute', borderRadius: radius.card, ...shadow },
+  dot: { width: 8, height: 8, borderRadius: 4 },
   item: { height: ITEM_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg },
   bar: { position: 'absolute', height: BAR_HEIGHT, flexDirection: 'row', alignItems: 'center', paddingHorizontal: BAR_PAD, borderRadius: radius.pill, ...shadow },
   barContent: { alignItems: 'center' },

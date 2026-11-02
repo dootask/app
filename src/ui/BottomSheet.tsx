@@ -1,0 +1,159 @@
+import { X } from 'lucide-react-native';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { BackHandler, Keyboard, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Icon } from './Icon';
+import { pressed, radius, spacing, typography, useColors } from './tokens';
+
+const SPRING = { damping: 26, stiffness: 260 };
+/** 关闭时先滑出再卸载 */
+const CLOSE_DURATION = 200;
+/** 下拉超过这个距离或速度即关闭 */
+const DISMISS_DISTANCE = 120;
+const DISMISS_VELOCITY = 800;
+/** 顶部至少留出的空隙（看得到下面的页面，知道这是弹窗） */
+const TOP_GAP = 40;
+
+export interface SheetControl {
+  /** 滑出后调用 onClose */
+  close: () => void;
+}
+
+/**
+ * 底部弹窗（docs/native-ui-spec.md §5）：拖拽条、居中标题、右上角圆形 ×，下拉或点遮罩、系统返回键关闭
+ * 盖在页面之上的浮层（不是新页面），由使用方按条件渲染；键盘弹出时整体抬到键盘上方
+ * children 可以是函数，拿到 close 在操作完成后关闭
+ */
+export function BottomSheet({ title, left, right, onClose, children, fill }: {
+  title: string;
+  /** 标题左侧的操作 */
+  left?: ReactNode;
+  /** × 左侧的主操作（如「完成」）；函数形式拿到 close，操作完成后关闭 */
+  right?: ReactNode | ((control: SheetControl) => ReactNode);
+  onClose: () => void;
+  children: ReactNode | ((control: SheetControl) => ReactNode);
+  /** 占满可用高度（内容是会变长的列表时，避免加载后跳高） */
+  fill?: boolean;
+}) {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const { height: screenHeight } = useWindowDimensions();
+  const keyboard = useReanimatedKeyboardAnimation();
+  const [height, setHeight] = useState(screenHeight);
+  const offset = useSharedValue(screenHeight);
+  const backdrop = useSharedValue(0);
+  const closing = useSharedValue(false);
+
+  const finish = useCallback(() => onClose(), [onClose]);
+  const close = useCallback(() => {
+    if (closing.get()) return;
+    closing.set(true);
+    Keyboard.dismiss();
+    backdrop.set(withTiming(0, { duration: CLOSE_DURATION }));
+    offset.set(withTiming(height, { duration: CLOSE_DURATION }, (done) => {
+      if (done) runOnJS(finish)();
+    }));
+  }, [closing, backdrop, offset, height, finish]);
+
+  // 只在打开时收起页面的键盘：弹窗高度变化会换 close，不能跟着再收一次（会把弹窗内输入框的键盘收掉）
+  useEffect(() => {
+    Keyboard.dismiss();
+  }, []);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      close();
+      return true;
+    });
+    return () => sub.remove();
+  }, [close]);
+
+  const onLayout = (layoutHeight: number) => {
+    setHeight(layoutHeight);
+    if (!closing.get() && backdrop.get() === 0) {
+      offset.set(layoutHeight);
+      offset.set(withSpring(0, SPRING));
+      backdrop.set(withTiming(1, { duration: CLOSE_DURATION }));
+    }
+  };
+
+  // 只有顶栏响应下拉，内容区留给滚动与输入
+  const pan = usePanGesture({
+    maxPointers: 1,
+    activeOffsetY: 8,
+    failOffsetY: -8,
+    onUpdate: (event) => {
+      'worklet';
+      offset.set(Math.max(0, event.translationY));
+    },
+    onDeactivate: (event) => {
+      'worklet';
+      if (!event.canceled && (event.translationY > DISMISS_DISTANCE || event.velocityY > DISMISS_VELOCITY)) {
+        runOnJS(close)();
+        return;
+      }
+      offset.set(withSpring(0, SPRING));
+    },
+  });
+
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: backdrop.get() }));
+  const sheetStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: offset.get() }],
+    paddingBottom: Math.max(insets.bottom, -keyboard.height.get()) + spacing.sm,
+  }));
+
+  const maxHeight = screenHeight - insets.top - TOP_GAP;
+  return (
+    <GestureHandlerRootView style={StyleSheet.absoluteFill}>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }, backdropStyle]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={close} />
+      </Animated.View>
+      <Animated.View
+        style={[styles.sheet, { backgroundColor: colors.surface, maxHeight }, fill && { height: maxHeight }, sheetStyle]}
+        onLayout={(event) => onLayout(event.nativeEvent.layout.height)}
+      >
+        <GestureDetector gesture={pan}>
+          <View collapsable={false}>
+            <View style={[styles.grabber, { backgroundColor: colors.text4 }]} />
+            <View style={styles.bar}>
+              <View style={styles.side}>{left}</View>
+              <Text style={[typography.title2, styles.title, { color: colors.text }]} numberOfLines={1}>{title}</Text>
+              <View style={[styles.side, styles.sideRight]}>
+                {typeof right === 'function' ? right({ close }) : right}
+                <Pressable onPress={close} hitSlop={10} style={({ pressed: down }) => [styles.close, { backgroundColor: colors.fill }, down && { opacity: pressed.iconOpacity }]}>
+                  <Icon icon={X} color={colors.text2} size={18} />
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </GestureDetector>
+        <View style={[styles.content, fill && styles.contentFill]}>{typeof children === 'function' ? children({ close }) : children}</View>
+      </Animated.View>
+    </GestureHandlerRootView>
+  );
+}
+
+const styles = StyleSheet.create({
+  sheet: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    overflow: 'hidden',
+  },
+  grabber: { alignSelf: 'center', width: 36, height: 5, borderRadius: 2.5, marginTop: spacing.sm },
+  bar: { flexDirection: 'row', alignItems: 'center', height: 48, paddingHorizontal: spacing.page },
+  side: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  sideRight: { justifyContent: 'flex-end', gap: spacing.md },
+  title: { flexShrink: 1, textAlign: 'center' },
+  close: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  content: { flexShrink: 1 },
+  // 撑满时内容区占满剩余高度，子元素可用 flex: 1
+  contentFill: { flex: 1 },
+});

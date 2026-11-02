@@ -1,13 +1,17 @@
 import type { LucideIcon } from 'lucide-react-native';
-import { ChevronDown, ChevronLeft, Keyboard, SendHorizontal, Smile } from 'lucide-react-native';
-import { useRef, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type TextInputProps } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { AtSign, ChevronDown, ChevronLeft, Keyboard, Reply, SendHorizontal, Smile } from 'lucide-react-native';
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, type TextInputProps } from 'react-native';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import Animated, { interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatInput, useChat, type MessageRenderInfo, type ScrollToBottomInfo } from '../../../packages/chat-ui/src';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
 import { pressed, radius, size, spacing, typography, type Colors } from '../../ui/tokens';
+import type { WebDialogTag } from './message/types';
 
 /** 原生视图实例（量位置用） */
 export type ViewRef = ComponentRef<typeof View>;
@@ -17,12 +21,15 @@ export type ViewRef = ComponentRef<typeof View>;
  */
 
 /** 部件用到的原文，页面挂载时一并取译文 */
-export const PARTS_TEXTS = ['今天', '昨天', '(*)月(*)日', '(*)年(*)月(*)日', '输入消息...', '加载中...'] as const;
+export const PARTS_TEXTS = ['今天', '昨天', '(*)月(*)日', '(*)年(*)月(*)日', '输入消息...', '加载中...', '以下为新消息', '连接中...'] as const;
+
+/** 断线超过这么久才显示「连接中」，短暂重连不闪 */
+const CONNECTING_DELAY = 1500;
 
 export type ChatStyles = ReturnType<typeof createChatStyles>;
 
-export function IconButton({ icon, color, onPress, onLongPress, disabled, ref }: {
-  icon: LucideIcon; color: string; onPress: () => void; onLongPress?: () => void; disabled?: boolean; ref?: Ref<ViewRef>;
+export function IconButton({ icon, color, size: iconSize = 26, onPress, onLongPress, disabled, ref }: {
+  icon: LucideIcon; color: string; size?: number; onPress: () => void; onLongPress?: () => void; disabled?: boolean; ref?: Ref<ViewRef>;
 }) {
   return (
     <Pressable
@@ -34,35 +41,120 @@ export function IconButton({ icon, color, onPress, onLongPress, disabled, ref }:
     >
       {({ pressed: down }) => (
         <View style={{ opacity: down ? pressed.iconOpacity : 1 }}>
-          <Icon icon={icon} color={color} size={26} />
+          <Icon icon={icon} color={color} size={iconSize} />
         </View>
       )}
     </Pressable>
   );
 }
 
-/** 导航栏：返回 + 居中标题（可带副标题）+ 右侧操作；盖在列表顶部，列表从它下方滚过 */
-export function ChatHeader({ title, subtitle, right, colors, styles, onBack, children }: {
-  title: string; subtitle?: string; right?: ReactNode; colors: Colors; styles: ChatStyles; onBack: () => void;
+/**
+ * 导航栏：返回 + 居中标题（可带副标题）+ 右侧操作；盖在列表顶部，列表从它下方滚过
+ * 两侧取同样宽，标题始终在正中；onPressSubtitle：副标题可点（带下拉箭头），参数为副标题的视图（用于量位置）
+ */
+export function ChatHeader({ title, onPressTitle, subtitle, subtitleDot, onPressSubtitle, connecting, tags, backBadge, right, colors, styles, onBack, children }: {
+  title: string;
+  /** 点标题（会话信息页） */
+  onPressTitle?: () => void;
+  subtitle?: string;
+  /** 副标题前的圆点颜色（如对方在线） */
+  subtitleDot?: string;
+  onPressSubtitle?: (view: ViewRef) => void;
+  /** 与服务器断开（正在重连）：持续一会儿后副标题换成「连接中...」 */
+  connecting?: boolean;
+  /** 标题旁的标签 */
+  tags?: WebDialogTag[];
+  /** 返回键旁的数字（其他会话的未读） */
+  backBadge?: string;
+  right?: ReactNode; colors: Colors; styles: ChatStyles; onBack: () => void;
   /** 导航栏下方附加的内容 */
   children?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  const subtitleRef = useRef<ViewRef>(null);
+  const [leftWidth, setLeftWidth] = useState(0);
+  const [rightWidth, setRightWidth] = useState(0);
+  // 两侧取同样宽，标题才居中
+  const sideWidth = Math.max(leftWidth, rightWidth);
+  const [showConnecting, setShowConnecting] = useState(false);
+  useEffect(() => {
+    if (!connecting) return;
+    const timer = setTimeout(() => setShowConnecting(true), CONNECTING_DELAY);
+    return () => {
+      clearTimeout(timer);
+      setShowConnecting(false);
+    };
+  }, [connecting]);
   return (
     <View style={[styles.header, { paddingTop: insets.top }]}>
       <View style={styles.headerBar}>
-        <Pressable style={styles.headerSide} hitSlop={8} onPress={onBack}>
-          {({ pressed: down }) => <View style={{ opacity: down ? pressed.iconOpacity : 1 }}><Icon icon={ChevronLeft} color={colors.text} /></View>}
-        </Pressable>
-        <View style={styles.headerTitleBox}>
-          <Text style={styles.headerTitle} numberOfLines={1}>{title}</Text>
-          {!!subtitle && <Text style={styles.headerSubtitle} numberOfLines={1}>{subtitle}</Text>}
+        <View style={[styles.headerSide, { minWidth: sideWidth }]}>
+          <View style={styles.headerLeftContent} onLayout={(event) => setLeftWidth(event.nativeEvent.layout.width)}>
+            <Pressable style={styles.headerBack} hitSlop={8} onPress={onBack}>
+              {({ pressed: down }) => <View style={{ opacity: down ? pressed.iconOpacity : 1 }}><Icon icon={ChevronLeft} color={colors.text} /></View>}
+            </Pressable>
+            {!!backBadge && (
+              <View style={styles.headerBadge}>
+                <Text style={styles.headerBadgeText} allowFontScaling={false}>{backBadge}</Text>
+              </View>
+            )}
+          </View>
         </View>
-        <View style={styles.headerSide}>{right}</View>
+        <View style={styles.headerTitleBox}>
+          <Pressable
+            disabled={!onPressTitle}
+            onPress={onPressTitle}
+            hitSlop={8}
+            style={({ pressed: down }) => [styles.headerTitleRow, down && { opacity: pressed.iconOpacity }]}
+          >
+            <Text style={styles.headerTitle} numberOfLines={1}>{title}</Text>
+            {tags?.map((tag) => (
+              <View key={tag.text} style={[styles.headerTag, tag.tone === 'success' && styles.headerTagSuccess, tag.tone === 'danger' && styles.headerTagDanger]}>
+                <Text
+                  style={[styles.headerTagText, tag.tone === 'success' && styles.headerTagTextSuccess, tag.tone === 'danger' && styles.headerTagTextDanger]}
+                  allowFontScaling={false}
+                >
+                  {tag.text}
+                </Text>
+              </View>
+            ))}
+          </Pressable>
+          {showConnecting ? (
+            <View style={styles.headerSubtitleRow}>
+              <ActivityIndicator size="small" color={colors.text3} style={styles.headerSpinner} />
+              <Text style={styles.headerSubtitle} numberOfLines={1}>{t('连接中...')}</Text>
+            </View>
+          ) : !!subtitle && (onPressSubtitle ? (
+            <Pressable
+              ref={subtitleRef}
+              hitSlop={8}
+              onPress={() => subtitleRef.current && onPressSubtitle(subtitleRef.current)}
+              style={({ pressed: down }) => [styles.headerSubtitleRow, down && { opacity: pressed.iconOpacity }]}
+            >
+              <Text style={styles.headerSubtitle} numberOfLines={1}>{subtitle}</Text>
+              <Icon icon={ChevronDown} color={colors.text3} size={12} />
+            </Pressable>
+          ) : (
+            <View style={styles.headerSubtitleRow}>
+              {!!subtitleDot && <View style={[styles.headerDot, { backgroundColor: subtitleDot }]} />}
+              <Text style={styles.headerSubtitle} numberOfLines={1}>{subtitle}</Text>
+            </View>
+          ))}
+        </View>
+        <View style={[styles.headerSide, styles.headerRight, { minWidth: sideWidth }]}>
+          <View style={styles.headerRightContent} onLayout={(event) => setRightWidth(event.nativeEvent.layout.width)}>{right}</View>
+        </View>
       </View>
       {children}
     </View>
   );
+}
+
+/** 同一人连续发的消息连成一组，间隔太久就断开 */
+const CHAIN_GAP = 3 * 60 * 1000;
+
+export function chained(message: { authorId: string; createdAt: number }, other?: { authorId: string; createdAt: number }): boolean {
+  return !!other && other.authorId === message.authorId && Math.abs(other.createdAt - message.createdAt) <= CHAIN_GAP;
 }
 
 /**
@@ -70,20 +162,37 @@ export function ChatHeader({ title, subtitle, right, colors, styles, onBack, chi
  * leading：对方消息左侧的列（群聊头像位），连续消息只在最后一条显示头像，其余留空占位
  * variant：media 为图片视频（内边距收窄），bare 为不套气泡（贴纸）
  * onLongPress：长按气泡，参数为整行的视图（用于量位置）
+ * onSwipe：整行右滑越过阈值松手（回复）
+ * onDoubleTap：双击气泡；有 onPress（点开图片、文件）时单击要立刻响应，不支持双击
  */
-export function BubbleFrame<T>({ info, colors, styles, leading, variant, onPress, onLongPress, children }: {
+export function BubbleFrame<T>({ info, colors, styles, leading, variant, onPress, onLongPress, onSwipe, onDoubleTap, children }: {
   info: MessageRenderInfo<T>; colors: Colors; styles: ChatStyles; leading?: ReactNode; variant?: 'media' | 'bare';
-  onPress?: () => void; onLongPress?: (row: ViewRef) => void; children: ReactNode;
+  onPress?: () => void; onLongPress?: (row: ViewRef) => void; onSwipe?: () => void; onDoubleTap?: () => void; children: ReactNode;
 }) {
   const rowRef = useRef<ViewRef>(null);
+  const lastTap = useRef(0);
   const { message, older, newer, isOwn } = info;
-  const joinOlder = older?.authorId === message.authorId;
-  const joinNewer = newer?.authorId === message.authorId;
+  const joinOlder = chained(message, older);
+  const joinNewer = chained(message, newer);
   const tight = radius.bubbleTight;
   const corner = isOwn
     ? { borderTopRightRadius: joinOlder ? tight : radius.bubble, borderBottomRightRadius: joinNewer ? tight : radius.bubble }
     : { borderTopLeftRadius: joinOlder ? tight : radius.bubble, borderBottomLeftRadius: joinNewer ? tight : radius.bubble };
-  return (
+  const doubleTap = useCallback(() => {
+    const now = Date.now();
+    if (now - lastTap.current > DOUBLE_TAP_MS) {
+      lastTap.current = now;
+      return;
+    }
+    lastTap.current = 0;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    onDoubleTap?.();
+  }, [onDoubleTap]);
+  const tap = onPress ?? (onDoubleTap ? doubleTap : undefined);
+  const longPress = useCallback(() => {
+    if (rowRef.current) onLongPress?.(rowRef.current);
+  }, [onLongPress]);
+  const row = (
     <View
       ref={rowRef}
       collapsable={false}
@@ -91,9 +200,9 @@ export function BubbleFrame<T>({ info, colors, styles, leading, variant, onPress
     >
       {leading !== undefined && <View style={styles.leading}>{joinNewer ? null : leading}</View>}
       <Pressable
-        disabled={!onPress && !onLongPress}
-        onPress={onPress}
-        onLongPress={onLongPress && (() => rowRef.current && onLongPress(rowRef.current))}
+        disabled={!onPress && !onDoubleTap && !onLongPress}
+        onPress={tap}
+        onLongPress={onLongPress ? longPress : undefined}
         delayLongPress={350}
         style={[
           styles.bubble,
@@ -106,6 +215,67 @@ export function BubbleFrame<T>({ info, colors, styles, leading, variant, onPress
       </Pressable>
     </View>
   );
+  return onSwipe ? <SwipeRow colors={colors} styles={styles} onSwipe={onSwipe}>{row}</SwipeRow> : row;
+}
+
+const DOUBLE_TAP_MS = 300;
+/** 右滑：水平移动多少开始跟手、竖直移动多少让给列表滚动、越过多少松手触发、最多拖多远 */
+const SWIPE_ACTIVE = 14;
+const SWIPE_FAIL_Y = 10;
+const SWIPE_TRIGGER = 56;
+const SWIPE_MAX = 80;
+const SWIPE_SPRING = { damping: 20, stiffness: 260 };
+
+function swipeFeedback() {
+  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+}
+
+/** 整行右滑：跟手平移，左侧露出回复图标；越过阈值震一下，松手触发，回弹 */
+function SwipeRow({ colors, styles, onSwipe, children }: { colors: Colors; styles: ChatStyles; onSwipe: () => void; children: ReactNode }) {
+  const dx = useSharedValue(0);
+  const passed = useSharedValue(false);
+  const pan = usePanGesture({
+    // 只设单个正数：只响应右滑，且不抢气泡的点按、长按
+    activeOffsetX: SWIPE_ACTIVE,
+    failOffsetY: [-SWIPE_FAIL_Y, SWIPE_FAIL_Y],
+    onUpdate: (event) => {
+      'worklet';
+      const x = Math.max(0, event.translationX);
+      // 越过阈值后加阻尼
+      dx.set(Math.min(SWIPE_MAX, x < SWIPE_TRIGGER ? x : SWIPE_TRIGGER + (x - SWIPE_TRIGGER) * 0.3));
+      const over = x >= SWIPE_TRIGGER;
+      if (over !== passed.get()) {
+        passed.set(over);
+        if (over) runOnJS(swipeFeedback)();
+      }
+    },
+    onDeactivate: (event) => {
+      'worklet';
+      if (!event.canceled && passed.get()) runOnJS(onSwipe)();
+    },
+    onFinalize: () => {
+      'worklet';
+      passed.set(false);
+      dx.set(withSpring(0, SWIPE_SPRING));
+    },
+  });
+  const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: dx.get() }] }));
+  const iconStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(dx.get(), [SWIPE_ACTIVE, SWIPE_TRIGGER], [0, 1], 'clamp'),
+    transform: [{ scale: interpolate(dx.get(), [SWIPE_ACTIVE, SWIPE_TRIGGER], [0.5, 1], 'clamp') }],
+  }));
+  return (
+    <GestureDetector gesture={pan}>
+      <View collapsable={false}>
+        <Animated.View style={[styles.swipeIcon, iconStyle]} pointerEvents="none">
+          <View style={styles.swipeIconCircle}>
+            <Icon icon={Reply} color={colors.text2} size={18} />
+          </View>
+        </Animated.View>
+        <Animated.View style={rowStyle}>{children}</Animated.View>
+      </View>
+    </GestureDetector>
+  );
 }
 
 export function DayLabel({ createdAt, styles }: { createdAt: number; styles: ChatStyles }) {
@@ -114,6 +284,33 @@ export function DayLabel({ createdAt, styles }: { createdAt: number; styles: Cha
 
 export function LoadingLabel({ styles }: { styles: ChatStyles }) {
   return <Text style={styles.loading}>{t('加载中...')}</Text>;
+}
+
+/** 打开时第一条未读上方的分割线 */
+export function NewMsgDivider({ colors, styles }: { colors: Colors; styles: ChatStyles }) {
+  return (
+    <View style={styles.newDivider}>
+      <View style={[styles.newDividerLine, { backgroundColor: colors.separator }]} />
+      <Text style={[typography.caption, { color: colors.text3 }]}>{t('以下为新消息')}</Text>
+      <View style={[styles.newDividerLine, { backgroundColor: colors.separator }]} />
+    </View>
+  );
+}
+
+/** 跳到 @ 我的消息：每点一次跳下一条 */
+export function MentionJump({ count, colors, styles, onPress }: { count: number; colors: Colors; styles: ChatStyles; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} hitSlop={4} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
+      <View style={styles.toBottom}>
+        <Icon icon={AtSign} color={colors.primaryText} />
+        {count > 1 && (
+          <View style={styles.toBottomBadge}>
+            <Text style={styles.toBottomBadgeText} allowFontScaling={false}>{count > 99 ? '99+' : count}</Text>
+          </View>
+        )}
+      </View>
+    </Pressable>
+  );
 }
 
 export function ScrollToBottom({ info, colors, styles }: { info: ScrollToBottomInfo; colors: Colors; styles: ChatStyles }) {
@@ -129,16 +326,25 @@ export function ScrollToBottom({ info, colors, styles }: { info: ScrollToBottomI
   );
 }
 
+/** 不能发言时代替输入栏的提示条 */
+export function InputBlockBar({ text, colors, styles }: { text: string; colors: Colors; styles: ChatStyles }) {
+  return (
+    <View style={[styles.composer, styles.inputBlock]}>
+      <Text style={[typography.subhead, { color: colors.text3 }]}>{text}</Text>
+    </View>
+  );
+}
+
 /**
  * 输入栏：表情面板开关 + 输入框 + 尾部按钮；有内容时尾部为发送，没有内容时为 trailing（如加号面板），未提供则为禁用的发送
  * top：输入框上方的条（回复、编辑）；inputContent：输入框里的分段文字（高亮 mention），提供时代替 text 显示
  */
 export function Composer({
-  text, onChangeText, onSelectionChange, selection, onSend, trailing, top, inputContent, sendIcon = SendHorizontal, sendRef, onLongPressSend, colors, styles,
+  text, onChangeText, onSelectionChange, selection, onSend, trailing, top, inputContent, sendIcon = SendHorizontal, sendRef, onLongPressSend, enterSend, colors, styles,
 }: {
   text: string; onChangeText: (text: string) => void; onSend: () => void; trailing?: ReactNode;
   onSelectionChange?: TextInputProps['onSelectionChange']; selection?: TextInputProps['selection'];
-  top?: ReactNode; inputContent?: ReactNode; sendIcon?: LucideIcon; sendRef?: Ref<ViewRef>; onLongPressSend?: () => void;
+  top?: ReactNode; inputContent?: ReactNode; sendIcon?: LucideIcon; sendRef?: Ref<ViewRef>; onLongPressSend?: () => void; enterSend?: boolean;
   colors: Colors; styles: ChatStyles;
 }) {
   const controller = useChat();
@@ -156,6 +362,7 @@ export function Composer({
           onSelectionChange={onSelectionChange}
           selection={selection}
           multiline
+          {...(enterSend ? { submitBehavior: 'submit', returnKeyType: 'send', onSubmitEditing: onSend } as const : null)}
           placeholder={t('输入消息...')}
           placeholderTextColor={colors.text4}
         >
@@ -178,20 +385,8 @@ export function Composer({
   );
 }
 
-/** 表情面板、长按菜单展开的表情 */
+/** 长按菜单展开的表情 */
 export const EMOJIS = '😀😁😂🤣😊😍😘😎🤔😴😭😡👍👎👏🙏💪🎉❤️🔥✅❌⭐🌹☕🍺🎂🚀💯😅🙂😉'.match(/\p{Extended_Pictographic}️?/gu) ?? [];
-
-export function EmojiPanel({ styles, onPick }: { styles: ChatStyles; onPick?: (emoji: string) => void }) {
-  return (
-    <ScrollView style={styles.panel} contentContainerStyle={styles.emojiGrid}>
-      {EMOJIS.map((emoji, i) => (
-        <Pressable key={i} style={styles.emojiCell} onPress={onPick && (() => onPick(emoji))}>
-          {({ pressed: down }) => <Text style={[styles.emoji, { opacity: down ? pressed.iconOpacity : 1 }]}>{emoji}</Text>}
-        </Pressable>
-      ))}
-    </ScrollView>
-  );
-}
 
 /** 消息内时间：本地时区 HH:mm */
 export function formatTime(ts: number): string {
@@ -216,10 +411,26 @@ export function createChatStyles(c: Colors) {
     root: { flex: 1, backgroundColor: c.bg },
     header: { backgroundColor: c.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.separator },
     headerBar: { height: size.navBar, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.xs },
-    headerSide: { minWidth: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center' },
+    headerSide: { minWidth: size.touch, height: size.touch, flexDirection: 'row', alignItems: 'center' },
+    headerRight: { justifyContent: 'flex-end' },
+    headerRightContent: { flexDirection: 'row', alignItems: 'center' },
+    headerBack: { width: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center' },
+    headerSubtitleRow: { flexDirection: 'row', alignItems: 'center', gap: 2, maxWidth: '100%' },
     headerTitleBox: { flex: 1, alignItems: 'center' },
-    headerTitle: { ...typography.title2, color: c.text },
+    headerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, maxWidth: '100%' },
+    headerTitle: { ...typography.title2, color: c.text, flexShrink: 1 },
+    headerLeftContent: { flexDirection: 'row', alignItems: 'center' },
+    headerDot: { width: 6, height: 6, borderRadius: 3, marginRight: 2 },
+    headerBadge: { minWidth: 20, height: 20, marginLeft: -spacing.sm, paddingHorizontal: 6, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill },
+    headerBadgeText: { ...typography.caption2, color: c.text2 },
+    headerTag: { paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: c.fill },
+    headerTagSuccess: { backgroundColor: `${c.primary}26` },
+    headerTagDanger: { backgroundColor: `${c.danger}26` },
+    headerTagText: { ...typography.caption2, color: c.text3 },
+    headerTagTextSuccess: { color: c.primary },
+    headerTagTextDanger: { color: c.danger },
     headerSubtitle: { ...typography.caption, color: c.text3 },
+    headerSpinner: { transform: [{ scale: 0.6 }], marginVertical: -4 },
     row: { paddingHorizontal: spacing.page, flexDirection: 'row', alignItems: 'flex-end' },
     rowOwn: { justifyContent: 'flex-end' },
     rowPeer: { justifyContent: 'flex-start' },
@@ -236,15 +447,13 @@ export function createChatStyles(c: Colors) {
     loading: { ...typography.caption, color: c.text3, textAlign: 'center', paddingVertical: spacing.md },
     loadError: { ...typography.caption, color: c.danger, textAlign: 'center', paddingVertical: spacing.sm },
     composer: { backgroundColor: c.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator },
+    inputBlock: { minHeight: 52, alignItems: 'center', justifyContent: 'center' },
     composerRow: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: spacing.xs, paddingVertical: spacing.xs },
     input: {
       ...typography.body, color: c.text, flex: 1, minHeight: 36, maxHeight: 120, marginVertical: (size.touch - 36) / 2,
       backgroundColor: c.fill, borderRadius: radius.block, paddingHorizontal: spacing.md, paddingTop: 7, paddingBottom: 7,
     },
     panel: { flex: 1, backgroundColor: c.surface },
-    emojiGrid: { flexDirection: 'row', flexWrap: 'wrap', padding: spacing.sm },
-    emojiCell: { width: '12.5%', alignItems: 'center' },
-    emoji: { fontSize: 28, lineHeight: 44 },
     toBottom: {
       width: 40, height: 40, borderRadius: 20, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center',
       shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 3,
@@ -254,5 +463,9 @@ export function createChatStyles(c: Colors) {
       backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center',
     },
     toBottomBadgeText: { ...typography.caption2, color: '#FFFFFF' },
+    newDivider: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.page, paddingVertical: spacing.sm },
+    newDividerLine: { flex: 1, height: StyleSheet.hairlineWidth },
+    swipeIcon: { position: 'absolute', left: spacing.page, top: 0, bottom: 0, justifyContent: 'center' },
+    swipeIconCircle: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface },
   });
 }

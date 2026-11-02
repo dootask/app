@@ -1,3 +1,4 @@
+import type { SharedValue } from 'react-native-reanimated';
 import type { ReactNode } from 'react';
 
 /** 一条消息；data 由使用方定义，库只读 id、时间与作者 */
@@ -23,6 +24,15 @@ export interface ScrollToBottomInfo {
   newCount: number;
 }
 
+export interface ScrollToMessageOptions {
+  /** 默认带动画 */
+  animated?: boolean;
+  /** 闪烁高亮，默认是 */
+  highlight?: boolean;
+  /** 不传时目标滚到中间；传了则贴到顶端，上方留出这么多条消息 */
+  above?: number;
+}
+
 export interface ChatViewProps<T> {
   /** 按时间倒序：下标 0 为最新 */
   messages: readonly ChatMessage<T>[];
@@ -42,6 +52,12 @@ export interface ChatViewProps<T> {
   defaultPanelHeight?: number;
   /** 回到底部按钮的外观；不传则不显示按钮 */
   renderScrollToBottom?: (info: ScrollToBottomInfo) => ReactNode;
+  /** 叠在回到底部按钮上方的浮动内容（如跳到 @ 我的消息） */
+  floating?: ReactNode;
+  /** 为 true 时列表不能滚（如拖动勾选） */
+  scrollLock?: SharedValue<boolean>;
+  /** 可视区内的消息变化时调用（消息露出足够比例才算） */
+  onVisibleChange?: (ids: string[]) => void;
   /** 跳转定位时目标行的闪烁底色 */
   highlightColor: string;
   /** 加载中提示（顶部加载更早、底部加载更新时显示） */
@@ -59,8 +75,10 @@ export interface ChatViewProps<T> {
 
 export interface ChatViewHandle {
   scrollToBottom: () => void;
-  /** 滚到指定消息并闪烁高亮；消息尚未在 messages 中时，等它出现后再滚 */
-  scrollToMessage: (id: string) => void;
+  /** 收起键盘和面板 */
+  dismissInput: () => void;
+  /** 滚到指定消息；消息尚未在 messages 中时，等它出现后再滚 */
+  scrollToMessage: (id: string, options?: ScrollToMessageOptions) => void;
 }
 
 /** 输入栏与面板按钮经 useChat() 拿到的控制接口 */

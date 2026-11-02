@@ -10,6 +10,8 @@ const light = {
   surface2: '#F7F8FA',
   fill: '#F0F1F3',
   fillPressed: '#E6E7EA',
+  /** 分段控件里选中的那一段（叠在 fill 上） */
+  segmentActive: '#FFFFFF',
   separator: '#E5E6EB',
   text: '#1F2329',
   text2: '#646A73',
@@ -45,6 +47,7 @@ const dark: Colors = {
   surface2: '#2C2C2E',
   fill: '#2C2C2E',
   fillPressed: '#3A3A3C',
+  segmentActive: '#636366',
   separator: '#38383A',
   text: '#F2F2F2',
   text2: '#AEAEB2',

@@ -1,0 +1,84 @@
+import { Check, EyeOff, RefreshCw, type LucideIcon } from 'lucide-react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { BottomSheet } from '../../ui/BottomSheet';
+import { Icon } from '../../ui/Icon';
+import { t } from '../../ui/i18n';
+import { radius, spacing, typography, type Colors } from '../../ui/tokens';
+
+export const TRANSLATE_TEXTS = ['翻译', '重新翻译', '隐藏翻译'] as const;
+
+interface Languages {
+  languages: { value: string; label: string }[];
+  active: string;
+}
+
+/**
+ * 点译文的语言标签：换目标语言（之后翻译都用它）、重新翻译、隐藏翻译
+ */
+export function TranslateSheet({ loadLanguages, colors, onPick, onRetranslate, onHide, onClose }: {
+  loadLanguages: () => Promise<Languages>;
+  colors: Colors;
+  onPick: (language: string) => void;
+  onRetranslate: () => void;
+  onHide: () => void;
+  onClose: () => void;
+}) {
+  const [data, setData] = useState<Languages | null>(null);
+  useEffect(() => {
+    loadLanguages().then(setData).catch(() => setData({ languages: [], active: '' }));
+  }, [loadLanguages]);
+
+  return (
+    <BottomSheet title={t('翻译')} onClose={onClose}>
+      {({ close }) => {
+        const run = (action: () => void) => () => {
+          close();
+          action();
+        };
+        return (
+          <ScrollView contentContainerStyle={styles.body}>
+            {data ? data.languages.length > 0 && (
+              <View style={[styles.group, { backgroundColor: colors.surface2 }]}>
+                {data.languages.map(({ value, label }) => (
+                  <Row
+                    key={value}
+                    label={label}
+                    colors={colors}
+                    trailing={value === data.active ? <Icon icon={Check} color={colors.primary} size={20} /> : null}
+                    onPress={run(() => value !== data.active && onPick(value))}
+                  />
+                ))}
+              </View>
+            ) : <ActivityIndicator style={styles.loading} color={colors.text3} />}
+            <View style={[styles.group, { backgroundColor: colors.surface2 }]}>
+              <Row icon={RefreshCw} label={t('重新翻译')} colors={colors} onPress={run(onRetranslate)} />
+              <Row icon={EyeOff} label={t('隐藏翻译')} colors={colors} onPress={run(onHide)} />
+            </View>
+          </ScrollView>
+        );
+      }}
+    </BottomSheet>
+  );
+}
+
+function Row({ icon, label, trailing, colors, onPress }: {
+  icon?: LucideIcon; label: string; trailing?: React.ReactNode; colors: Colors; onPress: () => void;
+}) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}>
+      {icon && <Icon icon={icon} color={colors.text2} size={20} />}
+      <Text style={[typography.body, styles.label, { color: colors.text }]} numberOfLines={1}>{label}</Text>
+      {trailing}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { paddingBottom: spacing.md, gap: spacing.md },
+  group: { marginHorizontal: spacing.page, borderRadius: radius.card, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48, paddingHorizontal: spacing.lg },
+  label: { flex: 1 },
+  loading: { paddingVertical: spacing.xxl },
+});

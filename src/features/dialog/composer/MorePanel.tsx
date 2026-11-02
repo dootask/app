@@ -1,29 +1,66 @@
 import type { LucideIcon } from 'lucide-react-native';
-import { Camera, FolderOpen, Images } from 'lucide-react-native';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Camera, FolderOpen, Images, ListOrdered, Phone, Sparkles, VenetianMask, Video, Vote } from 'lucide-react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useChat } from '../../../../packages/chat-ui/src';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
 import { radius, spacing, typography, type Colors } from '../../../ui/tokens';
 import type { ChatStyles } from '../parts';
+import type { LocalFile } from '../upload';
+import { PHOTO_STRIP_TEXTS, PhotoStrip } from './PhotoStrip';
 
-export const MORE_TEXTS = ['相册', '拍摄', '文件'] as const;
+export const MORE_TEXTS = ['相册', '拍摄', '文件', 'AI 生成', '发起投票', '发起接龙', '会议', '打电话', '匿名消息', ...PHOTO_STRIP_TEXTS] as const;
 
-export type MoreSource = 'library' | 'camera' | 'file';
+export type MoreSource = 'library' | 'camera' | 'file' | 'ai' | 'vote' | 'wordChain' | 'meeting' | 'call' | 'anon';
 
-const ITEMS: { key: MoreSource; label: (typeof MORE_TEXTS)[number]; icon: LucideIcon }[] = [
+/** 按会话类型才有的入口 */
+export type MoreExtra = Exclude<MoreSource, 'library' | 'camera' | 'file'>;
+
+const ITEMS: { key: MoreSource; label: string; icon: LucideIcon }[] = [
   { key: 'library', label: '相册', icon: Images },
   { key: 'camera', label: '拍摄', icon: Camera },
   { key: 'file', label: '文件', icon: FolderOpen },
+  { key: 'ai', label: 'AI 生成', icon: Sparkles },
+  { key: 'vote', label: '发起投票', icon: Vote },
+  { key: 'wordChain', label: '发起接龙', icon: ListOrdered },
+  { key: 'meeting', label: '会议', icon: Video },
+  { key: 'call', label: '打电话', icon: Phone },
+  { key: 'anon', label: '匿名消息', icon: VenetianMask },
 ];
 
-/** 加号面板：选一项先收起面板再执行 */
-export function MorePanel({ colors, styles, onPick }: { colors: Colors; styles: ChatStyles; onPick: (source: MoreSource) => void }) {
+const BASE: MoreSource[] = ['library', 'camera', 'file'];
+
+function isExtra(key: MoreSource): key is MoreExtra {
+  return !BASE.includes(key);
+}
+
+/** 加号面板：顶部最近照片，下面是入口；选一项先收起面板再执行 */
+export function MorePanel({ colors, styles, extras, onPick, onPreviewPhotos, onSendPhotos }: {
+  colors: Colors;
+  styles: ChatStyles;
+  extras: MoreExtra[];
+  onPick: (source: MoreSource) => void;
+  onPreviewPhotos: (files: LocalFile[], original: boolean) => void;
+  onSendPhotos: (files: LocalFile[], original: boolean) => void;
+}) {
   const { closePanel } = useChat();
+  const items = ITEMS.filter((item) => !isExtra(item.key) || extras.includes(item.key));
   return (
-    <View style={[styles.panel, panelStyles.grid]}>
-      {ITEMS.map((item) => (
+    <ScrollView style={styles.panel} keyboardShouldPersistTaps="handled">
+      <PhotoStrip
+        colors={colors}
+        onPreview={(files, original) => {
+          closePanel();
+          onPreviewPhotos(files, original);
+        }}
+        onSend={(files, original) => {
+          closePanel();
+          onSendPhotos(files, original);
+        }}
+      />
+      <View style={panelStyles.grid}>
+      {items.map((item) => (
         <Pressable
           key={item.key}
           style={panelStyles.cell}
@@ -42,7 +79,8 @@ export function MorePanel({ colors, styles, onPick }: { colors: Colors; styles: 
           )}
         </Pressable>
       ))}
-    </View>
+      </View>
+    </ScrollView>
   );
 }
 

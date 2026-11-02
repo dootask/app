@@ -5,7 +5,7 @@ import type { FlatList } from 'react-native-gesture-handler';
 import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, type SharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 
 import { createStore, useStore, type Store } from './store';
-import type { ChatMessage, MessageRenderInfo } from './types';
+import type { ChatMessage, MessageRenderInfo, ScrollToMessageOptions } from './types';
 
 /**
  * 消息列表：倒置列表（偏移 0 即底部），渲染引擎目前用 kesha 的 MessagesContainer。
@@ -25,6 +25,11 @@ const AT_BOTTOM_THRESHOLD = 80;
 const LOCATE_SETTLE = 800;
 /** 离边缘不到几屏时加载下一页（与 onStartReachedThreshold / onEndReachedThreshold 一致） */
 const EDGE_THRESHOLD = 0.5;
+/** 露出多少算看到：比例不能高，比屏幕还高的消息露不出太多 */
+const VIEWABILITY = { itemVisiblePercentThreshold: 20 };
+/** 目标行还没测量过时，隔多久重试、最多几次（开发包渲染慢，一屏十几行要好几百毫秒） */
+const LOCATE_RETRY_DELAY = 150;
+const LOCATE_RETRIES = 12;
 
 // kesha 内部组件从 ChatContext 取主题，只需要把列表底色置为透明，背景由使用方决定
 const theme = { ...defaultLightTheme, colors: { ...defaultLightTheme.colors, background: 'transparent' } };
@@ -54,7 +59,7 @@ interface Edges {
 
 export interface MessageListHandle {
   scrollToBottom: (animated?: boolean) => void;
-  scrollToMessage: (id: string) => void;
+  scrollToMessage: (id: string, options?: ScrollToMessageOptions) => void;
 }
 
 interface MessageListProps<T> {
@@ -73,6 +78,7 @@ interface MessageListProps<T> {
   loadingNewer?: boolean;
   onLoadNewer?: () => void;
   onAtBottomChange: (atBottom: boolean) => void;
+  onVisibleChange?: (ids: string[]) => void;
   /** 为真时在 UI 线程锁住滚动（拖动键盘期间，见 useBottomInset） */
   scrollLocked: SharedValue<boolean>;
 }
@@ -113,7 +119,9 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
   const user = useMemo(() => ({ _id: currentUserId }), [currentUserId]);
 
   // 等待定位的消息：不在当前数据里时，数据更新后再试
-  const pendingTarget = useRef<string | null>(null);
+  const pendingTarget = useRef<{ id: string; options: ScrollToMessageOptions } | null>(null);
+  // 正在进行的定位：目标行没渲染过时重试要用同样的方式
+  const attempt = useRef({ viewPosition: 0.5, animated: true });
   const retries = useRef(0);
   // 定位途中不触发分页：换窗口后列表先停在偏移 0，滚到目标前就会碰到边缘，
   // 补回的一页会把目标顶走。从发起定位到滚动停下（或用户拖动）为止
@@ -122,7 +130,11 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
   // 被压下的边缘回调列表不会再补发：停下后按最后一次滚动的位置自己补查
   const metrics = useRef({ offset: 0, content: 0, viewport: 0 });
   const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(settleTimer.current), []);
+  const correctTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => {
+    clearTimeout(settleTimer.current);
+    clearTimeout(correctTimer.current);
+  }, []);
   const checkEdges = useCallback(() => {
     if (locating()) return;
     const p = latest.current;
@@ -131,24 +143,36 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
     if (p.hasEarlier && !p.loadingEarlier && content - viewport - offset < viewport * EDGE_THRESHOLD) p.onLoadEarlier?.();
   }, []);
 
-  const scrollToIndex = useCallback((index: number, id: string) => {
+  const scrollToIndex = useCallback((index: number) => {
     locatingUntil.current = Date.now() + LOCATE_SETTLE;
     clearTimeout(settleTimer.current);
     settleTimer.current = setTimeout(checkEdges, LOCATE_SETTLE + 50);
-    listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
-    highlight.set(null);
-    setTimeout(() => highlight.set(id), 250);
-  }, [highlight, checkEdges]);
+    const failures = retries.current;
+    listRef.current?.scrollToIndex({ index, ...attempt.current });
+    // 失败回调是同步的：次数没增加即这次滚成了。重试过的话用到的高度含估算值，等中间的行渲染完再校正一次
+    if (failures > 0 && retries.current === failures) {
+      retries.current = 0;
+      clearTimeout(correctTimer.current);
+      correctTimer.current = setTimeout(() => {
+        listRef.current?.scrollToIndex({ index, ...attempt.current, animated: false });
+      }, LOCATE_RETRY_DELAY * 2);
+    }
+  }, [checkEdges]);
 
   const tryPendingTarget = useCallback(() => {
-    const id = pendingTarget.current;
-    if (!id) return;
+    if (!pendingTarget.current) return;
+    const { id, options: { animated = true, highlight: flash = true, above } } = pendingTarget.current;
     const index = rowsRef.current.findIndex((r) => r._id === id);
     if (index < 0) return;
     pendingTarget.current = null;
     retries.current = 0;
-    scrollToIndex(index, id);
-  }, [scrollToIndex]);
+    // 倒置列表 viewPosition 1 是视觉顶端；往更早的方向数 above 条，那条贴顶
+    attempt.current = { viewPosition: above === undefined ? 0.5 : 1, animated };
+    scrollToIndex(above === undefined ? index : Math.min(index + above, rowsRef.current.length - 1));
+    if (!flash) return;
+    highlight.set(null);
+    setTimeout(() => highlight.set(id), 250);
+  }, [scrollToIndex, highlight]);
 
   useEffect(tryPendingTarget, [rows, tryPendingTarget]);
 
@@ -161,14 +185,19 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
       }
       listRef.current?.scrollToOffset({ offset: 0, animated });
     },
-    scrollToMessage: (id) => {
-      pendingTarget.current = id;
+    scrollToMessage: (id, options = {}) => {
+      pendingTarget.current = { id, options };
       tryPendingTarget();
     },
   }), [tryPendingTarget]);
 
   const { scrollLocked } = props;
   const animatedProps = useAnimatedProps(() => ({ scrollEnabled: !scrollLocked.value }));
+
+  // 列表不允许中途换这个回调，保持引用不变
+  const onViewableItemsChanged = useCallback(({ viewableItems }: { viewableItems: { item: Row<T> }[] }) => {
+    latest.current.onVisibleChange?.(viewableItems.map((entry) => String(entry.item._id)));
+  }, []);
 
   const listProps = useMemo(() => ({
       animatedProps,
@@ -183,6 +212,7 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
         latest.current.onAtBottomChange(next);
       },
       onScrollBeginDrag: () => {
+        clearTimeout(correctTimer.current);
         pendingTarget.current = null;
         locatingUntil.current = 0;
       },
@@ -198,18 +228,17 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
         if (p.hasNewer && !p.loadingNewer) p.onLoadNewer?.();
       },
       onStartReachedThreshold: EDGE_THRESHOLD,
+      viewabilityConfig: VIEWABILITY,
+      onViewableItemsChanged,
       // 目标行还没渲染过、高度未知：先按平均高度滚到附近，等它渲染后再精确定位
       onScrollToIndexFailed: (info: { index: number; averageItemLength: number }) => {
-        if (retries.current >= 5) {
+        if (retries.current >= LOCATE_RETRIES) {
           retries.current = 0;
           return;
         }
         retries.current += 1;
         listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
-        const id = rowsRef.current[info.index]?._id;
-        setTimeout(() => {
-          if (typeof id === 'string') scrollToIndex(info.index, id);
-        }, 100);
+        setTimeout(() => scrollToIndex(info.index), LOCATE_RETRY_DELAY);
       },
       // 离开底部时新消息插入在下标 0 也保持阅读位置；在底部或数据不含最新消息时见上方 following
       maintainVisibleContentPosition: following && !holdPosition ? undefined : { minIndexForVisible: 0 },
@@ -223,7 +252,7 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
       // 倒置列表：Footer 在视觉顶端，Header 在视觉底端
       ListFooterComponent: <TopEdge store={edges} indicator={loadingIndicator} />,
       ListHeaderComponent: <BottomEdge store={edges} indicator={loadingIndicator} />,
-  }), [animatedProps, following, holdPosition, edges, loadingIndicator, scrollToIndex]);
+  }), [animatedProps, following, holdPosition, edges, loadingIndicator, scrollToIndex, onViewableItemsChanged]);
 
   const renderRow = useCallback((p: MessageProps<Row<T>>) => {
     const { currentMessage, previousMessage, nextMessage } = p;

@@ -1,11 +1,13 @@
 /**
- * 输入栏内容：纯文本 + mentions（@成员、#任务 的 id）
+ * 输入栏内容：纯文本 + mentions（@成员、#任务、~文件、%报告 的 id）
  * mention 在文本里是「符号 + 名称」，mentions 按出现顺序排列；网页端按同样的顺序认领后转成 mention 标签（utils/sharedWebViewCompose.js）
  */
 
+export type MentionChar = '@' | '#' | '~' | '%';
+
 export interface Mention {
-  char: '@' | '#';
-  /** 0 为 @所有人 */
+  char: MentionChar;
+  /** @ 的 0 为所有人 */
   id: number;
   name: string;
 }
@@ -65,15 +67,22 @@ export function applyTextChange(prev: ComposeValue, text: string): { value: Comp
   return { value: { text, mentions: claim(text, kept).map((c) => c.mention) }, cursor: text.length - tail };
 }
 
-/** 光标前正在输入的 @ 查询：@ 在开头或空白之后、不属于已有的 mention，到光标之间没有空白 */
-export function mentionQuery(value: ComposeValue, cursor: number): { start: number; query: string } | null {
+/** 光标前正在输入的候选查询：符号在开头或空白之后、不属于已有的 mention，到光标之间没有空白 */
+export function mentionQuery(value: ComposeValue, cursor: number, chars: readonly MentionChar[]): { start: number; char: MentionChar; query: string } | null {
   const before = value.text.slice(0, cursor);
-  const start = before.lastIndexOf('@');
+  const start = Math.max(...chars.map((char) => before.lastIndexOf(char)));
   if (start < 0 || (start > 0 && !/\s/.test(before[start - 1]))) return null;
   const query = before.slice(start + 1);
   if (/\s/.test(query) || query.length > 20) return null;
   if (claim(value.text, value.mentions).some((c) => c.start === start)) return null;
-  return { start, query };
+  return { start, char: before[start] as MentionChar, query };
+}
+
+/** 内容只有这一个 @ 时（回复自动加的）去掉它，否则原样返回 */
+export function dropLoneMention(value: ComposeValue, userid: number): ComposeValue {
+  const [only] = value.mentions;
+  const lone = value.mentions.length === 1 && only.char === '@' && only.id === userid && value.text.trim() === only.char + only.name;
+  return lone ? EMPTY_COMPOSE : value;
 }
 
 /** 用选中的 mention 替换 [start, end) 的查询文字，后面补一个空格 */

@@ -39,6 +39,15 @@ const NATIVE_PAGES: Record<string, string> = {
   dialog: '/dialog',
 };
 
+/** 只从原生页里打开的下级页（如会话信息页），退回网页时与所属的原生页一起弹出 */
+const NATIVE_SUB_PAGES = ['/dialog-info', '/dialog-members', '/user-profile', '/user-tags', '/user-groups', '/user-works', '/bot-edit', '/bot-prompt', '/dialog-search', '/dialog-media', '/dialog-report', '/dialog-merge', '/dialog-long', '/dialog-math'];
+
+/** 栈里的路由名是否为网页打开的原生页或其下级页 */
+export function isWebOpenedPage(routeName: string): boolean {
+  const path = `/${routeName}`;
+  return Object.values(NATIVE_PAGES).includes(path) || NATIVE_SUB_PAGES.includes(path);
+}
+
 const emptyState = (history: string[] = []): LayerState => ({ history, dialogId: 0, taskId: 0 });
 
 // 全局导航记录本身就是应用级单例状态，不属于某个页面

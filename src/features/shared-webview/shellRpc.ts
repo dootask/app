@@ -11,6 +11,12 @@ import { getSharedWebViewModule } from '../../../modules/shared-webview';
 
 const TIMEOUT = 20000;
 
+/** 网页还没装好壳时的回应（与网页端约定） */
+const NOT_READY = 'shell not ready';
+
+/** 请求没到网页或没等到回应（超时、网页未就绪或重新加载），网页不一定处理过 */
+export class ShellUnavailable extends Error {}
+
 interface Pending {
   resolve: (data: unknown) => void;
   reject: (error: Error) => void;
@@ -23,29 +29,30 @@ const eventListeners = new Map<string, Set<(data: never) => void>>();
 const bootListeners = new Set<() => void>();
 let seq = 0;
 
-export function shellRequest<T>(method: string, params: object = {}): Promise<T> {
+/** timeout：毫秒，逐条处理的批量操作可放宽 */
+export function shellRequest<T>(method: string, params: object = {}, timeout = TIMEOUT): Promise<T> {
   const mod = getSharedWebViewModule();
   if (!mod) return Promise.reject(new Error('当前安装包不含 DooTaskSharedWebView 原生模块'));
   const id = String(++seq);
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => settle(id, false, `请求超时：${method}`), TIMEOUT);
+    const timer = setTimeout(() => settle(id, false, `请求超时：${method}`, true), timeout);
     pending.set(id, { resolve: resolve as (data: unknown) => void, reject, timer });
     const args = [id, method, params].map((value) => JSON.stringify(value)).join(',');
     // 网页还没装好壳（启动中或旧版网页）时直接回失败，不必等超时
-    const fallback = JSON.stringify(JSON.stringify({ type: 'response', id, ok: false, error: 'shell not ready' }));
+    const fallback = JSON.stringify(JSON.stringify({ type: 'response', id, ok: false, error: NOT_READY }));
     mod
       .evaluate(`window.__shellRequest?window.__shellRequest(${args}):window.SharedWebView.postMessage(${fallback});true;`)
-      .catch((error: unknown) => settle(id, false, String(error)));
+      .catch((error: unknown) => settle(id, false, String(error), true));
   });
 }
 
-function settle(id: string, ok: boolean, payload: unknown) {
+function settle(id: string, ok: boolean, payload: unknown, unavailable = false) {
   const request = pending.get(id);
   if (!request) return;
   pending.delete(id);
   clearTimeout(request.timer);
   if (ok) request.resolve(payload);
-  else request.reject(new Error(String(payload)));
+  else request.reject(unavailable ? new ShellUnavailable(String(payload)) : new Error(String(payload)));
 }
 
 export function onShellEvent<T>(name: string, listener: (data: T) => void): () => void {
@@ -68,7 +75,7 @@ export function onShellBoot(listener: () => void): () => void {
 /** 由 coordinator 的消息监听调用；返回 true 表示是本模块的消息 */
 export function handleShellRpcMessage(msg: { type?: string; id?: string; ok?: boolean; data?: unknown; error?: string; name?: string }): boolean {
   if (msg.type === 'response' && msg.id) {
-    settle(msg.id, !!msg.ok, msg.ok ? msg.data : msg.error);
+    settle(msg.id, !!msg.ok, msg.ok ? msg.data : msg.error, !msg.ok && msg.error === NOT_READY);
     return true;
   }
   if (msg.type === 'event' && msg.name) {
@@ -79,6 +86,6 @@ export function handleShellRpcMessage(msg: { type?: string; id?: string; ok?: bo
 }
 
 export function notifyShellBoot(): void {
-  for (const id of [...pending.keys()]) settle(id, false, '网页已重新加载');
+  for (const id of [...pending.keys()]) settle(id, false, '网页已重新加载', true);
   bootListeners.forEach((listener) => listener());
 }
