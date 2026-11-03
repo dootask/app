@@ -23,7 +23,7 @@ export type ViewRef = ComponentRef<typeof View>;
  */
 
 /** 部件用到的原文，页面挂载时一并取译文 */
-export const PARTS_TEXTS = ['今天', '昨天', '(*)月(*)日', '(*)年(*)月(*)日', '输入消息...', '全屏编辑', '以下为新消息', '连接中...'] as const;
+export const PARTS_TEXTS = ['今天', '昨天', '明天', '(*)月(*)日', '(*)年(*)月(*)日', '输入消息...', '全屏编辑', '以下为新消息', '连接中...'] as const;
 
 /** 断线超过这么久才显示「连接中」，短暂重连不闪 */
 const CONNECTING_DELAY = 1500;
@@ -489,13 +489,15 @@ export function formatTime(ts: number): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-/** 日期分隔：今天、昨天、本年 M月D日、跨年 YYYY年M月D日 */
+/** 日期：今天、昨天、明天（待办提醒用）、本年 M月D日、跨年 YYYY年M月D日 */
 export function formatDay(ts: number): string {
   const d = new Date(ts);
   const now = new Date();
   if (d.toDateString() === now.toDateString()) return t('今天');
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
   if (d.toDateString() === yesterday.toDateString()) return t('昨天');
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  if (d.toDateString() === tomorrow.toDateString()) return t('明天');
   return d.getFullYear() === now.getFullYear()
     ? t('(*)月(*)日', d.getMonth() + 1, d.getDate())
     : t('(*)年(*)月(*)日', d.getFullYear(), d.getMonth() + 1, d.getDate());

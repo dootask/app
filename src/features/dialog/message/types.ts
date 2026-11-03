@@ -278,6 +278,8 @@ export interface WebTodo {
   id: number;
   msgId: number;
   text: string;
+  /** 提醒时间（毫秒），没设为 0 */
+  remindAt: number;
 }
 
 export interface WebQuick {

@@ -1,6 +1,6 @@
-import { Stack } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Platform } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
@@ -20,34 +20,41 @@ export default function RootLayout() {
   // 断网时排队的消息不依赖会话页开着，App 一启动就等着补发
   useEffect(startOutbox, []);
   const { themeName, backgroundColor } = useAppTheme();
+  // 原生栈容器的底色取导航主题的 background（默认浅灰），iOS 切页时页面带圆角并错开，边缘露出的就是它
+  const navTheme = useMemo(() => {
+    const base = themeName === 'dark' ? DarkTheme : DefaultTheme;
+    return { ...base, colors: { ...base.colors, background: backgroundColor } };
+  }, [themeName, backgroundColor]);
 
   return (
-    <KeyboardProvider>
-      <StatusBar style={themeName === 'dark' ? 'light' : 'dark'} />
-      {/* 单 WebView 搬运原型的停靠位，须在 Stack 之前渲染以位于最底层 */}
-      <SharedWebViewParkHost />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor },
-        }}
-      >
-        {/* Android 原生栈会把被完全覆盖的页面从窗口卸下，下层 WebView 的 postMessage 要等重新挂载才派发，
-            发起会议的页面回传的参会人名字/头像因此丢失；透明模态让下层页面保持挂载（会议页背景不透明，外观不变）。
-            presentation 须在此静态声明：页面内 setOptions 晚于入栈，不影响下层是否卸下 */}
-        <Stack.Screen
-          name="meeting"
-          options={{ presentation: Platform.OS === 'android' ? 'transparentModal' : 'fullScreenModal' }}
-        />
-        {/* 图片/视频预览下拉关闭时背景渐变透明，需露出下层页面；手势由页面自行处理，关闭系统返回手势避免冲突 */}
-        <Stack.Screen
-          name="media-preview"
-          options={{ presentation: 'transparentModal', animation: 'fade', gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } }}
-        />
-      </Stack>
-      <InputModalHost />
-      <ToastHost />
-      <MeetingOverlay />
-    </KeyboardProvider>
+    <ThemeProvider value={navTheme}>
+      <KeyboardProvider>
+        <StatusBar style={themeName === 'dark' ? 'light' : 'dark'} />
+        {/* 单 WebView 搬运原型的停靠位，须在 Stack 之前渲染以位于最底层 */}
+        <SharedWebViewParkHost />
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor },
+          }}
+        >
+          {/* Android 原生栈会把被完全覆盖的页面从窗口卸下，下层 WebView 的 postMessage 要等重新挂载才派发，
+              发起会议的页面回传的参会人名字/头像因此丢失；透明模态让下层页面保持挂载（会议页背景不透明，外观不变）。
+              presentation 须在此静态声明：页面内 setOptions 晚于入栈，不影响下层是否卸下 */}
+          <Stack.Screen
+            name="meeting"
+            options={{ presentation: Platform.OS === 'android' ? 'transparentModal' : 'fullScreenModal' }}
+          />
+          {/* 图片/视频预览下拉关闭时背景渐变透明，需露出下层页面；手势由页面自行处理，关闭系统返回手势避免冲突 */}
+          <Stack.Screen
+            name="media-preview"
+            options={{ presentation: 'transparentModal', animation: 'fade', gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } }}
+          />
+        </Stack>
+        <InputModalHost />
+        <ToastHost />
+        <MeetingOverlay />
+      </KeyboardProvider>
+    </ThemeProvider>
   );
 }

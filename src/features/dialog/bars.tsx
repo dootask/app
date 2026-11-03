@@ -1,4 +1,4 @@
-import { ArrowUpRight, ChevronRight, CircleCheck, ListTodo, Pin, X } from 'lucide-react-native';
+import { AlarmClock, ArrowUpRight, ChevronRight, CircleCheck, ListTodo, Pin, X } from 'lucide-react-native';
 import { startTransition, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition, useAnimatedStyle, ZoomIn } from 'react-native-reanimated';
@@ -12,6 +12,7 @@ import { useRevealSelected } from '../../ui/useRevealSelected';
 import { pressed, radius, spacing, typography, type Colors } from '../../ui/tokens';
 import type { MsgFilter, WebDialog, WebQuick, WebTodo, WebUser } from './message/types';
 import { LINKED_COLORS, LINKED_ICONS, MSG_TYPE_COLORS, MSG_TYPE_ICONS } from './msgTypeIcons';
+import { formatDay, formatTime } from './parts';
 
 export const BARS_TEXTS = [
   '置顶人员', '你确定取消置顶吗？', '取消', '确定', '(*)条待办', '待办', '已读详情', '已读', '未读', '回应详情', '暂无', '加载失败',
@@ -218,7 +219,10 @@ export function TodoSheet({ todos, colors, onDone, onJump, onClose }: {
               style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
             >
               <Icon icon={ListTodo} color={colors.warning} size={18} />
-              <Text style={[typography.body, styles.barText, { color: colors.text }]} numberOfLines={2}>{item.text}</Text>
+              <View style={styles.barText}>
+                <Text style={[typography.body, { color: colors.text }]} numberOfLines={2}>{item.text}</Text>
+                {item.remindAt > 0 && <RemindTime at={item.remindAt} colors={colors} />}
+              </View>
               {/* 打钩 → 变成「完成」再点一次才完成，防误触 */}
               <Animated.View layout={TODO_MORPH}>
                 {doing.includes(item.id) ? (
@@ -250,6 +254,18 @@ export function TodoSheet({ todos, colors, onDone, onJump, onClose }: {
         </ScrollView>
       )}
     </BottomSheet>
+  );
+}
+
+/** 待办的提醒时间：还没到用警示色，已过（已提醒）变灰；以弹窗打开时为准 */
+function RemindTime({ at, colors }: { at: number; colors: Colors }) {
+  const [now] = useState(Date.now);
+  const color = at > now ? colors.warning : colors.text3;
+  return (
+    <View style={styles.remind}>
+      <Icon icon={AlarmClock} color={color} size={13} />
+      <Text style={[typography.footnote, { color }]}>{`${formatDay(at)} ${formatTime(at)}`}</Text>
+    </View>
   );
 }
 
@@ -331,6 +347,7 @@ const styles = StyleSheet.create({
   list: { maxHeight: LIST_MAX_HEIGHT },
   sheetBody: { gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52, paddingHorizontal: spacing.page, paddingVertical: spacing.sm },
+  remind: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 },
   doneSlot: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   doneConfirm: { height: 32, paddingHorizontal: spacing.md, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   doneConfirmText: { color: '#FFFFFF', fontWeight: '600' },
