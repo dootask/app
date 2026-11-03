@@ -40,7 +40,7 @@ export interface MenuRequest {
   align: 'left' | 'right' | 'center';
   /** 对齐一侧离屏幕边缘的距离 */
   inset: number;
-  /** 分组的菜单项，组间加粗分隔 */
+  /** 分组的菜单项，组间一条分隔线 */
   groups: MenuItem[][];
   /** 长按消息时浮起的消息，按 anchor 的位置重画；有它时背景压暗，消息被推到能在下方放下菜单的位置（太高时上半截移出屏幕） */
   preview?: ReactNode;
@@ -49,8 +49,10 @@ export interface MenuRequest {
 }
 
 const MENU_WIDTH = 220;
-const ITEM_HEIGHT = 44;
-const GROUP_GAP = spacing.sm;
+const ITEM_HEIGHT = 40;
+const DIVIDER = StyleSheet.hairlineWidth;
+/** 每组上下的留白 */
+const GROUP_PAD = spacing.xs;
 const EMOJI_CELL = 40;
 const BAR_PAD = spacing.xs;
 const BAR_HEIGHT = EMOJI_CELL + BAR_PAD * 2;
@@ -126,7 +128,7 @@ export function ActionMenu({ request, colors, blurTarget, onClose }: {
   const itemCount = groups.reduce((sum, group) => sum + group.length, 0);
   const contentHeight = allEmojis
     ? Math.ceil(EMOJIS.length / GRID_COLUMNS) * EMOJI_CELL + BAR_PAD * 2
-    : itemCount * ITEM_HEIGHT + (groups.length - 1) * GROUP_GAP;
+    : itemCount * ITEM_HEIGHT + groups.length * GROUP_PAD * 2 + (groups.length - 1) * DIVIDER;
   // 太长时菜单内滚动，至少给消息留出一截
   const menuHeight = Math.min(contentHeight, maxBottom - minTop - above - GAP - MIN_PREVIEW);
 
@@ -240,21 +242,23 @@ export function ActionMenu({ request, colors, blurTarget, onClose }: {
               <ScrollView style={[styles.menuScroll, menuBorder]} scrollEnabled={menuHeight < contentHeight} showsVerticalScrollIndicator={false}>
                 {groups.map((group, groupIndex) => (
                   <Fragment key={group[0]?.key ?? groupIndex}>
-                    {groupIndex > 0 && <View style={{ height: GROUP_GAP, backgroundColor: colors.fill }} />}
-                    {group.map((item) => (
-                      <Pressable
-                        key={item.key}
-                        onPress={() => select(item)}
-                        style={({ pressed: down }) => [styles.item, down && { backgroundColor: colors.fillPressed }]}
-                      >
-                        {!!item.dot && <View style={[styles.dot, { backgroundColor: item.dot }]} />}
-                        <Text style={[typography.callout, { flex: 1, color: item.danger ? colors.danger : colors.text }]} numberOfLines={1}>
-                          {item.label}
-                        </Text>
-                        {item.checked && <Icon icon={Check} color={colors.primaryText} size={20} />}
-                        {!!item.icon && <Icon icon={item.icon} color={item.danger ? colors.danger : colors.text2} size={20} />}
-                      </Pressable>
-                    ))}
+                    {groupIndex > 0 && <View style={{ height: DIVIDER, backgroundColor: colors.separator }} />}
+                    <View style={styles.group}>
+                      {group.map((item) => (
+                        <Pressable
+                          key={item.key}
+                          onPress={() => select(item)}
+                          style={({ pressed: down }) => [styles.item, down && { backgroundColor: colors.fillPressed }]}
+                        >
+                          {!!item.dot && <View style={[styles.dot, { backgroundColor: item.dot }]} />}
+                          <Text style={[typography.callout, { flex: 1, color: item.danger ? colors.danger : colors.text }]} numberOfLines={1}>
+                            {item.label}
+                          </Text>
+                          {item.checked && <Icon icon={Check} color={colors.primaryText} size={20} />}
+                          {!!item.icon && <Icon icon={item.icon} color={item.danger ? colors.danger : colors.text2} size={20} />}
+                        </Pressable>
+                      ))}
+                    </View>
                   </Fragment>
                 ))}
               </ScrollView>
@@ -275,6 +279,7 @@ const styles = StyleSheet.create({
   menu: { position: 'absolute', borderRadius: radius.card, ...shadow },
   menuScroll: { flex: 1, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
   dot: { width: 8, height: 8, borderRadius: 4 },
+  group: { paddingVertical: GROUP_PAD },
   item: { height: ITEM_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg },
   bar: { position: 'absolute', height: BAR_HEIGHT, flexDirection: 'row', alignItems: 'center', paddingHorizontal: BAR_PAD, borderRadius: radius.pill, ...shadow },
   barContent: { alignItems: 'center' },

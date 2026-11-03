@@ -374,17 +374,22 @@ export function flowColor(color: string, status: string, colors: Colors): string
 
 /** 任务列表卡片：状态圈（点开切换状态）、工作流状态、名称、负责人、备注与截止时间；点行打开任务 */
 function TaskRows({ rows, ctx }: { rows: AiTaskRow[]; ctx: Ctx }) {
-  return <View>{rows.map((row, index) => <TaskRowView key={row.id || `p${index}`} row={row} first={index === 0} ctx={ctx} />)}</View>;
+  return (
+    <View>
+      {rows.map((row, index) => <TaskRowView key={row.id || `p${index}`} row={row} first={index === 0} last={index === rows.length - 1} ctx={ctx} />)}
+    </View>
+  );
 }
 
-function TaskRowView({ row, first, ctx }: { row: AiTaskRow; first: boolean; ctx: Ctx }) {
+function TaskRowView({ row, first, last, ctx }: { row: AiTaskRow; first: boolean; last: boolean; ctx: Ctx }) {
   const { tone, colors, users, actions } = ctx;
   const statusRef = useRef<ViewRef>(null);
   const { task } = row;
-  const divider = !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: tone.separator };
+  // 首尾行贴着卡片内边距，上下留白与左右一致；行间靠上下内边距加分隔线隔开
+  const edge = [first ? styles.taskRowFirst : { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: tone.separator }, last && styles.taskRowLast];
   if (!task) {
     return (
-      <View style={[styles.taskRow, divider]}>
+      <View style={[styles.taskRow, edge]}>
         <Icon icon={Circle} color={tone.muted} size={18} />
         <View style={styles.flex}>
           <Text style={[typography.subhead, { color: tone.muted }]} numberOfLines={2}>{row.name}</Text>
@@ -399,7 +404,7 @@ function TaskRowView({ row, first, ctx }: { row: AiTaskRow; first: boolean; ctx:
   return (
     <Pressable
       onPress={() => actions?.openTask(row.id)}
-      style={({ pressed: down }) => [styles.taskRow, divider, down && styles.pressed]}
+      style={({ pressed: down }) => [styles.taskRow, edge, down && styles.pressed]}
     >
       <Pressable
         ref={statusRef}
@@ -578,9 +583,12 @@ const styles = StyleSheet.create({
   targets: { gap: 2 },
   buttons: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
   button: { flex: 1, height: 36, borderRadius: radius.block, alignItems: 'center', justifyContent: 'center' },
-  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.block, padding: spacing.md, minWidth: CARD_MIN_WIDTH },
-  cardTitle: { marginBottom: spacing.xs },
+  // 上下多留一点外边距，和前后的正文分开
+  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.block, padding: spacing.md, marginVertical: spacing.xs, minWidth: CARD_MIN_WIDTH },
+  cardTitle: { marginBottom: spacing.sm },
   taskRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, paddingVertical: spacing.sm },
+  taskRowFirst: { paddingTop: 0 },
+  taskRowLast: { paddingBottom: 0 },
   taskLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   owners: { flexDirection: 'row', gap: -6 },
   batchMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginBottom: spacing.xs },
