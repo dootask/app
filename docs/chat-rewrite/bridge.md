@@ -58,7 +58,8 @@
 | `msg.forward` | `{session, ids, merge, targets, showSource, message}` | `{msg}`：转发，一条或多条，`merge` 为合并转发 |
 | `msg.tag` | `{session, id}` | —：标注 / 取消标注，结果与新增的提示消息随推送到达 |
 | `msg.favorited` | `{session, id}` | `boolean`：是否已收藏 |
-| `msg.favorite` | `{session, id}` | `{favorited, msg}`：收藏 / 取消收藏，`msg` 为接口提示 |
+| `msg.favorite` | `{session, id}` | `{favorited, msg, remark}`：收藏 / 取消收藏，`msg` 为接口提示，`remark` 为当前收藏备注 |
+| `msg.favoriteRemark` | `{session, id, remark}` | 无：网页用 `$A.modalInput`（即原生输入弹窗）修改收藏备注，保存结果由网页提示 |
 | `msg.played` | `{session, id}` | —：收到的语音播放过了，去掉未播放红点 |
 | `msg.withdraw` | `{session, id}` | —：撤回自己的消息，成功后随推送移除 |
 | `msg.top` | `{session, id}` | —：置顶 / 取消置顶（`id` 为当前置顶时即取消），结果随 `dialog.update` 的 `top` 到达 |

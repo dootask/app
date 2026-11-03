@@ -693,11 +693,13 @@ export function useDialogSession(dialogId: number, thread = 0) {
   /** 标注 / 取消标注；失败时 reject */
   const tag = useCallback((id: number) => shellRequest('msg.tag', { session, id }), [session]);
   const favorited = useCallback((id: number) => shellRequest<boolean>('msg.favorited', { session, id }), [session]);
-  /** 收藏 / 取消收藏，resolve 结果与提示 */
+  /** 收藏 / 取消收藏，resolve 结果、提示与当前备注 */
   const favorite = useCallback(
-    (id: number) => shellRequest<{ favorited: boolean; msg: string }>('msg.favorite', { session, id }),
+    (id: number) => shellRequest<{ favorited: boolean; msg: string; remark: string }>('msg.favorite', { session, id }),
     [session],
   );
+  /** 修改收藏备注：网页弹输入框（$A.modalInput，即原生输入弹窗），保存结果由网页提示 */
+  const favoriteRemark = useCallback((id: number, remark: string) => shellRequest('msg.favoriteRemark', { session, id, remark }), [session]);
   /** 撤回自己的消息；失败时 reject */
   const withdraw = useCallback((id: number) => shellRequest('msg.withdraw', { session, id }), [session]);
   const played = useCallback((id: number) => shellRequest('msg.played', { session, id }), [session]);
@@ -790,6 +792,7 @@ export function useDialogSession(dialogId: number, thread = 0) {
     tag,
     favorited,
     favorite,
+    favoriteRemark,
     withdraw,
     played,
     fileUrl,

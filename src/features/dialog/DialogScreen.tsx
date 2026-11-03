@@ -47,7 +47,7 @@ type Sheet = { kind: 'meeting'; join?: { id: number; name: string } | 'byId' } |
 const TEXTS = [
   '禁言发言', '此账号已停用', '是否拨打电话给 (*)？', '拨打电话', '取消',
   ...PARTS_TEXTS, ...BARS_TEXTS, ...ROW_TEXTS, ...COMPOSER_TEXTS, ...DIALOG_AI_TEXTS, ...FILE_ACTION_TEXTS, ...TODO_SET_TEXTS, ...MEETING_SHEET_TEXTS, ...TRANSLATE_TEXTS, ...TEXT_READER_TEXTS, ...FORWARD_TEXTS, ...SELECTION_TEXTS, '多选',
-  '群成员 ((*)人)', '加载失败', '回复', '回复消息', '编辑', '复制', '复制成功', '打开失败', '操作失败', '定位失败', '转文字', '翻译', '隐藏翻译', '标注', '取消标注',
+  '群成员 ((*)人)', '加载失败', '修改备注', '回复', '回复消息', '编辑', '复制', '复制成功', '打开失败', '操作失败', '定位失败', '转文字', '翻译', '隐藏翻译', '标注', '取消标注',
   '收藏', '取消收藏', '撤回', '确定撤回此信息吗？', '取消', '确定', '在线预览', '置顶', '取消置顶', '设待办', '取消待办', '你确定取消待办吗？', '新任务', '重新发送', '删除', '消息没有发出，可以重新发送或删除', '完整对话',
 ] as const;
 
@@ -116,7 +116,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
   const {
     opened, userId, dialog, users, error, messages, hasEarlier, loadingEarlier, loadEarlier, resend, discard, language, openFile, played,
     hasNewer, loadingNewer, loadNewer, jumpTo, jumpToLatest, synced, unreadOne, lastPosition, onVisibleChange, startReading, mentionIds, passMentions,
-    emojis, react, voice2text, translate, translateLanguages, forwardTargets, forward, hideTranslation, tag, favorited, favorite, withdraw,
+    emojis, react, voice2text, translate, translateLanguages, forwardTargets, forward, hideTranslation, tag, favorited, favorite, favoriteRemark, withdraw,
     toggleTop, todoDone, readList, reactionUsers, openUser, sendQuick, fileUrl, newTask, todoQuick, setTodo, loadMembers, vote, checkTodo, meetingJoin, meetingJoinById, meetingStart,
     filter, filtering, setFilter,
   } = session;
@@ -374,7 +374,14 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
           key: 'favorite',
           label: t(isFavorited ? '取消收藏' : '收藏'),
           icon: isFavorited ? StarOff : Star,
-          onPress: () => favorite(msg.id).then((res) => showToast({ message: res.msg, type: 'success' })).catch(failed),
+          onPress: () => favorite(msg.id).then((res) => {
+            if (!res.favorited) {
+              showToast({ message: res.msg, type: 'success' });
+              return;
+            }
+            // 同网页：收藏后提示里带「修改备注」
+            showToast({ message: res.msg, type: 'success', duration: 5000 }, { label: t('修改备注'), onPress: () => favoriteRemark(msg.id, res.remark).catch(failed) });
+          }).catch(failed),
         },
       );
       if (msg.type === 'text') {
@@ -421,7 +428,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     });
   }, [
     thread, filter, setFilter, onQuote, inputBlocked, isGroup, enterSelection, dialog?.top?.id, previewContext, emojis, startReply, startEdit, openFile, fileUrl, toggleTop, setTodo, newTask,
-    voice2text, translate, hideTranslation, tag, favorited, favorite, withdraw, onReact, backToWeb,
+    voice2text, translate, hideTranslation, tag, favorited, favorite, favoriteRemark, withdraw, onReact, backToWeb,
   ]);
 
   // 打开时定位一次（最新一页同步完才做，否则同步回来的数据会把位置冲掉）：

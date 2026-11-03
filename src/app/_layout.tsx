@@ -11,6 +11,7 @@ import { startOutbox } from '../features/dialog/outbox';
 import MeetingOverlay from '../features/meeting/MeetingOverlay';
 import { SharedWebViewParkHost } from '../features/shared-webview/ParkHost';
 import { useDeviceOrientation, useWindowState } from '../native';
+import { InputModalHost } from '../ui/InputModal';
 
 export default function RootLayout() {
   useBridgeRuntime();
@@ -44,6 +45,7 @@ export default function RootLayout() {
           options={{ presentation: 'transparentModal', animation: 'fade', gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } }}
         />
       </Stack>
+      <InputModalHost />
       <ToastHost />
       <MeetingOverlay />
     </KeyboardProvider>

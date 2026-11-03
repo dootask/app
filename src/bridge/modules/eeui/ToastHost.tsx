@@ -10,12 +10,18 @@ const POSITIONS: Record<string, ToastPosition> = { top: 'top-center', middle: 'c
 
 const VARIANTS = { success: toast.success, error: toast.error, warning: toast.warning, info: toast.info } as const;
 
+export interface ToastAction {
+  label: string;
+  onPress: () => void;
+}
+
 /**
  * 轻提示（网页端经桥接也走这里）：message；type 为 success / error / warning / info（带对应图标），不传为普通提示；
  * duration 毫秒，不传时 long 为 3.5 秒、否则 2 秒；gravity 为 top / middle / bottom，默认顶部。
- * 同样的文字连续提示只显示一条
+ * 同样的文字连续提示只显示一条。action 为提示右侧的按钮（如收藏成功后的「修改备注」），点了执行并收起提示；
+ * onClose 在提示消失时调用（不论是否点过按钮）
  */
-export function showToast(options: unknown) {
+export function showToast(options: unknown, action?: ToastAction, onClose?: () => void) {
   if (options == null) return;
   const data = typeof options === 'object' ? options as Record<string, unknown> : { message: options };
   const message = String(data.message ?? '');
@@ -25,6 +31,15 @@ export function showToast(options: unknown) {
     id: message,
     duration: typeof data.duration === 'number' ? data.duration : data.long ? 3500 : 2000,
     position: POSITIONS[String(data.gravity)] ?? 'top-center',
+    action: action && {
+      label: action.label,
+      onClick: () => {
+        action.onPress();
+        toast.dismiss(message);
+      },
+    },
+    onDismiss: onClose,
+    onAutoClose: onClose,
   });
 }
 

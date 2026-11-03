@@ -267,7 +267,8 @@ M 节改动在 iPhone 上复验后提的问题与建议。
 | P11 | 会话页右上角三个点换成会话头像 | ✅ | 头像 36，群聊显示群头像，单聊显示对方头像，规则同 P13，点开聊天资料；电话按钮仍在它左边，AI 对话时右上角保持 AI 按钮。网页端会话数据新增 avatar、bot（单聊头像以用户缓存为准，与聊天资料页共用 `dialogAvatar`）；iOS 待验 |
 | P12 | 个人资料页导航栏标题 | ✅ | 页面打开时标题栏留空（下面已有大名字），大名字滚到导航栏下面后标题淡入名字，滚回去淡出；`PageHeader` 新增 `titleHidden`；iOS 待验 |
 | P13 | 各处头像规则不统一 | ✅ | 原来各页面自己算底色：同一个机器人在标题栏、成员列表是机器人底色，在消息列表、投票、待办、会议等处按用户取色；群没有头像时显示首字，网页会话列表显示的是群类型图标。统一为 `src/ui/Avatar.tsx` 的 `UserAvatar` / `GroupAvatar`，全 App 不再直接画头像：用户有图显示图（服务端总会给），没取到时底色加首字，机器人一律机器人底色；群有头像显示图，否则按类型显示图标，与网页 feat/lucide-icon 分支一致（部门、普通群 Users，项目 Layers，任务 / OKR ListTodo），@所有人 用普通群图标。网页端给消息发送人、置顶 / 已读名单、搜索结果、转发目标、机器人资料补上 bot（转发目标的头像也改用 `dialogAvatar`），协议见 bridge.md；iOS 待验 |
-| P14 | 网页的 messageSuccess / Info / Warning / Error 提示在 App 里换成原生提示 | ✅ | 原来是 WebView 里的 iView 提示，被原生页盖住时看不到，样式也与原生不一致。`functions/web.js` 的四个方法在 App 里经桥接 `eeui.toast` 交给原生 `showToast`（网页端先翻译，显示 2.5 秒同网页），拿不到桥接（如 iframe 内）时仍用网页提示；浏览器、桌面端不变。原生 `showToast` 新增 warning、info 两种 type 与 duration 参数。收藏成功的提示（带「备注」按钮，直接用 iView）不在此列，仍是网页提示；iOS 待验 |
+| P14 | 网页的 messageSuccess / Info / Warning / Error 提示在 App 里换成原生提示 | ✅ | 原来是 WebView 里的 iView 提示，被原生页盖住时看不到，样式也与原生不一致。`functions/web.js` 的四个方法在 App 里经桥接 `eeui.toast` 交给原生 `showToast`（网页端先翻译，显示 2.5 秒同网页），拿不到桥接（如 iframe 内）时仍用网页提示；浏览器、桌面端不变。原生 `showToast` 新增 warning、info 两种 type 与 duration 参数。收藏成功的提示见 P15；iOS 待验 |
+| P15 | 收藏提示带「修改备注」按钮；网页 $A.modalInput 在 App 里换成原生输入弹窗 | ✅ | 新增 `src/ui/InputModal.tsx`（`showInputModal`，根布局挂 `InputModalHost`），样式照网页 iView 确认框：距顶 60、两侧 10、最宽 416、圆角 18，加粗标题、高 32 的输入框（多行 3–6 行），右下角文字「取消」和主色「确定」（warning / danger 换色），点确定转圈等结果，失败提示错误、弹窗留着；点遮罩不关，系统返回键等同取消；iOS 放进独立全屏窗口，盖得住原生页面。网页 `$A.modalInput` 在 App 里经桥接 `eeui.modalInput` 走它，`onOk` 仍在网页执行，约 20 处调用方不改。原生 `showToast` 支持按钮，网页 `$A.messageSuccess(msg, {label, onClick})` 可带按钮（带按钮显示 5 秒）；收藏成功（网页与原生会话页）都带「修改备注」，修改备注流程抽到 `utils/favoriteRemark.js` 共用；iOS 待验 |
 
 ## 不做
 
