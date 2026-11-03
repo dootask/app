@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import { AtSign, ChevronDown, ChevronLeft, Keyboard, Maximize2, Reply, SendHorizontal, Smile } from 'lucide-react-native';
+import { AtSign, ChevronDown, ChevronLeft, Keyboard, Maximize2, Reply, Send, Smile } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type TextInputProps } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
@@ -384,7 +384,7 @@ const INPUT_PADDING_Y = 7;
 export const COMPOSER_ROW_HEIGHT = size.touch + spacing.xs * 2;
 
 export function Composer({
-  text, onChangeText, onSelectionChange, selection, onSend, trailing, top, inputContent, sendIcon = SendHorizontal, sendRef, onLongPressSend, enterSend, rich, onExpand, leading, voiceBar, onLeaveVoice, colors, styles,
+  text, onChangeText, onSelectionChange, selection, onSend, trailing, top, inputContent, sendIcon = Send, sendRef, onLongPressSend, enterSend, rich, onExpand, leading, voiceBar, onLeaveVoice, colors, styles,
 }: {
   text: string; onChangeText: (text: string) => void; onSend: () => void; trailing?: ReactNode;
   onSelectionChange?: TextInputProps['onSelectionChange']; selection?: TextInputProps['selection'];
@@ -405,10 +405,12 @@ export function Composer({
   const emojiOpen = controller.activePanel === 'emoji';
   const voice = !!voiceBar;
   const canSend = !voice && text.trim().length > 0;
-  const [contentHeight, setContentHeight] = useState(0);
+  const [measuredHeight, setMeasuredHeight] = useState(0);
+  // 清空后（发送、删光）按一行算：iOS 禁止滚动时输入框量出的高度不会跟着变小，框会停在清空前的高度
+  const contentHeight = text ? measuredHeight : 0;
   const tall = contentHeight > MULTILINE_HEIGHT;
   const expand = !voice && !!onExpand && (rich || tall);
-  const inputStyle = [styles.input, styles.inputInBox, expand && styles.inputExpandable, voice && styles.inputHidden];
+  const inputStyle = [styles.input, styles.inputInBox, !text && styles.inputEmpty, expand && styles.inputExpandable, voice && styles.inputHidden];
   return (
     <View style={styles.composer}>
       {top}
@@ -428,7 +430,7 @@ export function Composer({
                 value={inputContent ? undefined : text}
                 onChangeText={onChangeText}
                 onSelectionChange={onSelectionChange}
-                onContentSizeChange={(event) => setContentHeight(event.nativeEvent.contentSize.height)}
+                onContentSizeChange={(event) => setMeasuredHeight(event.nativeEvent.contentSize.height)}
                 // iOS 的多行输入框可滚动时，换行会先把内容往上滚一行、下一帧才长高，输入区上方闪出一截空白；
                 // 没到最高前关掉滚动，框只长高不滚动
                 scrollEnabled={contentHeight + INPUT_PADDING_Y * 2 >= INPUT_MAX_HEIGHT}
@@ -448,15 +450,17 @@ export function Composer({
           )}
         </View>
         {!rich && (
-          <IconButton
-            compact
-            icon={emojiOpen ? Keyboard : Smile}
-            color={colors.text2}
-            onPress={() => {
-              onLeaveVoice?.();
-              controller.togglePanel('emoji');
-            }}
-          />
+          <View style={styles.emojiButton}>
+            <IconButton
+              compact
+              icon={emojiOpen ? Keyboard : Smile}
+              color={colors.text2}
+              onPress={() => {
+                onLeaveVoice?.();
+                controller.togglePanel('emoji');
+              }}
+            />
+          </View>
         )}
         {canSend || !trailing
           ? (
@@ -544,6 +548,8 @@ export function createChatStyles(c: Colors) {
     composer: { backgroundColor: c.surface },
     inputBlock: { minHeight: 52, alignItems: 'center', justifyContent: 'center' },
     composerRow: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
+    /** 表情与右侧的更多 / 发送之间多留 2 */
+    emojiButton: { marginRight: 2 },
     input: {
       ...typography.body, color: c.text, flex: 1, minHeight: 36, maxHeight: INPUT_MAX_HEIGHT, marginVertical: (size.touch - 36) / 2,
       backgroundColor: c.fill, borderRadius: radius.block, paddingHorizontal: spacing.md, paddingTop: INPUT_PADDING_Y, paddingBottom: INPUT_PADDING_Y,
@@ -552,6 +558,8 @@ export function createChatStyles(c: Colors) {
     /** 左侧没有按钮时（编辑消息），与左边留出间距 */
     inputBoxRich: { marginLeft: spacing.sm },
     inputInBox: { flex: 0 },
+    /** 没有文字时固定一行高 */
+    inputEmpty: { height: 36 },
     /** 语音模式下输入框不卸载，保留文字、@ 与输入框引用 */
     inputHidden: { display: 'none' },
     inputExpandable: { paddingRight: spacing.md + 20 },

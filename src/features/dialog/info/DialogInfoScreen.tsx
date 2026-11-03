@@ -59,7 +59,8 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
   const backToWeb = useBackToWeb();
   const [info, setInfo] = useState<DialogInfo | null>(null);
   const [error, setError] = useState(false);
-  const [members, setMembers] = useState<Member[]>([]);
+  /** null 为还没取到（成员区显示骨架） */
+  const [members, setMembers] = useState<Member[] | null>(null);
   const [peerTags, setPeerTags] = useState<UserTag[]>([]);
   const [sheet, setSheet] = useState<'rename' | 'color' | 'anon' | 'avatar' | 'createGroup' | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -71,7 +72,7 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
       if (stale) return;
       setInfo(data);
       setError(false);
-      if (data.type === 'group') api.members(dialogId).then((list) => !stale && setMembers(list)).catch(() => {});
+      if (data.type === 'group') api.members(dialogId).then((list) => !stale && setMembers(list)).catch(() => !stale && setMembers((prev) => prev ?? []));
       // 先显示缓存的标签再取最新；从对方资料页改了标签再回来也要更新
       if (data.peer && !data.peer.bot) {
         setPeerTags(data.peer.tags.slice(0, PEER_TAGS));
@@ -336,11 +337,14 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
 
 /** 成员预览：前几位成员头像 + 添加，标题行点开全部成员 */
 function MemberGrid({ members, people, canAdd, colors, onAll, onAdd }: {
-  members: Member[]; people: number; canAdd: boolean; colors: Colors; onAll: () => void; onAdd: () => void;
+  members: Member[] | null; people: number; canAdd: boolean; colors: Colors; onAll: () => void; onAdd: () => void;
 }) {
   const { width } = useWindowDimensions();
   const tileWidth = (width - spacing.page * 2 - spacing.sm * 2) / GRID_COLUMNS;
-  const shown = members.slice(0, GRID_COLUMNS * GRID_ROWS - (canAdd ? 1 : 0));
+  const slots = GRID_COLUMNS * GRID_ROWS - (canAdd ? 1 : 0);
+  const shown = members?.slice(0, slots) ?? [];
+  // 成员没取到前按群人数先占好位置，取到后原地换成头像，不再撑开跳动
+  const skeletons = members ? 0 : Math.min(people, slots);
   return (
     <View style={[styles.card, { backgroundColor: colors.surface }]}>
       <ListRow label={t('群成员')} value={t('查看全部')} chevron onPress={onAll} colors={colors} />
@@ -349,6 +353,14 @@ function MemberGrid({ members, people, canAdd, colors, onAll, onAdd }: {
           <View key={member.userid} style={[styles.tile, { width: tileWidth }]}>
             <UserAvatar userid={member.userid} uri={member.userimg} name={member.nickname} bot={member.bot} size={48} />
             <Text style={[typography.caption, styles.tileName, { color: colors.text2 }]} numberOfLines={1}>{member.nickname}</Text>
+          </View>
+        ))}
+        {Array.from({ length: skeletons }, (_, i) => (
+          <View key={`skeleton-${i}`} style={[styles.tile, { width: tileWidth }]}>
+            <View style={[styles.skeletonAvatar, { backgroundColor: colors.fill }]} />
+            <View style={styles.skeletonNameBox}>
+              <View style={[styles.skeletonName, { backgroundColor: colors.fill }]} />
+            </View>
           </View>
         ))}
         {canAdd && (
@@ -360,7 +372,6 @@ function MemberGrid({ members, people, canAdd, colors, onAll, onAdd }: {
           </Pressable>
         )}
       </View>
-      {members.length === 0 && people > 0 && <ActivityIndicator style={styles.gridLoading} color={colors.text3} />}
     </View>
   );
 }
@@ -421,9 +432,12 @@ const styles = StyleSheet.create({
   avatarBusy: { ...StyleSheet.absoluteFill, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
   card: { marginHorizontal: spacing.page, borderRadius: radius.card, overflow: 'hidden' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: spacing.sm, paddingBottom: spacing.md },
-  gridLoading: { paddingBottom: spacing.lg },
   tile: { alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.xs },
   tileName: { maxWidth: '90%' },
+  skeletonAvatar: { width: 48, height: 48, borderRadius: 24 },
+  // 与名字一行同高（caption 行高 16）
+  skeletonNameBox: { height: typography.caption.lineHeight, justifyContent: 'center' },
+  skeletonName: { width: 36, height: 10, borderRadius: 5 },
   addTile: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
   colorDot: { width: 12, height: 12, borderRadius: 6 },
   colorDotLarge: { width: 20, height: 20, borderRadius: 10 },

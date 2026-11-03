@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { CircleCheck, Circle, MessageSquarePlus, MessagesSquare } from 'lucide-react-native';
+import { CircleCheck, Circle, ClockFading, MessageCirclePlus } from 'lucide-react-native';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert } from 'react-native';
 
@@ -152,8 +152,9 @@ export function useDialogAi({ session, dialog, colors, openMenu, onReset }: {
 
   const headerRight: ReactNode = dialog?.ai?.sessions ? (
     <>
-      <IconButton icon={MessagesSquare} color={colors.text} size={22} onPress={() => setSheet('history')} />
-      <IconButton icon={MessageSquarePlus} color={colors.text} size={22} onPress={createSession} />
+      {/* 历史：时钟；新会话：气泡加号 */}
+      <IconButton icon={ClockFading} color={colors.text} size={22} onPress={() => setSheet('history')} />
+      <IconButton icon={MessageCirclePlus} color={colors.text} size={22} onPress={createSession} />
     </>
   ) : undefined;
 
