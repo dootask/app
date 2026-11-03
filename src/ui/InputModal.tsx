@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
 import { ActivityIndicator, BackHandler, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, Keyframe } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -136,6 +136,7 @@ function InputModal({ options, loading }: { options: InputModalOptions; loading:
   const insets = useSafeAreaInsets();
   const [value, setValue] = useState(options.value ?? '');
   const [focused, setFocused] = useState(false);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
   const ok = () => submit(value);
 
   const okColor = options.okTone === 'danger' ? colors.danger : options.okTone === 'warning' ? colors.warning : colors.primary;
@@ -149,28 +150,32 @@ function InputModal({ options, loading }: { options: InputModalOptions; loading:
       </Animated.View>
       <Animated.View entering={cardEntering} exiting={cardExiting} style={[styles.card, { top: insets.top + CARD_TOP, backgroundColor: colors.surface }]}>
         <Text style={[styles.title, { color: colors.text }]}>{options.title}</Text>
-        <TextInput
-          autoFocus
-          value={value}
-          onChangeText={setValue}
-          placeholder={options.placeholder}
-          placeholderTextColor={colors.text4}
-          maxLength={options.maxLength}
-          multiline={multiline}
-          textAlignVertical={multiline ? 'top' : 'center'}
-          returnKeyType={multiline ? 'default' : 'done'}
-          submitBehavior={multiline ? 'newline' : 'submit'}
-          onSubmitEditing={multiline ? undefined : ok}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          editable={!loading}
-          selectionColor={colors.primary}
-          style={[
-            styles.input,
-            multiline && styles.textarea,
-            { color: colors.text, borderColor: focused ? colors.primary : colors.text4 },
-          ]}
-        />
+        {/* 边框画在外层、输入框按自身高度居中：iOS 单行输入框直接定高时中文占位文字偏下 */}
+        <Pressable
+          onPress={() => input.current?.focus()}
+          accessible={false}
+          style={[styles.field, multiline && styles.textareaField, { borderColor: focused ? colors.primary : colors.text4 }]}
+        >
+          <TextInput
+            ref={input}
+            autoFocus
+            value={value}
+            onChangeText={setValue}
+            placeholder={options.placeholder}
+            placeholderTextColor={colors.text4}
+            maxLength={options.maxLength}
+            multiline={multiline}
+            textAlignVertical={multiline ? 'top' : 'center'}
+            returnKeyType={multiline ? 'default' : 'done'}
+            submitBehavior={multiline ? 'newline' : 'submit'}
+            onSubmitEditing={multiline ? undefined : ok}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            editable={!loading}
+            selectionColor={colors.primary}
+            style={[styles.input, multiline && styles.textarea, { color: colors.text }]}
+          />
+        </Pressable>
         <View style={styles.footer}>
           <Pressable onPress={cancel} style={({ pressed: down }) => [styles.button, down && { backgroundColor: colors.fill }]}>
             <Text style={[styles.buttonText, { color: colors.text2 }]}>{options.cancelText || t('取消')}</Text>
@@ -207,21 +212,17 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   title: { fontSize: 16, lineHeight: 22, fontWeight: '500', marginBottom: 20 },
-  input: {
-    ...inputTypography.subhead,
+  // 同网页：高 32、圆角 4、左右 7
+  field: {
     height: 32,
+    justifyContent: 'center',
     borderWidth: StyleSheet.hairlineWidth * 2,
     borderRadius: 4,
     paddingHorizontal: 7,
-    paddingVertical: 0,
   },
-  textarea: {
-    height: undefined,
-    minHeight: LINE * 3 + 10,
-    maxHeight: LINE * 6 + 10,
-    lineHeight: LINE,
-    paddingVertical: 5,
-  },
+  textareaField: { height: undefined, paddingVertical: 5 },
+  input: { ...inputTypography.subhead, padding: 0 },
+  textarea: { minHeight: LINE * 3, maxHeight: LINE * 6, lineHeight: LINE },
   footer: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 20 },
   button: { height: 32, borderRadius: 4, paddingHorizontal: 15, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   buttonText: { fontSize: 14 },
