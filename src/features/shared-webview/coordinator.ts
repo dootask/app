@@ -1,5 +1,4 @@
 import { router } from 'expo-router';
-import { Platform } from 'react-native';
 
 import { getSharedWebViewModule, PARK_HOST_ID } from '../../../modules/shared-webview';
 import { getPage } from '../../bridge/pages';
@@ -11,8 +10,8 @@ import { handleShellRpcMessage, notifyShellBoot } from './shellRpc';
  * 全局页面记录只记 H5 层：每层一个占位 hostId 和它的层状态（SPA 层内历史 + 打开的会话窗口、任务详情）。
  * 规则：WebView 永远挂在记录里最上面的 H5 层；H5 层之间至少隔一个原生页（H5 跳 H5 在层内完成）。
  * 换层时先停到 park（窗口内、被盖住）切路由并等网页回 ready，再挂到目标层，避免滑入时闪旧内容。
- * Android 上原生页完全盖住最上层 H5 时，该页面被移出窗口，WebView 随之冻结（原生页的数据全靠它取），
- * 此时 WebView 改停 park（见 coverTopLayer）。
+ * 原生页完全盖住最上层 H5 时，该页面被移出窗口，WebView 随之冻结（Android 上 JS 与消息排队；iOS 上不再绘制、
+ * 计时器被限流、进程可能被挂起，AI 流式回复因此卡住再一下子冒出来），而原生页的数据全靠它取，此时 WebView 改停 park（见 coverTopLayer）。
  */
 
 /** 网页回报的层状态，见网页端 utils/sharedWebViewShell.js */
@@ -175,12 +174,10 @@ function targetHostId(): string {
 }
 
 /**
- * 原生页已完全盖住最上层 H5（Android 上在入场动画结束后调用）：WebView 停到 park，保持在窗口内继续运行。
- * 原生页出场前调用返回的函数，WebView 回到 H5 层（Android 搬走时留有快照，出场动画期间不会露空）。
- * iOS 被盖住的页面不会移出窗口，无需处理。
+ * 原生页盖住最上层 H5（Android 在入场动画结束后、iOS 在开始时调用）：WebView 停到 park，保持在窗口内继续运行。
+ * 原生页出场前调用返回的函数，WebView 回到 H5 层（搬走时留有快照，出场动画、iOS 侧滑返回期间不会露空）。
  */
 export function coverTopLayer(): () => void {
-  if (Platform.OS !== 'android') return () => {};
   const cover = { depth: layers.length };
   covers.add(cover);
   void requireModule().setActiveHost(targetHostId());

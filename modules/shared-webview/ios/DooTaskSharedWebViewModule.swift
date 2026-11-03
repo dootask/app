@@ -272,7 +272,12 @@ final class SharedWebViewManager: NSObject, WKScriptMessageHandler, WKNavigation
     guard let webView, let target = targetHost() else { return }
     let (hostId, host) = target
     if webView.superview === host { return }
+    // 从 H5 层搬走时留截图占住画面：返回（含侧滑）时下层页面先露出来，WebView 要等出栈后才搬回
+    if let from = webView.superview as? SharedWebViewHostView, !from.isPark {
+      from.showSnapshot(of: webView)
+    }
     webView.removeFromSuperview()
+    host.clearSnapshot()
     webView.frame = host.bounds
     host.addSubview(webView)
     emit?("onAttach", ["hostId": hostId])
@@ -503,6 +508,25 @@ final class SharedWebViewHostView: ExpoView {
   public required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
     clipsToBounds = true
+  }
+
+  private var snapshot: UIView?
+
+  var isPark: Bool { hostId == parkHostId }
+
+  /** WebView 被搬走时用截图占住画面；须在仍处于窗口内时调用，否则截不到内容 */
+  func showSnapshot(of webView: UIView) {
+    guard webView.window != nil, let image = webView.snapshotView(afterScreenUpdates: false) else { return }
+    clearSnapshot()
+    image.frame = bounds
+    image.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    addSubview(image)
+    snapshot = image
+  }
+
+  func clearSnapshot() {
+    snapshot?.removeFromSuperview()
+    snapshot = nil
   }
 
   func setHostId(_ id: String) {

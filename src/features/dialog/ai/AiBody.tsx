@@ -10,6 +10,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { UserAvatar } from '../../../ui/Avatar';
 import { Icon } from '../../../ui/Icon';
+import { ShimmerText } from '../../../ui/ShimmerText';
 import { t } from '../../../ui/i18n';
 import { useKeepTop } from '../../../../packages/chat-ui/src';
 import { type Colors, inputTypography, monoFont, pressed, radius, spacing, typography } from '../../../ui/tokens';
@@ -102,10 +103,10 @@ function StatusLine({ status, showTips, ctx }: { status: AiBody['status']; showT
   else if (!showTips) text = t('正在处理...');
   return (
     <View style={styles.status}>
-      {status !== 'waiting_confirm' && <ActivityIndicator size="small" color={tone.muted} style={styles.statusSpinner} />}
-      <Animated.Text key={text} entering={FadeIn.duration(200)} style={[typography.footnote, styles.flex, { color: tone.muted }]} numberOfLines={1}>
-        {text}
-      </Animated.Text>
+      {/* 同网页：不用转圈（与工具行的转圈区分），文字流光表示仍在工作 */}
+      <Animated.View key={text} entering={FadeIn.duration(200)} style={styles.flex}>
+        <ShimmerText text={text} style={[typography.footnote, { color: tone.text }]} />
+      </Animated.View>
       {mine && actions && (
         <Pressable
           onPress={() => actions.stop(msgId)}

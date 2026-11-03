@@ -327,11 +327,14 @@
 
 路由参数 `{dialogId, msgId}`：`msgId` 为要定位的消息（搜索结果、消息链接、推送），没有时为 0。
 
-## Android：原生页盖住时 WebView 冻结
+## 原生页盖住时 WebView 冻结
 
-Android 上，WebView 所在的 H5 层被原生页盖住后，页面脱离窗口，WebView 停止运行，通道也随之失效。
+WebView 所在的 H5 层被原生页盖住后，页面脱离窗口：
+- Android：WebView 停止运行，通道也随之失效
+- iOS：不再绘制（requestAnimationFrame 不触发）、计时器被限流、网页进程可能被挂起，AI 流式回复卡住后一下子冒出来
 
 处理方式：
-- 原生页入场动画结束后调用 `coverTopLayer()`（`useCoverTopLayer` hook），WebView 挪到 park 宿主，保持在窗口里继续运行
+- 原生页入场时调用 `coverTopLayer()`（`useCoverTopLayer` hook），WebView 挪到 park 宿主，保持在窗口里继续运行。Android 在入场动画结束后挪；iOS 在动画开始时挪，因为动画结束后下层已移出窗口、截不到图
+- 从 H5 层挪走时原生在原位贴截图，出场动画与 iOS 侧滑返回期间下层不露空
 - 原生页出场前（`beforeRemove`）挪回 H5 层
 - 判断 WebView 该在哪个宿主时（`targetHostId()`），只要有覆盖记录的层数等于当前 H5 层数，就停在 park

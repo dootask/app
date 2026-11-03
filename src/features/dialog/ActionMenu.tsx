@@ -187,6 +187,8 @@ export function ActionMenu({ request, colors, blurTarget, onClose }: {
 
   const barWidth = Math.min((reactions ? reactions.emojis.length + 1 : 0) * EMOJI_CELL + BAR_PAD * 2, screenWidth - MARGIN * 2);
   const card = { backgroundColor: colors.surface };
+  // 浅色下与白色消息气泡、深色下与深色背景都容易混在一起：阴影之外再描一圈细边（画在里层，不占内容高度）
+  const menuBorder = { borderColor: colors.separator };
 
   return (
     <View
@@ -227,38 +229,36 @@ export function ActionMenu({ request, colors, blurTarget, onClose }: {
             </Animated.View>
           )}
           {allEmojis ? (
-            <Animated.ScrollView
-              style={[styles.menu, card, side(gridWidth), { top: menuTop, width: gridWidth, height: menuHeight }]}
-              contentContainerStyle={styles.grid}
-            >
-              {EMOJIS.map(emojiCell)}
-            </Animated.ScrollView>
+            <View style={[styles.menu, card, side(gridWidth), { top: menuTop, width: gridWidth, height: menuHeight }]}>
+              <ScrollView style={[styles.menuScroll, menuBorder]} contentContainerStyle={styles.grid}>
+                {EMOJIS.map(emojiCell)}
+              </ScrollView>
+            </View>
           ) : (
-            <Animated.ScrollView
-              style={[styles.menu, card, side(MENU_WIDTH), { top: menuTop, width: MENU_WIDTH, height: menuHeight, transformOrigin: menuOrigin }, popStyle]}
-              scrollEnabled={menuHeight < contentHeight}
-              showsVerticalScrollIndicator={false}
-            >
-              {groups.map((group, groupIndex) => (
-                <Fragment key={group[0]?.key ?? groupIndex}>
-                  {groupIndex > 0 && <View style={{ height: GROUP_GAP, backgroundColor: colors.fill }} />}
-                  {group.map((item) => (
-                    <Pressable
-                      key={item.key}
-                      onPress={() => select(item)}
-                      style={({ pressed: down }) => [styles.item, down && { backgroundColor: colors.fillPressed }]}
-                    >
-                      {!!item.dot && <View style={[styles.dot, { backgroundColor: item.dot }]} />}
-                      <Text style={[typography.callout, { flex: 1, color: item.danger ? colors.danger : colors.text }]} numberOfLines={1}>
-                        {item.label}
-                      </Text>
-                      {item.checked && <Icon icon={Check} color={colors.primaryText} size={20} />}
-                      {!!item.icon && <Icon icon={item.icon} color={item.danger ? colors.danger : colors.text2} size={20} />}
-                    </Pressable>
-                  ))}
-                </Fragment>
-              ))}
-            </Animated.ScrollView>
+            // 阴影画在外层：滚动视图会裁掉超出自身的部分，阴影放在它上面 iOS 上看不到
+            <Animated.View style={[styles.menu, card, side(MENU_WIDTH), { top: menuTop, width: MENU_WIDTH, height: menuHeight, transformOrigin: menuOrigin }, popStyle]}>
+              <ScrollView style={[styles.menuScroll, menuBorder]} scrollEnabled={menuHeight < contentHeight} showsVerticalScrollIndicator={false}>
+                {groups.map((group, groupIndex) => (
+                  <Fragment key={group[0]?.key ?? groupIndex}>
+                    {groupIndex > 0 && <View style={{ height: GROUP_GAP, backgroundColor: colors.fill }} />}
+                    {group.map((item) => (
+                      <Pressable
+                        key={item.key}
+                        onPress={() => select(item)}
+                        style={({ pressed: down }) => [styles.item, down && { backgroundColor: colors.fillPressed }]}
+                      >
+                        {!!item.dot && <View style={[styles.dot, { backgroundColor: item.dot }]} />}
+                        <Text style={[typography.callout, { flex: 1, color: item.danger ? colors.danger : colors.text }]} numberOfLines={1}>
+                          {item.label}
+                        </Text>
+                        {item.checked && <Icon icon={Check} color={colors.primaryText} size={20} />}
+                        {!!item.icon && <Icon icon={item.icon} color={item.danger ? colors.danger : colors.text2} size={20} />}
+                      </Pressable>
+                    ))}
+                  </Fragment>
+                ))}
+              </ScrollView>
+            </Animated.View>
           )}
         </>
       )}
@@ -273,6 +273,7 @@ const shadow = {
 const styles = StyleSheet.create({
   preview: { position: 'absolute', left: 0, right: 0 },
   menu: { position: 'absolute', borderRadius: radius.card, ...shadow },
+  menuScroll: { flex: 1, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
   dot: { width: 8, height: 8, borderRadius: 4 },
   item: { height: ITEM_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg },
   bar: { position: 'absolute', height: BAR_HEIGHT, flexDirection: 'row', alignItems: 'center', paddingHorizontal: BAR_PAD, borderRadius: radius.pill, ...shadow },
