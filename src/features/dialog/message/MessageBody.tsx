@@ -4,11 +4,13 @@ import {
   File, FileArchive, FileCode, FileImage, FileMusic, FileSpreadsheet, FileText, FileVideoCamera, MapPin, Pause, Play,
   Presentation, Video, X,
 } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useLayoutEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 
+import { useKeepTop } from '../../../../packages/chat-ui/src';
 import { Icon } from '../../../ui/Icon';
+import { TapPressable } from '../../../ui/TapPressable';
 import { t } from '../../../ui/i18n';
 import { tileColors, radius, spacing, typography } from '../../../ui/tokens';
 import { useDownloadProgress } from '../fileActions';
@@ -135,9 +137,11 @@ function WordChainBody({ body, tone, handlers, onWordChain }: {
   body: Extract<MsgBody, { kind: 'wordChain' }>; tone: BubbleTone; handlers?: RichHandlers; onWordChain?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const { ref: cardRef, expect, settle } = useKeepTop();
+  useLayoutEffect(() => settle(), [settle, expanded]);
   const fold = !expanded && body.entries.length > WORD_CHAIN_FOLD;
   return (
-    <View style={[styles.cardGap, styles.minCard]}>
+    <View ref={cardRef} style={[styles.cardGap, styles.minCard]}>
       <CardLabel tone={tone} text={t('接龙')} />
       <RichBlocks blocks={body.blocks} tone={tone} handlers={handlers} />
       {!!body.example && <Text style={[typography.subhead, { color: tone.muted }]}>{t('[example_label].例')} {body.example}</Text>}
@@ -145,12 +149,17 @@ function WordChainBody({ body, tone, handlers, onWordChain }: {
         <Text key={index} style={[typography.subhead, { color: tone.text }]}>{index + 1}. {entry}</Text>
       ))}
       {fold && (
-        <Text onPress={() => setExpanded(true)} style={[typography.subhead, { color: tone.link }]}>...{t('展开')}...</Text>
+        <Text
+          onPress={() => {
+            expect();
+            setExpanded(true);
+          }}
+          style={[typography.subhead, { color: tone.link }]}>...{t('展开')}...</Text>
       )}
       {!!onWordChain && (
-        <Pressable onPress={onWordChain} style={({ pressed }) => [styles.chainButton, { backgroundColor: tone.overlay }, pressed && { opacity: 0.7 }]}>
+        <TapPressable onPress={onWordChain} style={({ pressed }) => [styles.chainButton, { backgroundColor: tone.overlay }, pressed && { opacity: 0.7 }]}>
           <Text style={[typography.subhead, { color: tone.text }]}>{t('参与接龙')}</Text>
-        </Pressable>
+        </TapPressable>
       )}
     </View>
   );

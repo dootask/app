@@ -1,12 +1,14 @@
+import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import type { LucideIcon } from 'lucide-react-native';
 import { Check, Plus } from 'lucide-react-native';
-import { Fragment, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useKeyboardState } from 'react-native-keyboard-controller';
-import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { Easing, interpolate, runOnJS, useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAppTheme } from '../../bridge/messages/theme';
 import { Icon } from '../../ui/Icon';
 import { pressed, radius, spacing, typography, type Colors } from '../../ui/tokens';
 import { EMOJIS } from './parts';
@@ -40,7 +42,7 @@ export interface MenuRequest {
   inset: number;
   /** 分组的菜单项，组间加粗分隔 */
   groups: MenuItem[][];
-  /** 长按消息时浮起的消息，按 anchor 的位置重画；有它时背景压暗，消息被推到能放下菜单的位置 */
+  /** 长按消息时浮起的消息，按 anchor 的位置重画；有它时背景压暗，消息被推到能在下方放下菜单的位置（太高时上半截移出屏幕） */
   preview?: ReactNode;
   /** 浮起的消息上方的表情条；mine 为自己已回应的（高亮，再点即取消） */
   reactions?: { emojis: string[]; mine: string[]; onPick: (symbol: string) => void };
@@ -57,13 +59,28 @@ const GAP = spacing.sm;
 const MARGIN = spacing.sm;
 /** 消息太高时菜单最少给它留出的可见高度 */
 const MIN_PREVIEW = 64;
-const SPRING = { damping: 26, stiffness: 260 };
+/** 打开：消息浮起移到新位置、菜单从消息一侧展开，同一条减速曲线，不过冲 */
+const OPEN_TIMING = { duration: 300, easing: Easing.bezier(0.25, 1, 0.5, 1) };
+/** 关闭：原路收回 */
+const CLOSE_TIMING = { duration: 200, easing: Easing.bezier(0.4, 0, 0.2, 1) };
+/** 菜单与表情条展开前的缩放 */
+const MENU_FROM = 0.4;
 
 /**
  * 紧凑菜单浮层：长按消息（表情条 + 浮起的消息 + 压暗背景 + 菜单）、长按发送按钮（只有菜单）共用
  * 点空白处或系统返回键关闭；选中一项先关闭再执行
  */
-export function ActionMenu({ request, colors, onClose }: { request: MenuRequest; colors: Colors; onClose: () => void }) {
+const AnimatedBlurView = Animated.createAnimatedComponent(BlurView);
+/** 浮起消息时背景的模糊强度（随弹出进度从 0 到它） */
+const BLUR_INTENSITY = 40;
+
+/**
+ * blurTarget：Android 上要模糊的内容（BlurTargetView，须与菜单同级而非祖先）；iOS 直接模糊下层，不用传
+ */
+export function ActionMenu({ request, colors, blurTarget, onClose }: {
+  request: MenuRequest; colors: Colors; blurTarget?: RefObject<ComponentRef<typeof View> | null>; onClose: () => void;
+}) {
+  const { themeName } = useAppTheme();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   // 键盘盖在页面之上：菜单只能放在键盘以上
@@ -73,19 +90,31 @@ export function ActionMenu({ request, colors, onClose }: { request: MenuRequest;
   /** 表情条点了「更多」：菜单换成全部表情 */
   const [allEmojis, setAllEmojis] = useState(false);
 
+  // 0 → 1：消息从原位移到新位置并轻微放大，表情条与菜单跟着它从消息一侧展开；关闭时原路收回
+  const progress = useSharedValue(0);
+  const closing = useRef(false);
+  const afterClose = useRef<(() => void) | undefined>(undefined);
+  const finish = useCallback(() => {
+    onClose();
+    afterClose.current?.();
+  }, [onClose]);
+  /** 收回动画结束后关闭，再执行 after（选中的菜单项） */
+  const close = useCallback((after?: () => void) => {
+    if (closing.current) return;
+    closing.current = true;
+    afterClose.current = after;
+    progress.set(withTiming(0, CLOSE_TIMING, (done) => {
+      if (done) runOnJS(finish)();
+    }));
+  }, [progress, finish]);
+
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      onClose();
+      close();
       return true;
     });
     return () => sub.remove();
-  }, [onClose]);
-
-  const lift = useSharedValue(1);
-  useEffect(() => {
-    if (request.preview) lift.value = withSpring(1.02, SPRING);
-  }, [lift, request.preview]);
-  const previewStyle = useAnimatedStyle(() => ({ transform: [{ scale: lift.value }] }));
+  }, [close]);
 
   const { anchor, groups, reactions } = request;
   const top = anchor.y - (rootY ?? 0);
@@ -103,12 +132,15 @@ export function ActionMenu({ request, colors, onClose }: { request: MenuRequest;
 
   let shift = 0;
   let menuTop: number;
+  let barTop = 0;
   if (request.preview) {
-    // 菜单放在消息下方、表情条放在上方，放不下时推动消息；消息比屏幕还高时让菜单盖住它的下半截
+    // 菜单放在消息下方，不盖住消息：放不下时把消息往上推，太高的消息上半截移出屏幕。
+    // 表情条放在消息上方；消息顶到屏幕上沿时表情条压在消息上
     const lowest = maxBottom - menuHeight - GAP - anchor.height;
-    const previewTop = Math.max(minTop + above, Math.min(top, lowest));
+    const previewTop = Math.min(top, lowest) < minTop + above && minTop + above <= lowest ? minTop + above : Math.min(top, lowest);
     shift = previewTop - top;
-    menuTop = Math.min(previewTop + anchor.height + GAP, maxBottom - menuHeight);
+    menuTop = previewTop + anchor.height + GAP;
+    barTop = Math.max(minTop, previewTop - GAP - BAR_HEIGHT);
   } else {
     // 不动锚点：下方放得下放下方，否则放上方
     menuTop = top + anchor.height + GAP + menuHeight <= maxBottom ? top + anchor.height + GAP : top - GAP - menuHeight;
@@ -121,14 +153,8 @@ export function ActionMenu({ request, colors, onClose }: { request: MenuRequest;
     return request.align === 'left' ? { left: offset } : { right: offset };
   };
 
-  const select = (item: MenuItem) => {
-    onClose();
-    item.onPress();
-  };
-  const pick = (symbol: string) => {
-    onClose();
-    reactions?.onPick(symbol);
-  };
+  const select = (item: MenuItem) => close(item.onPress);
+  const pick = (symbol: string) => close(() => reactions?.onPick(symbol));
   const showAll = () => {
     Haptics.selectionAsync().catch(() => {});
     setAllEmojis(true);
@@ -142,27 +168,54 @@ export function ActionMenu({ request, colors, onClose }: { request: MenuRequest;
     </Pressable>
   );
 
+  useEffect(() => {
+    if (rootY !== null && !closing.current) progress.set(withTiming(1, OPEN_TIMING));
+  }, [progress, rootY]);
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.get() }));
+  // 模糊不能靠透明度渐变（iOS 的模糊视图半透明时不模糊），改强度
+  const blurProps = useAnimatedProps(() => ({ intensity: progress.get() * BLUR_INTENSITY }));
+  const previewStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: (1 - progress.get()) * -shift }, { scale: 1 + progress.get() * 0.02 }],
+  }));
+  // 跟着消息一起移动，从贴着消息的那一侧展开
+  const popStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.get(), [0, 0.5], [0, 1], 'clamp'),
+    transform: [{ translateY: (1 - progress.get()) * -shift }, { scale: MENU_FROM + (1 - MENU_FROM) * progress.get() }],
+  }));
+  const horizontal = request.align;
+  const menuOrigin = `${horizontal} ${menuTop >= top + anchor.height ? 'top' : 'bottom'}`;
+
   const barWidth = Math.min((reactions ? reactions.emojis.length + 1 : 0) * EMOJI_CELL + BAR_PAD * 2, screenWidth - MARGIN * 2);
   const card = { backgroundColor: colors.surface };
 
   return (
-    <Animated.View
+    <View
       ref={rootRef}
       style={StyleSheet.absoluteFill}
-      entering={FadeIn.duration(150)}
-      exiting={FadeOut.duration(120)}
       onLayout={() => rootRef.current?.measureInWindow((_x, y) => setRootY(y))}
     >
-      <Pressable style={[StyleSheet.absoluteFill, request.preview ? { backgroundColor: colors.overlay } : null]} onPress={onClose} />
+      {request.preview && (
+        <AnimatedBlurView
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+          tint={themeName === 'dark' ? 'dark' : 'light'}
+          blurTarget={blurTarget}
+          blurMethod="dimezisBlurViewSdk31Plus"
+          animatedProps={blurProps}
+        />
+      )}
+      <Animated.View style={[StyleSheet.absoluteFill, request.preview ? { backgroundColor: colors.menuScrim } : null, scrimStyle]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => close()} />
+      </Animated.View>
       {rootY !== null && (
         <>
           {request.preview && (
-            <Animated.View pointerEvents="none" style={[styles.preview, { top: top + shift, transformOrigin: request.align }, previewStyle]}>
+            <Animated.View pointerEvents="none" style={[styles.preview, { top: top + shift, transformOrigin: `${horizontal} bottom` }, previewStyle]}>
               {request.preview}
             </Animated.View>
           )}
           {reactions && (
-            <View style={[styles.bar, card, side(barWidth), { top: top + shift - GAP - BAR_HEIGHT, width: barWidth }]}>
+            <Animated.View style={[styles.bar, card, side(barWidth), { top: barTop, width: barWidth, transformOrigin: `${horizontal} bottom` }, popStyle]}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.barContent}>
                 {reactions.emojis.map(emojiCell)}
               </ScrollView>
@@ -171,33 +224,29 @@ export function ActionMenu({ request, colors, onClose }: { request: MenuRequest;
                   <Icon icon={Plus} color={colors.text2} size={20} />
                 </View>
               </Pressable>
-            </View>
+            </Animated.View>
           )}
           {allEmojis ? (
-            <ScrollView
+            <Animated.ScrollView
               style={[styles.menu, card, side(gridWidth), { top: menuTop, width: gridWidth, height: menuHeight }]}
               contentContainerStyle={styles.grid}
             >
               {EMOJIS.map(emojiCell)}
-            </ScrollView>
+            </Animated.ScrollView>
           ) : (
-            <ScrollView
-              style={[styles.menu, card, side(MENU_WIDTH), { top: menuTop, width: MENU_WIDTH, height: menuHeight }]}
+            <Animated.ScrollView
+              style={[styles.menu, card, side(MENU_WIDTH), { top: menuTop, width: MENU_WIDTH, height: menuHeight, transformOrigin: menuOrigin }, popStyle]}
               scrollEnabled={menuHeight < contentHeight}
               showsVerticalScrollIndicator={false}
             >
               {groups.map((group, groupIndex) => (
                 <Fragment key={group[0]?.key ?? groupIndex}>
-                  {groupIndex > 0 && <View style={{ height: GROUP_GAP, backgroundColor: colors.bg }} />}
-                  {group.map((item, index) => (
+                  {groupIndex > 0 && <View style={{ height: GROUP_GAP, backgroundColor: colors.fill }} />}
+                  {group.map((item) => (
                     <Pressable
                       key={item.key}
                       onPress={() => select(item)}
-                      style={({ pressed: down }) => [
-                        styles.item,
-                        down && { backgroundColor: colors.fillPressed },
-                        index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator },
-                      ]}
+                      style={({ pressed: down }) => [styles.item, down && { backgroundColor: colors.fillPressed }]}
                     >
                       {!!item.dot && <View style={[styles.dot, { backgroundColor: item.dot }]} />}
                       <Text style={[typography.callout, { flex: 1, color: item.danger ? colors.danger : colors.text }]} numberOfLines={1}>
@@ -209,11 +258,11 @@ export function ActionMenu({ request, colors, onClose }: { request: MenuRequest;
                   ))}
                 </Fragment>
               ))}
-            </ScrollView>
+            </Animated.ScrollView>
           )}
         </>
       )}
-    </Animated.View>
+    </View>
   );
 }
 

@@ -7,9 +7,11 @@ import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from './Icon';
+import { t } from './i18n';
 import { pressed, radius, spacing, typography, useColors } from './tokens';
 
-const SPRING = { damping: 26, stiffness: 260 };
+/** 弹出与拖动回弹：临界阻尼，不过冲（同 iOS 系统抽屉） */
+const SPRING = { duration: 450, dampingRatio: 1 };
 /** 关闭时先滑出再卸载 */
 const CLOSE_DURATION = 200;
 /** 下拉超过这个距离或速度即关闭 */
@@ -24,15 +26,16 @@ export interface SheetControl {
 }
 
 /**
- * 底部弹窗（docs/native-ui-spec.md §5）：拖拽条、居中标题、右上角圆形 ×，下拉或点遮罩、系统返回键关闭
+ * 底部弹窗（docs/native-ui-spec.md §5）：拖拽条、居中标题，下拉或点遮罩、系统返回键关闭
+ * 顶栏：有确认操作（right）时左上「取消」、右上确认；只是查看或选一下就关的弹窗右上角为圆形 ×
  * 盖在页面之上的浮层（不是新页面），由使用方按条件渲染；键盘弹出时整体抬到键盘上方
  * children 可以是函数，拿到 close 在操作完成后关闭
  */
 export function BottomSheet({ title, left, right, onClose, children, fill }: {
   title: string;
-  /** 标题左侧的操作 */
+  /** 标题左侧的操作，替换默认的「取消」（如二级页的返回） */
   left?: ReactNode;
-  /** × 左侧的主操作（如「完成」）；函数形式拿到 close，操作完成后关闭 */
+  /** 右上角的确认操作（如「发送」「完成」），有它时不显示 ×；函数形式拿到 close，操作完成后关闭 */
   right?: ReactNode | ((control: SheetControl) => ReactNode);
   onClose: () => void;
   children: ReactNode | ((control: SheetControl) => ReactNode);
@@ -120,13 +123,22 @@ export function BottomSheet({ title, left, right, onClose, children, fill }: {
           <View collapsable={false}>
             <View style={[styles.grabber, { backgroundColor: colors.text4 }]} />
             <View style={styles.bar}>
-              <View style={styles.side}>{left}</View>
+              <View style={styles.side}>
+                {left ?? (!!right && (
+                  <Pressable onPress={close} hitSlop={8} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
+                    <Text style={[typography.callout, { color: colors.text2 }]}>{t('取消')}</Text>
+                  </Pressable>
+                ))}
+              </View>
               <Text style={[typography.title2, styles.title, { color: colors.text }]} numberOfLines={1}>{title}</Text>
               <View style={[styles.side, styles.sideRight]}>
-                {typeof right === 'function' ? right({ close }) : right}
-                <Pressable onPress={close} hitSlop={10} style={({ pressed: down }) => [styles.close, { backgroundColor: colors.fill }, down && { opacity: pressed.iconOpacity }]}>
-                  <Icon icon={X} color={colors.text2} size={18} />
-                </Pressable>
+                {right
+                  ? (typeof right === 'function' ? right({ close }) : right)
+                  : (
+                    <Pressable onPress={close} hitSlop={10} style={({ pressed: down }) => [styles.close, { backgroundColor: colors.fill }, down && { opacity: pressed.iconOpacity }]}>
+                      <Icon icon={X} color={colors.text2} size={18} />
+                    </Pressable>
+                  )}
               </View>
             </View>
           </View>
@@ -148,7 +160,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   grabber: { alignSelf: 'center', width: 36, height: 5, borderRadius: 2.5, marginTop: spacing.sm },
-  bar: { flexDirection: 'row', alignItems: 'center', height: 48, paddingHorizontal: spacing.page },
+  // 标题与内容之间留出空白，不贴着
+  bar: { flexDirection: 'row', alignItems: 'center', height: 48, paddingHorizontal: spacing.page, marginBottom: spacing.sm },
   side: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   sideRight: { justifyContent: 'flex-end', gap: spacing.md },
   title: { flexShrink: 1, textAlign: 'center' },

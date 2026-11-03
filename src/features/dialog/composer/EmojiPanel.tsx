@@ -9,7 +9,7 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
-import { pressed, radius, spacing, typography, type Colors } from '../../../ui/tokens';
+import { type Colors, inputTypography, pressed, radius, spacing, typography } from '../../../ui/tokens';
 import { loadEmojis, loadEmoticons, matchEmoticons, quickKeyword, searchStickers, type Emoticon, type EmojiCategory, type EmoticonPack } from './emojiData';
 
 export const EMOJI_TEXTS = ['搜索表情', '没有搜索到任何表情', '加载失败', '删除'] as const;
@@ -162,7 +162,7 @@ export function StickerSearchSheet({ colors, onPick, onClose }: { colors: Colors
             returnKeyType="search"
             placeholder={t('搜索表情')}
             placeholderTextColor={colors.text3}
-            style={[typography.body, styles.searchInput, { backgroundColor: colors.fill, color: colors.text }]}
+            style={[inputTypography.body, styles.searchInput, { backgroundColor: colors.fill, color: colors.text }]}
           />
           {result?.key !== keyword
             ? <ActivityIndicator style={styles.placeholder} color={colors.text3} />

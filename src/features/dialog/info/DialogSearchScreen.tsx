@@ -1,14 +1,13 @@
 import { router } from 'expo-router';
-import { Search } from 'lucide-react-native';
+import { Search, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Avatar, userAvatarColor } from '../../../ui/Avatar';
+import { UserAvatar } from '../../../ui/Avatar';
 import { Icon } from '../../../ui/Icon';
 import { t, useTranslations } from '../../../ui/i18n';
-import { PageHeader } from '../../../ui/PageHeader';
-import { radius, spacing, typography, useColors, type Colors } from '../../../ui/tokens';
+import { type Colors, inputTypography, pressed, radius, spacing, typography, useColors } from '../../../ui/tokens';
 import { useCoverTopLayer } from '../../shared-webview/useCoverTopLayer';
 import { formatDay, formatTime } from '../parts';
 import { dialogInfoApi as api, type SearchedMsg } from './api';
@@ -23,6 +22,7 @@ const LEAD = 12;
 
 /**
  * 会话内搜索：边输边搜，高亮关键词，点结果回会话页定位
+ * 不要标题栏：顶部只有搜索框和右侧圆形 ×（与全局搜索一致）
  */
 export function DialogSearchScreen({ dialogId }: { dialogId: number }) {
   useTranslations(TEXTS);
@@ -54,18 +54,27 @@ export function DialogSearchScreen({ dialogId }: { dialogId: number }) {
 
   return (
     <View style={[styles.page, { backgroundColor: colors.bg }]}>
-      <PageHeader title={t('搜索消息')} colors={colors} onBack={() => router.back()} />
-      <View style={[styles.searchBox, { backgroundColor: colors.fill }]}>
-        <Icon icon={Search} color={colors.text3} size={18} />
-        <TextInput
-          value={input}
-          onChangeText={setInput}
-          autoFocus
-          returnKeyType="search"
-          placeholder={t('搜索消息')}
-          placeholderTextColor={colors.text3}
-          style={[typography.body, styles.input, { color: colors.text }]}
-        />
+      <View style={[styles.header, { paddingTop: insets.top + spacing.xs, backgroundColor: colors.surface }]}>
+        <View style={[styles.searchBox, { backgroundColor: colors.fill }]}>
+          <Icon icon={Search} color={colors.text3} size={18} />
+          <TextInput
+            value={input}
+            onChangeText={setInput}
+            autoFocus
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+            placeholder={t('搜索消息')}
+            placeholderTextColor={colors.text3}
+            style={[inputTypography.body, styles.input, { color: colors.text }]}
+          />
+        </View>
+        <Pressable
+          onPress={() => router.back()}
+          hitSlop={10}
+          style={({ pressed: down }) => [styles.close, { backgroundColor: colors.fill }, down && { opacity: pressed.iconOpacity }]}
+        >
+          <Icon icon={X} color={colors.text2} size={18} />
+        </Pressable>
       </View>
       {!key ? null : error ? (
         <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>
@@ -88,7 +97,7 @@ export function DialogSearchScreen({ dialogId }: { dialogId: number }) {
 function ResultRow({ item, search, colors, onPress }: { item: SearchedMsg; search: string; colors: Colors; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}>
-      <Avatar key={item.userimg} uri={item.userimg} name={item.nickname} color={userAvatarColor(item.userid)} size={40} />
+      <UserAvatar userid={item.userid} uri={item.userimg} name={item.nickname} bot={item.bot} size={40} />
       <View style={[styles.rowMain, { borderBottomColor: colors.separator }]}>
         <View style={styles.rowHead}>
           <Text style={[typography.footnote, styles.name, { color: colors.text3 }]} numberOfLines={1}>{item.nickname}</Text>
@@ -117,8 +126,10 @@ function Highlighted({ text, search, colors }: { text: string; search: string; c
 const styles = StyleSheet.create({
   page: { flex: 1 },
   placeholder: { marginTop: spacing.xxl * 2, textAlign: 'center' },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.page, marginVertical: spacing.sm, paddingHorizontal: spacing.md, minHeight: 40, borderRadius: radius.block },
-  input: { flex: 1, paddingVertical: spacing.xs },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.page, paddingBottom: spacing.sm },
+  searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, height: 40, borderRadius: radius.pill },
+  input: { flex: 1, paddingVertical: 0 },
+  close: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', gap: spacing.md, paddingLeft: spacing.page, paddingTop: spacing.md },
   rowMain: { flex: 1, gap: 2, paddingRight: spacing.page, paddingBottom: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth },
   rowHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

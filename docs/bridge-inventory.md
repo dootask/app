@@ -45,7 +45,7 @@
 | setPageBackPressed({pageName}, cb) | 按下 Android 返回键时调用 cb（可多次触发） | Back.vue 用它拦截首页返回 | ✅ C |
 | goDesktop() | — | Android 退到桌面（moveTaskToBack），iOS 忽略 | ✅ X1（`src/native/register.ts`，首页导入 native 后注册，待实机验证） |
 | alert(object, cb) | `{title, message, button, cancelable?}` 或标题字符串 → cb(null) | 原生 Alert；取消只释放回调 | ✅ X1 |
-| toast(object) | `{message, gravity?}` 或字符串 | Android 用 ToastAndroid，iOS 用轻量浮层 | ✅ X1（ToastHost 已挂到根布局 `src/app/_layout.tsx`） |
+| toast(object) | `{message, type?, duration?, long?, gravity?}` 或字符串；type 为 success / error / warning / info | sonner-native，两端同一样式；网页 `$A.messageSuccess / Info / Warning / Error` 在 App 里经此显示 | ✅ X1（ToastHost 已挂到根布局 `src/app/_layout.tsx`） |
 | openWeb(url) | — | 用系统浏览器打开 | ✅ X1 |
 | keepScreenOn() / keepScreenOff() | — | expo-keep-awake | ✅ X1 |
 | keyboardHide() | — | Keyboard.dismiss + WebView blur | ✅ X1 |

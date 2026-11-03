@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../ui/Icon';
 import { t, useTranslations } from '../../ui/i18n';
 import { PageHeader } from '../../ui/PageHeader';
-import { radius, spacing, typography, useColors } from '../../ui/tokens';
+import { inputTypography, radius, spacing, typography, useColors } from '../../ui/tokens';
 import { openMediaPreview } from '../media';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
 import { shellRequest } from '../shared-webview/shellRpc';
@@ -92,7 +92,7 @@ export function LongTextScreen({ id }: { id: number }) {
             returnKeyType="search"
             submitBehavior="submit"
             onSubmitEditing={() => step(1)}
-            style={[typography.body, styles.findInput, { backgroundColor: colors.fill, color: colors.text }]}
+            style={[inputTypography.body, styles.findInput, { backgroundColor: colors.fill, color: colors.text }]}
           />
           {searched && (
             <Text style={[typography.footnote, { color: colors.text3 }]}>

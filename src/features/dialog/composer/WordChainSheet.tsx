@@ -6,7 +6,7 @@ import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
-import { radius, spacing, typography, type Colors } from '../../../ui/tokens';
+import { type Colors, inputTypography, radius, spacing, typography } from '../../../ui/tokens';
 import type { WordChainEntry } from '../message/types';
 
 export const WORD_CHAIN_TEXTS = [
@@ -48,7 +48,7 @@ export function WordChainSheet({ msgId, userId, creatorName, colors, load, onSen
         { id: now + 1, type: 'text', userid: userId, text: data.nickname },
       ]);
     }).catch((error: unknown) => {
-      showToast({ message: (error instanceof Error && error.message) || t('加载失败') });
+      showToast({ message: (error instanceof Error && error.message) || t('加载失败'), type: 'error' });
       onClose();
     });
   }, [msgId, userId, load, onClose]);
@@ -70,7 +70,7 @@ export function WordChainSheet({ msgId, userId, creatorName, colors, load, onSen
     const unique = list.filter((item, index) => (item.text || item.type !== 'case') && list.findIndex((other) => other.text === item.text) === index);
     setSending(true);
     onSend(msgId, text, unique).then(close).catch((error: unknown) => {
-      showToast({ message: (error instanceof Error && error.message) || t('发送失败') });
+      showToast({ message: (error instanceof Error && error.message) || t('发送失败'), type: 'error' });
       setSending(false);
     });
   };
@@ -143,7 +143,7 @@ function Row({ label, value, placeholder, editable, colors, onChange }: {
         editable={editable}
         placeholder={placeholder}
         placeholderTextColor={colors.text3}
-        style={[typography.body, styles.rowInput, { color: editable ? colors.text : colors.text2 }]}
+        style={[inputTypography.body, styles.rowInput, { color: editable ? colors.text : colors.text2 }]}
       />
     </View>
   );

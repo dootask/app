@@ -1,5 +1,5 @@
 import { Check, Forward, MessagesSquare, SquarePlus, Star, type LucideIcon } from 'lucide-react-native';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { runOnJS, useSharedValue } from 'react-native-reanimated';
@@ -22,46 +22,67 @@ interface RowRect {
   bottom: number;
 }
 
+/** 已选的消息；null 为不在多选中 */
+interface SelectionStore {
+  get: () => number[] | null;
+  set: (ids: number[] | null) => void;
+  subscribe: (listener: () => void) => () => void;
+}
+
+function createSelectionStore(): SelectionStore {
+  let ids: number[] | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => ids,
+    set: (next) => {
+      ids = next;
+      listeners.forEach((listener) => listener());
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
 /**
- * 多选状态：点选、从勾选框拖动连续勾选。拖动时先量好屏幕上的行，并锁住列表滚动
+ * 多选状态：点选、从勾选框拖动连续勾选。拖动时先量好屏幕上的行，并锁住列表滚动。
+ * 已选放在页面状态之外，每行只订阅自己选没选上：勾一条只重画这一行，不连带整个列表
  */
 export function useMsgSelection(onEnter: () => void) {
-  const [ids, setIds] = useState<number[] | null>(null);
-  const idsRef = useRef(ids);
-  useLayoutEffect(() => {
-    idsRef.current = ids;
-  }, [ids]);
+  const [store] = useState(createSelectionStore);
+  const ids = useSyncExternalStore(store.subscribe, store.get);
   const rows = useRef(new Map<number, ViewRef>());
   const scrollLock = useSharedValue(false);
   const drag = useRef<{ anchor: number; base: number[]; adding: boolean; rects: RowRect[]; y: number | null } | null>(null);
 
   const enter = useCallback((id: number) => {
     onEnter();
-    setIds([id]);
-  }, [onEnter]);
-  const exit = useCallback(() => setIds(null), []);
+    store.set([id]);
+  }, [onEnter, store]);
+  const exit = useCallback(() => store.set(null), [store]);
 
   // 返回键先退出多选
   const active = ids !== null;
   useEffect(() => {
     if (!active) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setIds(null);
+      store.set(null);
       return true;
     });
     return () => sub.remove();
-  }, [active]);
+  }, [active, store]);
 
   const toggle = useCallback((id: number) => {
-    const current = idsRef.current ?? [];
+    const current = store.get() ?? [];
     if (current.includes(id)) {
-      setIds(current.filter((item) => item !== id));
+      store.set(current.filter((item) => item !== id));
     } else if (current.length >= MAX_SELECTED) {
       showToast({ message: t('最多选择(*)条消息', MAX_SELECTED) });
     } else {
-      setIds([...current, id]);
+      store.set([...current, id]);
     }
-  }, []);
+  }, [store]);
 
   const register = useCallback((id: number, view: ViewRef | null) => {
     if (view) rows.current.set(id, view);
@@ -78,17 +99,17 @@ export function useMsgSelection(onEnter: () => void) {
     if (to < 0 || from < 0) return;
     const range = rects.slice(Math.min(from, to), Math.max(from, to) + 1).map((rect) => rect.id);
     if (!adding) {
-      setIds(base.filter((id) => !range.includes(id)));
+      store.set(base.filter((id) => !range.includes(id)));
       return;
     }
     const added = range.filter((id) => !base.includes(id));
     const room = MAX_SELECTED - base.length;
     if (added.length > room) showToast({ message: t('最多选择(*)条消息', MAX_SELECTED) });
-    setIds([...base, ...added.slice(0, room)]);
-  }, []);
+    store.set([...base, ...added.slice(0, room)]);
+  }, [store]);
 
   const dragBegin = useCallback((anchor: number) => {
-    const base = idsRef.current ?? [];
+    const base = store.get() ?? [];
     const state = { anchor, base, adding: !base.includes(anchor), rects: [] as RowRect[], y: null as number | null };
     drag.current = state;
     scrollLock.set(true);
@@ -98,7 +119,7 @@ export function useMsgSelection(onEnter: () => void) {
       state.rects = rects.sort((a, b) => a.top - b.top);
       applyDrag();
     }).catch(() => {});
-  }, [applyDrag, scrollLock]);
+  }, [applyDrag, scrollLock, store]);
   const dragMove = useCallback((y: number) => {
     if (!drag.current) return;
     drag.current.y = y;
@@ -109,8 +130,12 @@ export function useMsgSelection(onEnter: () => void) {
     scrollLock.set(false);
   }, [scrollLock]);
 
-  const frame = useMemo(() => ({ toggle, register, dragBegin, dragMove, dragEnd }), [toggle, register, dragBegin, dragMove, dragEnd]);
-  return { ids, enter, exit, frame, scrollLock };
+  const isSelected = useCallback((id: number) => store.get()?.includes(id) ?? false, [store]);
+  const frame = useMemo(
+    () => ({ toggle, register, dragBegin, dragMove, dragEnd, subscribe: store.subscribe, isSelected }),
+    [toggle, register, dragBegin, dragMove, dragEnd, store, isSelected],
+  );
+  return { ids, active, enter, exit, frame, scrollLock };
 }
 
 type FrameHandlers = ReturnType<typeof useMsgSelection>['frame'];
@@ -118,16 +143,16 @@ type FrameHandlers = ReturnType<typeof useMsgSelection>['frame'];
 /**
  * 每条消息的外框：多选时左侧出勾选框，整行点按切换，消息本身不再响应触摸
  */
-export function SelectFrame({ id, selecting, selected, colors, handlers, children }: {
+export function SelectFrame({ id, selecting, colors, handlers, children }: {
   /** 可以选的消息 id；系统消息等不可选的为空 */
   id?: number;
   selecting: boolean;
-  selected: boolean;
   colors: Colors;
   handlers: FrameHandlers;
   children: ReactNode;
 }) {
-  const { register, toggle } = handlers;
+  const { register, toggle, subscribe, isSelected } = handlers;
+  const selected = useSyncExternalStore(subscribe, () => id !== undefined && isSelected(id));
   const selectable = selecting && id !== undefined;
   return (
     <Pressable
@@ -188,7 +213,7 @@ export function SelectionBar({ count, canNewTask, colors, onForward, onMerge, on
   onNewTask: () => void;
 }) {
   return (
-    <View style={[styles.bar, { backgroundColor: colors.surface, borderTopColor: colors.separator }]}>
+    <View style={[styles.bar, { backgroundColor: colors.surface }]}>
       <BarButton icon={Forward} label={t('转发')} disabled={count === 0} colors={colors} onPress={onForward} />
       <BarButton icon={MessagesSquare} label={t('合并转发')} disabled={count === 0} colors={colors} onPress={onMerge} />
       <BarButton icon={Star} label={t('收藏')} disabled={count === 0} colors={colors} onPress={onFavorite} />
@@ -212,6 +237,6 @@ const styles = StyleSheet.create({
   content: { flex: 1, minWidth: 0 },
   checkCell: { width: 44, alignItems: 'center', justifyContent: 'center' },
   check: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  bar: { flexDirection: 'row', paddingVertical: spacing.xs, borderTopWidth: StyleSheet.hairlineWidth },
+  bar: { flexDirection: 'row', paddingVertical: spacing.xs },
   barButton: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 2 },
 });

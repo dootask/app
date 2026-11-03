@@ -8,7 +8,7 @@ import { t } from '../../../ui/i18n';
 import { radius, spacing, typography, type Colors } from '../../../ui/tokens';
 import type { ChatStyles } from '../parts';
 import type { LocalFile } from '../upload';
-import { PHOTO_STRIP_TEXTS, PhotoStrip } from './PhotoStrip';
+import { PHOTO_STRIP_HEIGHT, PHOTO_STRIP_TEXTS, PhotoStrip } from './PhotoStrip';
 
 export const MORE_TEXTS = ['相册', '拍摄', '文件', 'AI 生成', '发起投票', '发起接龙', '会议', '打电话', '匿名消息', ...PHOTO_STRIP_TEXTS] as const;
 
@@ -30,6 +30,17 @@ const ITEMS: { key: MoreSource; label: string; icon: LucideIcon }[] = [
 ];
 
 const BASE: MoreSource[] = ['library', 'camera', 'file'];
+
+const COLUMNS = 4;
+const TILE = 60;
+/** 入口一格的高度：图块 + 间距 + 一行说明 + 下方间距 */
+const CELL_HEIGHT = TILE + spacing.sm + (typography.caption.lineHeight ?? 0) + spacing.xl;
+
+/** 面板高度：一排最近照片 + 两排入口（只有一排时按一排），更多入口往下滚 */
+export function morePanelHeight(extraCount: number): number {
+  const rows = Math.min(2, Math.ceil((BASE.length + extraCount) / COLUMNS));
+  return PHOTO_STRIP_HEIGHT + spacing.xl + rows * CELL_HEIGHT;
+}
 
 function isExtra(key: MoreSource): key is MoreExtra {
   return !BASE.includes(key);
@@ -86,6 +97,6 @@ export function MorePanel({ colors, styles, extras, onPick, onPreviewPhotos, onS
 
 const panelStyles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: spacing.sm, paddingTop: spacing.xl },
-  cell: { width: '25%', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.xl },
-  tile: { width: 60, height: 60, borderRadius: radius.card, alignItems: 'center', justifyContent: 'center' },
+  cell: { width: `${100 / COLUMNS}%`, alignItems: 'center', gap: spacing.sm, marginBottom: spacing.xl },
+  tile: { width: TILE, height: TILE, borderRadius: radius.card, alignItems: 'center', justifyContent: 'center' },
 });

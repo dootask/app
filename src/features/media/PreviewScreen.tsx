@@ -162,7 +162,7 @@ function PictureMenu({ item, strings, onForward, onDismiss, onClose }: {
   const rows: { label: string; onPress: () => void }[] = [
     {
       label: strings.save,
-      onPress: run(() => saveToAlbum('preview', item.url).then(() => showToast({ message: strings.saved })).catch(() => showToast({ message: strings.saveFailed }))),
+      onPress: run(() => saveToAlbum('preview', item.url).then(() => showToast({ message: strings.saved, type: 'success' })).catch(() => showToast({ message: strings.saveFailed, type: 'error' }))),
     },
     { label: strings.share, onPress: run(() => shareFile('preview', item.url).catch(() => {})) },
   ];
@@ -179,7 +179,7 @@ function PictureMenu({ item, strings, onForward, onDismiss, onClose }: {
         onClose();
         Linking.openURL(code).catch(() => {});
       } else {
-        Clipboard.setStringAsync(code).then(() => showToast({ message: strings.copied })).catch(() => {});
+        Clipboard.setStringAsync(code).then(() => showToast({ message: strings.copied, type: 'success' })).catch(() => {});
       }
     }) });
   }

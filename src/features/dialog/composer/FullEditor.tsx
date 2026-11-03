@@ -11,7 +11,7 @@ import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
-import { radius, size, spacing, typography, type Colors } from '../../../ui/tokens';
+import { type Colors, inputTypography, radius, size, spacing, typography } from '../../../ui/tokens';
 import { shellRequest } from '../../shared-webview/shellRpc';
 import type { WebMember, WebMentionSection } from '../message/types';
 import { EMPTY_COMPOSE, type ComposeValue, type Mention, type MentionChar } from './compose';
@@ -95,7 +95,7 @@ export function FullEditor({ value, append, chars, title, edit, colors, userId, 
   const [formats, setFormats] = useState<Formats>({});
   const [query, setQuery] = useState<{ char: MentionChar; query: string } | null>(null);
   const [linking, setLinking] = useState(false);
-  const sections = useMentionSections({ query, userId, loadMembers, mentionSource });
+  const { sections, loading } = useMentionSections({ query, userId, loadMembers, mentionSource });
 
   // 进入时取一次页面与初始内容
   const [initial] = useState(() => ({ value, append }));
@@ -186,9 +186,9 @@ export function FullEditor({ value, append, chars, title, edit, colors, userId, 
           )}
           {!page && !failed && <ActivityIndicator style={styles.placeholder} color={colors.text3} />}
           {failed && <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>}
-          {query && sections.length > 0 && (
+          {query && (sections.length > 0 || loading) && (
             <View style={styles.picker}>
-              <MentionPicker sections={sections} char={query.char} colors={colors} onPick={(char, item) => call('mention', { char, id: item.id, name: item.name })} />
+              <MentionPicker sections={sections} loading={loading} char={query.char} colors={colors} onPick={(char, item) => call('mention', { char, id: item.id, name: item.name })} />
             </View>
           )}
         </View>
@@ -254,7 +254,7 @@ function LinkSheet({ colors, onSubmit, onClose }: { colors: Colors; onSubmit: (u
           keyboardType="url"
           placeholder={t('请输入完整的链接地址')}
           placeholderTextColor={colors.text3}
-          style={[typography.body, styles.input, { backgroundColor: colors.fill, color: colors.text }]}
+          style={[inputTypography.body, styles.input, { backgroundColor: colors.fill, color: colors.text }]}
         />
       </View>
     </BottomSheet>

@@ -3,11 +3,11 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Avatar, userAvatarColor } from '../../ui/Avatar';
+import { GroupAvatar, UserAvatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
-import { avatarColors, radius, spacing, typography, type Colors } from '../../ui/tokens';
+import { type Colors, inputTypography, radius, spacing, typography } from '../../ui/tokens';
 import type { ForwardTarget } from './useDialogSession';
 
 export const FORWARD_TEXTS = ['转发', '合并转发', '搜索', '留言', '关闭', '不显示原发送者信息', '最多选择(*)个会话', '暂无', '加载失败', '操作失败'] as const;
@@ -15,11 +15,6 @@ export const FORWARD_TEXTS = ['转发', '合并转发', '搜索', '留言', '关
 /** 服务端一次最多发往的会话数 */
 const MAX_TARGETS = 50;
 const SEARCH_DELAY = 300;
-
-function avatarColor({ id, group }: ForwardTarget): string {
-  if (!group) return userAvatarColor(Number(id.slice(2)));
-  return avatarColors.group[group as keyof typeof avatarColors.group] ?? avatarColors.group.default;
-}
 
 /**
  * 转发选择页：最近会话 + 搜索、多选，底部可写留言、开关原发送者
@@ -70,7 +65,7 @@ export function ForwardPicker({ merge, colors, loadTargets, onSubmit, onClose }:
   const submit = () => {
     setSending(true);
     onSubmit({ targets: selected, showSource: !hideSource, message: message.trim() }).catch((error: unknown) => {
-      showToast({ message: (error instanceof Error && error.message) || t('操作失败') });
+      showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
       setSending(false);
     });
   };
@@ -91,7 +86,7 @@ export function ForwardPicker({ merge, colors, loadTargets, onSubmit, onClose }:
           onChangeText={setKey}
           placeholder={t('搜索')}
           placeholderTextColor={colors.text3}
-          style={[typography.body, styles.search, { backgroundColor: colors.fill, color: colors.text }]}
+          style={[inputTypography.body, styles.search, { backgroundColor: colors.fill, color: colors.text }]}
         />
         {!list && !failed && <ActivityIndicator style={styles.placeholder} color={colors.text3} />}
         {failed && <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>}
@@ -109,7 +104,9 @@ export function ForwardPicker({ merge, colors, loadTargets, onSubmit, onClose }:
                   <View style={[styles.check, { borderColor: on ? colors.primary : colors.text4 }, on && { backgroundColor: colors.primary }]}>
                     {on && <Icon icon={Check} color="#FFFFFF" size={14} />}
                   </View>
-                  <Avatar key={item.avatar} uri={item.avatar} name={item.name} color={avatarColor(item)} size={40} />
+                  {item.group
+                    ? <GroupAvatar uri={item.avatar} groupType={item.group} size={40} />
+                    : <UserAvatar userid={Number(item.id.slice(2))} uri={item.avatar} name={item.name} bot={item.bot} size={40} />}
                   <Text style={[typography.body, styles.name, { color: colors.text }]} numberOfLines={1}>{item.name}</Text>
                 </Pressable>
               );
@@ -129,7 +126,7 @@ export function ForwardPicker({ merge, colors, loadTargets, onSubmit, onClose }:
               onChangeText={setMessage}
               placeholder={t('留言')}
               placeholderTextColor={colors.text3}
-              style={[typography.body, styles.message, { backgroundColor: colors.fill, color: colors.text }]}
+              style={[inputTypography.body, styles.message, { backgroundColor: colors.fill, color: colors.text }]}
             />
             <Pressable disabled={!canSend} onPress={submit} style={[styles.sendButton, { backgroundColor: canSend ? colors.primary : colors.fill }]}>
               {sending

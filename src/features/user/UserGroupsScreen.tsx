@@ -4,10 +4,10 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from '
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
-import { Avatar } from '../../ui/Avatar';
+import { GroupAvatar } from '../../ui/Avatar';
 import { t, useTranslations } from '../../ui/i18n';
 import { PageHeader } from '../../ui/PageHeader';
-import { avatarColors, radius, spacing, typography, useColors } from '../../ui/tokens';
+import { radius, spacing, typography, useColors } from '../../ui/tokens';
 import { GROUP_TYPE_TEXTS } from '../dialog/info/api';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
 import { userApi, type CommonGroup } from './api';
@@ -15,7 +15,7 @@ import { userApi, type CommonGroup } from './api';
 const TEXTS = [...Object.values(GROUP_TYPE_TEXTS), '我的群组', '共同群组', '暂无共同群组', '(*) 人', '操作失败', '加载失败'] as const;
 
 function failed(error: unknown) {
-  showToast({ message: (error instanceof Error && error.message) || t('操作失败') });
+  showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
 }
 
 /**
@@ -84,13 +84,7 @@ export function UserGroupsScreen({ userid, self }: { userid: number; self: boole
                 index === groups.length - 1 && styles.rowLast,
               ]}
             >
-              <Avatar
-                key={item.avatar}
-                uri={item.avatar}
-                name={item.name}
-                color={avatarColors.group[item.groupType as keyof typeof avatarColors.group] ?? avatarColors.group.default}
-                size={40}
-              />
+              <GroupAvatar uri={item.avatar} groupType={item.groupType} size={40} />
               <View style={[styles.rowMain, index > 0 && { borderTopColor: colors.separator, borderTopWidth: StyleSheet.hairlineWidth }]}>
                 <Text style={[typography.body, { color: colors.text }]} numberOfLines={1}>{item.name}</Text>
                 <Text style={[typography.footnote, { color: colors.text3 }]} numberOfLines={1}>

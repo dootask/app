@@ -1,8 +1,9 @@
 import { Image } from 'expo-image';
 import { Play, X } from 'lucide-react-native';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Icon } from '../../../ui/Icon';
+import { TapPressable } from '../../../ui/TapPressable';
 import { radius, spacing } from '../../../ui/tokens';
 import { useUploadProgress, type LocalFile } from '../upload';
 import { fitSize, MEDIA_BOX } from './media';
@@ -56,9 +57,9 @@ export function PendingFile({ localId, file, tone, onDiscard }: { localId: strin
 
 function DiscardButton({ color, iconColor = '#FFFFFF', onPress }: { color: string; iconColor?: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} hitSlop={spacing.sm} style={({ pressed: down }) => [styles.discard, { backgroundColor: color, opacity: down ? 0.6 : 1 }]}>
+    <TapPressable onPress={onPress} hitSlop={spacing.sm} style={({ pressed: down }) => [styles.discard, { backgroundColor: color, opacity: down ? 0.6 : 1 }]}>
       <Icon icon={X} color={iconColor} size={18} />
-    </Pressable>
+    </TapPressable>
   );
 }
 

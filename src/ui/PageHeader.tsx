@@ -1,6 +1,7 @@
 import { ChevronLeft } from 'lucide-react-native';
-import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from './Icon';
@@ -8,11 +9,18 @@ import { pressed, size, spacing, typography, type Colors } from './tokens';
 
 /**
  * 普通原生页的导航栏（docs/native-ui-spec.md §3）：返回键、居中标题、右侧操作
+ * children 放在标题下方、同属导航栏（如分类页签），分割线在它们下面
+ * titleHidden：标题先隐藏，变为 false 时淡入（如资料页的大名字滚到导航栏下面后）
  */
-export function PageHeader({ title, right, colors, onBack }: {
-  title: string; right?: ReactNode; colors: Colors; onBack: () => void;
+export function PageHeader({ title, titleHidden = false, right, colors, onBack, children }: {
+  title: string; titleHidden?: boolean; right?: ReactNode; colors: Colors; onBack: () => void; children?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  const titleOpacity = useSharedValue(titleHidden ? 0 : 1);
+  useEffect(() => {
+    titleOpacity.value = withTiming(titleHidden ? 0 : 1, { duration: TITLE_FADE });
+  }, [titleHidden, titleOpacity]);
+  const titleStyle = useAnimatedStyle(() => ({ opacity: titleOpacity.value }));
   const [rightWidth, setRightWidth] = useState(0);
   // 两侧取同样宽，标题才居中
   const sideWidth = Math.max(size.touch, rightWidth);
@@ -24,14 +32,17 @@ export function PageHeader({ title, right, colors, onBack }: {
             {({ pressed: down }) => <View style={{ opacity: down ? pressed.iconOpacity : 1 }}><Icon icon={ChevronLeft} color={colors.text} /></View>}
           </Pressable>
         </View>
-        <Text style={[typography.title2, styles.title, { color: colors.text }]} numberOfLines={1}>{title}</Text>
+        <Animated.Text style={[typography.title2, styles.title, { color: colors.text }, titleStyle]} numberOfLines={1}>{title}</Animated.Text>
         <View style={[styles.side, styles.right, { minWidth: sideWidth }]}>
           <View style={styles.rightContent} onLayout={(event) => setRightWidth(event.nativeEvent.layout.width)}>{right}</View>
         </View>
       </View>
+      {children}
     </View>
   );
 }
+
+const TITLE_FADE = 150;
 
 const styles = StyleSheet.create({
   header: { borderBottomWidth: StyleSheet.hairlineWidth },

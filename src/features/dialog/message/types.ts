@@ -219,11 +219,18 @@ export interface WebMsg {
   translation?: { label: string; text: string };
 }
 
+/** 标题下可筛选的消息类型，空为全部 */
+export type MsgFilter = '' | 'tag' | 'todo' | 'image' | 'file' | 'link';
+
 export interface WebDialog {
   id: number;
   name: string;
   type: 'user' | 'group';
   groupType: string;
+  /** 群头像，单聊为对方头像 */
+  avatar: string;
+  /** 与机器人的单聊 */
+  bot: boolean;
   people: number;
   /** 单聊真人才有电话按钮 */
   canCall: boolean;
@@ -239,12 +246,16 @@ export interface WebDialog {
   inputBlock: 'mute' | 'disabled' | null;
   /** 键盘回车发送，否则换行 */
   enterSend: boolean;
+  /** 输入 / 时可用的机器人命令：机器人管理员会话（多出列表、新建）、自己创建的机器人单聊 */
+  botCommands: 'manager' | 'own' | null;
   /** 置顶消息 */
   top: WebDialogTop | null;
   /** 未完成的待办，新的在前 */
   todos: WebTodo[];
   /** 快捷消息 */
   quicks: WebQuick[];
+  /** 会话里有的、可筛选的消息类型 */
+  msgTypes: Exclude<MsgFilter, ''>[];
   /** 其他会话的未读总数（已格式化，如 999+），没有时为空 */
   otherUnread: string;
   /** 标题旁的标签 */
@@ -290,6 +301,7 @@ export interface WebUser {
   userid: number;
   nickname: string;
   userimg: string;
+  bot: boolean;
 }
 
 /** 输入栏候选的一项（@ 成员、# 任务、~ 文件、% 报告） */
@@ -313,7 +325,6 @@ export interface WebMentionSection {
 
 /** 会话成员（@ 候选） */
 export interface WebMember extends WebUser {
-  bot: boolean;
   online: boolean;
   /** 搜索用：昵称、邮箱、拼音，小写 */
   key: string;

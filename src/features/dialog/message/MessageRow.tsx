@@ -2,15 +2,16 @@ import { Image } from 'expo-image';
 import type { LucideIcon } from 'lucide-react-native';
 import { Bookmark, Check, CheckCheck, ChevronDown, CircleAlert, Forward, ListChecks, ListTodo, MessageSquareText, Pencil } from 'lucide-react-native';
 import { memo, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import type { MessageRenderInfo } from '../../../../packages/chat-ui/src';
 import Svg, { Circle } from 'react-native-svg';
 
-import { Avatar, userAvatarColor } from '../../../ui/Avatar';
+import { UserAvatar } from '../../../ui/Avatar';
 import { Icon } from '../../../ui/Icon';
+import { isTap, markPressIn, TapPressable } from '../../../ui/TapPressable';
 import { t } from '../../../ui/i18n';
-import { avatarColors, radius, spacing, typography, type Colors } from '../../../ui/tokens';
+import { radius, spacing, typography, type Colors } from '../../../ui/tokens';
 import { AiBodyView, type AiActions } from '../ai/AiBody';
 import { chained, formatTime, type ChatStyles, type ViewRef, BubbleFrame } from '../parts';
 import type { LocalContent, MsgData } from '../useDialogSession';
@@ -109,16 +110,16 @@ function PendingRow({ info, local, reply, failed, ctx }: {
   return (
     // 文件有进度可看，不整体压暗
     <View style={!failed && local.kind !== 'file' && rowStyles.updating}>
-      <BubbleFrame info={info} colors={colors} styles={styles} variant={media ? 'media' : undefined}>
+      <BubbleFrame info={info} colors={colors} styles={styles} variant={media ? (reply ? 'media' : 'bare') : undefined}>
         {reply && <View style={[rowStyles.header, media && rowStyles.mediaPad]}><ReplyQuote reply={reply} tone={tone} ctx={ctx} /></View>}
         {content}
         {!media && <View style={rowStyles.meta}>{time}</View>}
       </BubbleFrame>
       {failed && (
-        <Pressable onPress={() => ctx.onFailed(localId)} style={styles.failedRow} hitSlop={8}>
+        <TapPressable onPress={() => ctx.onFailed(localId)} style={styles.failedRow} hitSlop={8}>
           <Icon icon={CircleAlert} color={colors.danger} size={14} />
           <Text style={styles.failedText}>{t('发送失败')}</Text>
-        </Pressable>
+        </TapPressable>
       )}
     </View>
   );
@@ -137,7 +138,7 @@ function SystemRow({ msg, ctx }: { msg: WebMsg; ctx: RowContext }) {
           </Text>
         ))}
         {msg.reEdit && ctx.onReEdit && (
-          <Text style={{ color: colors.link }} onPress={() => ctx.onReEdit?.(msg.id)}>
+          <Text style={{ color: colors.link }} onPressIn={markPressIn} onPress={(event) => isTap(event) && ctx.onReEdit?.(msg.id)}>
             {'  '}{t('重新编辑')}
           </Text>
         )}
@@ -147,12 +148,13 @@ function SystemRow({ msg, ctx }: { msg: WebMsg; ctx: RowContext }) {
 }
 
 const READ_HIT_SLOP = 10;
-const RING_SIZE = 14;
+const READ_ICON_SIZE = 14;
+const RING_SIZE = 12;
 const RING_STROKE = 2;
 
 /** 群聊已读比例的小圆环，全部已读时换成双勾 */
 function ReadRing({ percent, color }: { percent: number; color: string }) {
-  if (percent >= 100) return <Icon icon={CheckCheck} color={color} size={RING_SIZE} />;
+  if (percent >= 100) return <Icon icon={CheckCheck} color={color} size={READ_ICON_SIZE} />;
   const center = RING_SIZE / 2;
   const r = center - RING_STROKE / 2;
   const length = 2 * Math.PI * r;
@@ -185,16 +187,10 @@ function MsgRow({ info, msg, busy, ctx }: { info: MessageRenderInfo<MsgData>; ms
   const name = userName(ctx, msg.userid, msg.senderName);
   const user = users[msg.userid];
   const avatar = peerInGroup && (
-    <Avatar
-      key={user?.userimg}
-      uri={user?.userimg}
-      name={name}
-      color={msg.userid === -1 ? avatarColors.bot : userAvatarColor(msg.userid)}
-      size={32}
-    />
+    <UserAvatar userid={msg.userid} uri={user?.userimg} name={name} bot={msg.userid === -1 || user?.bot} size={32} />
   );
   const leading = avatar && ctx.onAvatar && msg.userid > 0
-    ? <Pressable hitSlop={4} onPress={() => ctx.onAvatar?.(msg.userid)}>{avatar}</Pressable>
+    ? <TapPressable hitSlop={4} onPress={() => ctx.onAvatar?.(msg.userid)}>{avatar}</TapPressable>
     : avatar || undefined;
   const showName = peerInGroup && !chained(message, older) && !!name;
 
@@ -234,7 +230,7 @@ function MsgRow({ info, msg, busy, ctx }: { info: MessageRenderInfo<MsgData>; ms
   const footer = hasFooter && (
     <View style={[rowStyles.footer, media && rowStyles.mediaPad]}>
       {msg.replyNum > 0 && (
-        <Pressable
+        <TapPressable
           disabled={!ctx.onReplies}
           hitSlop={8}
           onPress={() => ctx.onReplies?.(msg)}
@@ -242,12 +238,12 @@ function MsgRow({ info, msg, busy, ctx }: { info: MessageRenderInfo<MsgData>; ms
         >
           <Icon icon={MessageSquareText} color={tone.accent} size={14} />
           <Text style={[typography.caption, { color: tone.accent }]}>{t('(*)条回复', msg.replyNum)}</Text>
-        </Pressable>
+        </TapPressable>
       )}
       {msg.reactions.length > 0 && (
         <View style={rowStyles.reactions}>
           {msg.reactions.map((reaction) => (
-            <Pressable
+            <TapPressable
               key={reaction.symbol}
               disabled={!ctx.onReact}
               onPress={() => ctx.onReact?.(msg, reaction.symbol)}
@@ -257,7 +253,7 @@ function MsgRow({ info, msg, busy, ctx }: { info: MessageRenderInfo<MsgData>; ms
             >
               <Text style={rowStyles.reactionSymbol} allowFontScaling={false}>{reaction.symbol}</Text>
               <Text style={[typography.caption2, { color: reaction.mine ? colors.surface : tone.text }]}>{reaction.count}</Text>
-            </Pressable>
+            </TapPressable>
           ))}
         </View>
       )}
@@ -265,9 +261,9 @@ function MsgRow({ info, msg, busy, ctx }: { info: MessageRenderInfo<MsgData>; ms
   );
 
   if (media) {
-    // 没有底部内容时时间浮在图片上，否则放在底部内容的右下角
+    // 没有底部内容时时间浮在图片上，否则放在底部内容的右下角；只有图片时不套气泡底色
     return (
-      <BubbleFrame info={info} colors={colors} styles={styles} leading={leading} variant="media" onPress={onPress} {...gestures}>
+      <BubbleFrame info={info} colors={colors} styles={styles} leading={leading} variant={hasHeader || hasFooter ? 'media' : 'bare'} onPress={onPress} {...gestures}>
         {header}
         <MediaBody body={body} tone={tone} overlay={!hasFooter && <View style={rowStyles.mediaMeta}>{meta(true)}</View>} />
         {footer}
@@ -303,7 +299,7 @@ function MsgRow({ info, msg, busy, ctx }: { info: MessageRenderInfo<MsgData>; ms
 function ReplyQuote({ reply, tone, ctx }: { reply: ReplyInfo; tone: BubbleTone; ctx: RowContext }) {
   const { rowStyles, onQuote } = ctx;
   return (
-    <Pressable
+    <TapPressable
       disabled={!onQuote}
       onPress={() => onQuote?.(reply.id)}
       style={({ pressed }) => [rowStyles.reply, { backgroundColor: tone.overlay, borderLeftColor: tone.accent }, pressed && rowStyles.pressed]}
@@ -315,7 +311,7 @@ function ReplyQuote({ reply, tone, ctx }: { reply: ReplyInfo; tone: BubbleTone; 
         <Text style={[typography.footnote, { color: tone.text }]} numberOfLines={1}>{reply.text}</Text>
       </View>
       {!!reply.thumb && <Image source={reply.thumb} style={rowStyles.replyThumb} contentFit="cover" recyclingKey={reply.thumb} />}
-    </Pressable>
+    </TapPressable>
   );
 }
 
@@ -327,12 +323,12 @@ function Translation({ translation, tone, ctx, onPress }: {
   const line = <View style={[rowStyles.translationLine, { backgroundColor: tone.muted }]} />;
   return (
     <View style={rowStyles.translation}>
-      <Pressable style={rowStyles.translationLabel} onPress={onPress} disabled={!onPress} hitSlop={8}>
+      <TapPressable style={rowStyles.translationLabel} onPress={onPress} disabled={!onPress} hitSlop={8}>
         {line}
         <Text style={[typography.caption2, { color: tone.muted }]} numberOfLines={1}>{translation.label}</Text>
         {onPress && <Icon icon={ChevronDown} color={tone.muted} size={12} />}
         {line}
-      </Pressable>
+      </TapPressable>
       <Text style={[typography.body, { color: tone.text }]}>{translation.text}</Text>
     </View>
   );
@@ -352,9 +348,9 @@ function Meta({ msg, own, busy, tone, ctx, onMedia }: {
   if (own && !ctx.group) read = <Icon icon={(msg.readPercent ?? 0) > 0 ? CheckCheck : Check} color={color} size={14} />;
   if (own && ctx.group) {
     read = (
-      <Pressable disabled={!ctx.onReadList} hitSlop={READ_HIT_SLOP} onPress={() => ctx.onReadList?.(msg)}>
+      <TapPressable disabled={!ctx.onReadList} hitSlop={READ_HIT_SLOP} onPress={() => ctx.onReadList?.(msg)}>
         <ReadRing percent={msg.readPercent ?? 0} color={color} />
-      </Pressable>
+      </TapPressable>
     );
   }
   return (
@@ -382,7 +378,7 @@ export function createRowStyles() {
     replyName: { fontWeight: '600' },
     replyThumb: { width: 36, height: 36, borderRadius: radius.bubbleTight },
     footer: { gap: spacing.xs, marginTop: spacing.xs },
-    replyNum: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+    replyNum: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start' },
     reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
     reaction: { flexDirection: 'row', alignItems: 'center', gap: 2, height: 26, borderRadius: radius.pill, paddingHorizontal: spacing.sm },
     reactionSymbol: { fontSize: 14 },

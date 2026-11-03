@@ -1,12 +1,12 @@
 import { router } from 'expo-router';
-import { Plus, Image as ImageIcon, Camera, File as FileIcon, MapPin } from 'lucide-react-native';
+import { CirclePlus, Image as ImageIcon, Camera, File as FileIcon, MapPin } from 'lucide-react-native';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Dimensions, PixelRatio, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { runOnJS, runOnUI, type AnimatedRef } from 'react-native-reanimated';
 
 import { ChatView, useChat, type ChatController, type ChatViewHandle, type MessageRenderInfo, type ScrollToBottomInfo } from '../../../packages/chat-ui/src';
 import {
-  BubbleFrame, ChatHeader, Composer, createChatStyles, DayLabel, formatTime, IconButton, ScrollToBottom, type ChatStyles,
+  BubbleFrame, ChatHeader, Composer, COMPOSER_ROW_HEIGHT, createChatStyles, DayLabel, formatTime, IconButton, LoadingSpinner, ScrollToBottom, type ChatStyles,
 } from '../../features/dialog/parts';
 import { Icon } from '../../ui/Icon';
 import { colorsFor, radius, size, spacing, typography, type Colors, type ThemeName } from '../../ui/tokens';
@@ -257,6 +257,8 @@ export function LabScreen({ scenarioKey, autoRun, themeName }: { scenarioKey: st
           renderMessage={renderMessage}
           renderDay={renderDay}
           header={header}
+          bottomColor={colors.surface}
+          keyboardDragOffset={COMPOSER_ROW_HEIGHT}
           composer={(
             <ProbeBox probeRef={probe.composerRef}>
               <CaptureController controllerRef={controllerRef} />
@@ -276,7 +278,7 @@ export function LabScreen({ scenarioKey, autoRun, themeName }: { scenarioKey: st
           panels={{ emoji: <View style={styles.panel} />, plus: <PlusPanel colors={colors} labStyles={labStyles} /> }}
           renderScrollToBottom={renderScrollToBottom}
           highlightColor={colors.rowHighlight}
-          loadingIndicator={<Text style={styles.loading}>加载中…</Text>}
+          loadingIndicator={<LoadingSpinner colors={colors} styles={styles} />}
           hasEarlier={win.end < win.all.length}
           loadingEarlier={loadingEarlier}
           onLoadEarlier={onLoadEarlier}
@@ -349,7 +351,7 @@ function CaptureController({ controllerRef }: { controllerRef: React.RefObject<C
 
 function PlusButton({ colors }: { colors: Colors }) {
   const controller = useChat();
-  return <IconButton icon={Plus} color={colors.text2} onPress={() => controller.togglePanel('plus')} />;
+  return <IconButton compact icon={CirclePlus} color={colors.text2} onPress={() => controller.togglePanel('plus')} />;
 }
 
 const PLUS_ITEMS = [

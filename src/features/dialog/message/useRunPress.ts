@@ -10,7 +10,7 @@ import { dialogInfoApi } from '../info/api';
 import type { Run } from './types';
 
 function failed(error: unknown) {
-  showToast({ message: (error instanceof Error && error.message) || t('操作失败') });
+  showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
 }
 
 /**

@@ -23,8 +23,8 @@ const FOCUS_DELAY = 250;
  * 输入区 AI 生成：写需求、选模型，流式看到生成的消息，「使用」替换输入栏的内容
  * 参考会话信息、最近消息、正在回复的消息与输入栏草稿（由网页组装）
  */
-export function AiComposeSheet({ api, colors, draft, replyId, onApply, openMenu, onClose }: {
-  api: DialogAi; colors: Colors; draft: string; replyId?: number; onApply: (text: string) => void;
+export function AiComposeSheet({ api, colors, getDraft, replyId, onApply, openMenu, onClose }: {
+  api: DialogAi; colors: Colors; getDraft: () => string; replyId?: number; onApply: (text: string) => void;
   openMenu: (request: MenuRequest) => void; onClose: () => void;
 }) {
   const [prompt, setPrompt] = useState('');
@@ -79,7 +79,7 @@ export function AiComposeSheet({ api, colors, draft, replyId, onApply, openMenu,
     setPhase('running');
     setText('');
     setError('');
-    api.compose({ prompt: value, model, draft, replyId }).then((id) => {
+    api.compose({ prompt: value, model, draft: getDraft(), replyId }).then((id) => {
       current.current = id;
     }, (err: unknown) => {
       setError((err instanceof Error && err.message) || t('生成失败'));
@@ -150,7 +150,7 @@ export function AiComposeSheet({ api, colors, draft, replyId, onApply, openMenu,
                   primary
                   onPress={() => {
                     if (!text.trim()) {
-                      showToast({ message: t('AI 未生成内容') });
+                      showToast({ message: t('AI 未生成内容'), type: 'error' });
                       return;
                     }
                     onApply(text.trim());

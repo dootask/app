@@ -6,14 +6,14 @@ import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
-import { pressed, radius, spacing, typography, type Colors } from '../../../ui/tokens';
+import { type Colors, inputTypography, pressed, radius, spacing, typography } from '../../../ui/tokens';
 import { formatDay, formatTime } from '../parts';
 import type { AiSessionItem, DialogAi } from './api';
 
 export const HISTORY_TEXTS = ['历史会话', '当前', '新会话', '暂无历史会话', '加载失败', '重试', '重命名'] as const;
 
 function failed(error: unknown) {
-  showToast({ message: (error instanceof Error && error.message) || t('操作失败') });
+  showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
 }
 
 /**
@@ -168,7 +168,7 @@ function TitleInput({ initial, colors, onDone }: { initial: string; colors: Colo
       onBlur={() => {
         if (!submitted.current) onDone(initial);
       }}
-      style={[typography.callout, styles.input, { color: colors.text, borderBottomColor: colors.primary }]}
+      style={[inputTypography.callout, styles.input, { color: colors.text, borderBottomColor: colors.primary }]}
     />
   );
 }
@@ -180,7 +180,7 @@ const styles = StyleSheet.create({
   footer: { paddingVertical: spacing.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, borderRadius: radius.card, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   rowText: { flex: 1, gap: 2 },
-  input: { paddingVertical: 0, paddingHorizontal: 0, borderBottomWidth: 1 },
+  input: { minHeight: 20, paddingVertical: 0, paddingHorizontal: 0, borderBottomWidth: 1 },
   current: { borderRadius: radius.pill, paddingHorizontal: spacing.sm, paddingVertical: 2 },
   pressed: { opacity: pressed.iconOpacity },
 });

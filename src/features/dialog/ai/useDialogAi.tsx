@@ -20,7 +20,7 @@ export const DIALOG_AI_TEXTS = [
 ] as const;
 
 function failed(error: unknown) {
-  showToast({ message: (error instanceof Error && error.message) || t('操作失败') });
+  showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
 }
 
 function measure(view: ViewRef): Promise<MenuRequest['anchor']> {
@@ -31,7 +31,7 @@ function measure(view: ViewRef): Promise<MenuRequest['anchor']> {
 
 /** 输入区 AI 生成要用的输入栏内容，生成结果替换输入栏 */
 export interface ComposeTarget {
-  draft: string;
+  getDraft: () => string;
   replyId?: number;
   apply: (text: string) => void;
 }
@@ -60,7 +60,7 @@ export function useDialogAi({ session, dialog, colors, openMenu, onReset }: {
 
   const setTaskStatus = useCallback((taskId: number, params: { flowItemId?: number; complete?: boolean }, anchor: MenuRequest['anchor']) => {
     const done = (res: { msg: string } | { choose: FlowItem[] }) => {
-      if ('msg' in res && res.msg) showToast({ message: res.msg });
+      if ('msg' in res && res.msg) showToast({ message: res.msg, type: 'success' });
     };
     taskApi.setStatus(taskId, params).then((res) => {
       if (!('choose' in res)) {
@@ -90,8 +90,8 @@ export function useDialogAi({ session, dialog, colors, openMenu, onReset }: {
     dismissCard: (msgId, cardId) => api.cardAction(msgId, cardId, 'dismiss').catch(failed),
     batchCreate: (msgId, cardId, rows) => api.batchCreate(msgId, cardId, rows).then(({ created, errors }) => {
       const failures = Object.keys(errors).length;
-      if (failures === 0) showToast({ message: t('创建成功') });
-      else showToast({ message: t(created > 0 ? '部分任务创建失败，失败原因见各条提示' : '任务创建失败，失败原因见各条提示') });
+      if (failures === 0) showToast({ message: t('创建成功'), type: 'success' });
+      else showToast({ message: t(created > 0 ? '部分任务创建失败，失败原因见各条提示' : '任务创建失败，失败原因见各条提示'), type: 'error' });
       return errors;
     }, (error: unknown) => {
       failed(error);
@@ -160,7 +160,7 @@ export function useDialogAi({ session, dialog, colors, openMenu, onReset }: {
   const renderSheet = (target: ComposeTarget) => {
     if (sheet === 'history') return <AiHistorySheet api={api} colors={colors} onOpened={onReset} onClose={closeSheet} />;
     if (sheet === 'compose') {
-      return <AiComposeSheet api={api} colors={colors} draft={target.draft} replyId={target.replyId} onApply={target.apply} openMenu={openMenu} onClose={closeSheet} />;
+      return <AiComposeSheet api={api} colors={colors} getDraft={target.getDraft} replyId={target.replyId} onApply={target.apply} openMenu={openMenu} onClose={closeSheet} />;
     }
     return null;
   };

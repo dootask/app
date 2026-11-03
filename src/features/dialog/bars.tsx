@@ -1,18 +1,34 @@
-import { Check, ChevronRight, ListTodo, Pin, X } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, ChevronRight, CircleCheck, ListTodo, Pin, X } from 'lucide-react-native';
+import { startTransition, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useKeyboardState } from 'react-native-keyboard-controller';
+import Animated, { FadeIn, LinearTransition, useAnimatedStyle, ZoomIn } from 'react-native-reanimated';
 
-import { Avatar, userAvatarColor } from '../../ui/Avatar';
+import { useChatInputProgress } from '../../../packages/chat-ui/src';
+import { UserAvatar } from '../../ui/Avatar';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
+import { useRevealSelected } from '../../ui/useRevealSelected';
 import { pressed, radius, spacing, typography, type Colors } from '../../ui/tokens';
-import type { WebDialog, WebQuick, WebTodo, WebUser } from './message/types';
+import type { MsgFilter, WebDialog, WebQuick, WebTodo, WebUser } from './message/types';
+import { LINKED_COLORS, LINKED_ICONS, MSG_TYPE_COLORS, MSG_TYPE_ICONS } from './msgTypeIcons';
 
 export const BARS_TEXTS = [
   '置顶人员', '你确定取消置顶吗？', '取消', '确定', '(*)条待办', '待办', '已读详情', '已读', '未读', '回应详情', '暂无', '加载失败',
+  '消息', '标注', '事项', '图片', '文件', '链接', '打开项目', '打开任务', '打开OKR', '完成',
 ] as const;
+
+/** 待办点了打钩后，等这么久没确认就退回打钩 */
+const TODO_CONFIRM_MS = 3000;
+const TODO_MORPH = LinearTransition.duration(180);
+
+/** 快捷胶囊条：胶囊高度与整条高度（含上边距） */
+const QUICK_CHIP = 32;
+const QUICK_HEIGHT = QUICK_CHIP + spacing.sm;
+
+const FILTER_LABELS: Record<MsgFilter, string> = { '': '消息', tag: '标注', todo: '事项', image: '图片', file: '文件', link: '链接' };
+/** 关联了项目 / 任务 / OKR 的群，类型条末尾可直接打开 */
+const LINKED_LABELS: Record<string, string> = { project: '打开项目', task: '打开任务', okr: '打开OKR' };
 
 /** 名单、待办弹窗的列表最高多少（超出滚动） */
 const LIST_MAX_HEIGHT = 420;
@@ -20,16 +36,18 @@ const LIST_MAX_HEIGHT = 420;
 type UserMap = Record<number, WebUser>;
 
 /**
- * 导航栏下方的置顶条与待办条
+ * 导航栏下方：消息类型条、置顶条（筛选时隐藏）、待办条
  */
-export function DialogBars({ dialog, users, colors, onPressTop, onCancelTop, onPressTodos }: {
-  dialog: WebDialog; users: UserMap; colors: Colors;
+export function DialogBars({ dialog, users, filter, colors, onFilter, onOpenLinked, onPressTop, onCancelTop, onPressTodos }: {
+  dialog: WebDialog; users: UserMap; filter: MsgFilter; colors: Colors;
+  onFilter: (type: MsgFilter) => void; onOpenLinked: () => void;
   onPressTop: (id: number) => void; onCancelTop: (id: number) => void; onPressTodos: () => void;
 }) {
   const { top, todos } = dialog;
   return (
     <>
-      {!!top && (
+      <TypeBar dialog={dialog} filter={filter} colors={colors} onFilter={onFilter} onOpenLinked={onOpenLinked} />
+      {!!top && !filter && (
         <Pressable
           onPress={() => onPressTop(top.id)}
           style={({ pressed: down }) => [styles.bar, { borderTopColor: colors.separator }, down && { backgroundColor: colors.fillPressed }]}
@@ -71,29 +89,90 @@ export function DialogBars({ dialog, users, colors, onPressTop, onCancelTop, onP
 }
 
 /**
- * 输入栏上方的快捷消息，键盘弹出时隐藏（让出消息区域）
+ * 消息类型条（与网页会话标题下的一致）：图标用网页的配色，只有选中的一项带胶囊底色；消息 / 标注 / 事项 / 图片 / 文件 / 链接，关联群末尾是打开项目 / 任务 / OKR。
+ * 会话里没有可筛选的消息、也不是关联群时不显示
+ */
+function TypeBar({ dialog, filter, colors, onFilter, onOpenLinked }: {
+  dialog: WebDialog; filter: MsgFilter; colors: Colors; onFilter: (type: MsgFilter) => void; onOpenLinked: () => void;
+}) {
+  const types: MsgFilter[] = ['', ...dialog.msgTypes];
+  // 筛选中的类型在会话里已经没有了（如标注都取消了）仍保留，才能切回
+  if (filter && !types.includes(filter)) types.push(filter);
+  const linked = LINKED_LABELS[dialog.groupType];
+  const linkedIcon = LINKED_ICONS[dialog.groupType as keyof typeof LINKED_ICONS];
+  // 高亮先切过去，换筛选（整页连同消息列表重画）放到随后的过渡更新里；
+  // 否则松手后要等整页画完才提交，期间旧标签高亮、新标签还留着按下底色，像两个同时选中
+  const [selected, setSelected] = useState(filter);
+  const [prevFilter, setPrevFilter] = useState(filter);
+  if (filter !== prevFilter) {
+    setPrevFilter(filter);
+    setSelected(filter);
+  }
+  const { scrollProps, itemLayout } = useRevealSelected(selected, spacing.page);
+  if (types.length < 2 && !linked) return null;
+  return (
+    <ScrollView {...scrollProps} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.types}>
+      {types.map((type) => {
+        const active = type === selected;
+        return (
+          <Pressable
+            key={type}
+            onLayout={itemLayout(type)}
+            onPress={() => {
+              setSelected(type);
+              startTransition(() => onFilter(type));
+            }}
+            style={({ pressed: down }) => [styles.type, (active || down) && { backgroundColor: colors.primarySoft }]}
+          >
+            <Icon icon={MSG_TYPE_ICONS[type]} color={MSG_TYPE_COLORS[type]} size={14} />
+            <Text style={[typography.footnote, active ? { color: colors.primaryText, fontWeight: '600' } : { color: colors.text2 }]}>
+              {t(FILTER_LABELS[type])}
+            </Text>
+          </Pressable>
+        );
+      })}
+      {!!linked && (
+        <Pressable
+          onPress={onOpenLinked}
+          style={({ pressed: down }) => [styles.type, styles.typeLinked, down && { backgroundColor: colors.primarySoft }]}
+        >
+          {!!linkedIcon && <Icon icon={linkedIcon} color={LINKED_COLORS[dialog.groupType as keyof typeof LINKED_COLORS]} size={14} />}
+          <Text style={[typography.footnote, { color: colors.text2 }]}>{t(linked)}</Text>
+          <Icon icon={ArrowUpRight} color={colors.text3} size={14} />
+        </Pressable>
+      )}
+    </ScrollView>
+  );
+}
+
+/**
+ * 输入栏上方的快捷消息，键盘弹出时隐藏（让出消息区域）。
+ * 按键盘动画开始时的目标状态切换：键盘一开始收起就显示，不等收完
  */
 export function QuickBar({ quicks, colors, onPress }: { quicks: WebQuick[]; colors: Colors; onPress: (key: string) => void }) {
-  const keyboardVisible = useKeyboardState((state) => state.isVisible);
-  if (keyboardVisible) return null;
+  // 键盘或面板弹出时收起：高度逐帧跟着进度变，列表跟着平滑伸缩，不在键盘起步那一下突然少一截；
+  // 面板也算，否则键盘切到表情时快捷条在键盘落下途中又长出来，整块抖一下。抽屉里的输入框弹键盘时不动
+  const progress = useChatInputProgress();
+  const style = useAnimatedStyle(() => ({ height: QUICK_HEIGHT * (1 - progress.get()), opacity: 1 - progress.get() }));
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      style={{ backgroundColor: colors.surface }}
-      contentContainerStyle={styles.quicks}
-    >
-      {quicks.map((item) => (
-        <Pressable
-          key={item.key}
-          onPress={() => onPress(item.key)}
-          style={({ pressed: down }) => [styles.quick, { backgroundColor: down ? colors.fillPressed : colors.fill }]}
-        >
-          <Text style={[typography.footnote, { color: colors.text }]} numberOfLines={1}>{item.label}</Text>
-        </Pressable>
-      ))}
-    </ScrollView>
+    <Animated.View style={[styles.quickWrap, { backgroundColor: colors.surface }, style]}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.quicks}
+      >
+        {quicks.map((item) => (
+          <Pressable
+            key={item.key}
+            onPress={() => onPress(item.key)}
+            style={({ pressed: down }) => [styles.quick, { backgroundColor: down ? colors.fillPressed : colors.fill }]}
+          >
+            <Text style={[typography.footnote, { color: colors.text }]} numberOfLines={1}>{item.label}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+    </Animated.View>
   );
 }
 
@@ -105,12 +184,20 @@ export function TodoSheet({ todos, colors, onDone, onJump, onClose }: {
   onDone: (id: number) => Promise<unknown>; onJump: (msgId: number) => void; onClose: () => void;
 }) {
   const [doing, setDoing] = useState<number[]>([]);
+  // 点了打钩、等再点「完成」确认的那一项
+  const [armed, setArmed] = useState<number | null>(null);
   const empty = todos.length === 0;
+  useEffect(() => {
+    if (armed === null) return;
+    const timer = setTimeout(() => setArmed(null), TODO_CONFIRM_MS);
+    return () => clearTimeout(timer);
+  }, [armed]);
   useEffect(() => {
     if (empty) onClose();
   }, [empty, onClose]);
 
   const done = (id: number) => {
+    setArmed(null);
     setDoing((list) => [...list, id]);
     onDone(id).catch((error: unknown) => {
       Alert.alert((error instanceof Error && error.message) || t('加载失败'));
@@ -132,14 +219,32 @@ export function TodoSheet({ todos, colors, onDone, onJump, onClose }: {
             >
               <Icon icon={ListTodo} color={colors.warning} size={18} />
               <Text style={[typography.body, styles.barText, { color: colors.text }]} numberOfLines={2}>{item.text}</Text>
-              <Pressable
-                hitSlop={8}
-                disabled={doing.includes(item.id)}
-                onPress={() => done(item.id)}
-                style={({ pressed: down }) => [styles.done, { borderColor: colors.primary }, down && styles.pressed]}
-              >
-                {doing.includes(item.id) ? <ActivityIndicator size="small" color={colors.primary} /> : <Icon icon={Check} color={colors.primary} size={16} />}
-              </Pressable>
+              {/* 打钩 → 变成「完成」再点一次才完成，防误触 */}
+              <Animated.View layout={TODO_MORPH}>
+                {doing.includes(item.id) ? (
+                  <View style={styles.doneSlot}><ActivityIndicator size="small" color={colors.primary} /></View>
+                ) : armed === item.id ? (
+                  <Animated.View key="confirm" entering={FadeIn.duration(150)}>
+                    <Pressable
+                      hitSlop={8}
+                      onPress={() => done(item.id)}
+                      style={({ pressed: down }) => [styles.doneConfirm, { backgroundColor: colors.primary }, down && styles.pressed]}
+                    >
+                      <Text style={[typography.footnote, styles.doneConfirmText]}>{t('完成')}</Text>
+                    </Pressable>
+                  </Animated.View>
+                ) : (
+                  <Animated.View key="check" entering={armed === null ? undefined : ZoomIn.duration(150)}>
+                    <Pressable
+                      hitSlop={8}
+                      onPress={() => setArmed(item.id)}
+                      style={({ pressed: down }) => [styles.doneSlot, down && styles.pressed]}
+                    >
+                      <Icon icon={CircleCheck} color={colors.primary} size={26} />
+                    </Pressable>
+                  </Animated.View>
+                )}
+              </Animated.View>
             </Pressable>
           ))}
         </ScrollView>
@@ -200,7 +305,7 @@ export function UserListSheet({ title, load, colors, onPressUser, onClose }: {
                   }}
                   style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
                 >
-                  <Avatar key={user.userimg} uri={user.userimg} name={user.nickname} color={userAvatarColor(user.userid)} size={32} />
+                  <UserAvatar userid={user.userid} uri={user.userimg} name={user.nickname} bot={user.bot} size={32} />
                   <Text style={[typography.body, styles.barText, { color: colors.text }]} numberOfLines={1}>{user.nickname}</Text>
                 </Pressable>
               ))}
@@ -217,12 +322,18 @@ const styles = StyleSheet.create({
   barText: { flex: 1 },
   todoCount: { fontWeight: '600' },
   pressed: { opacity: pressed.iconOpacity },
+  types: { flexDirection: 'row', gap: spacing.xs, paddingHorizontal: spacing.page, paddingBottom: spacing.sm },
+  type: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, height: 28, paddingHorizontal: spacing.md, borderRadius: radius.pill },
+  typeLinked: { paddingRight: spacing.sm },
+  quickWrap: { overflow: 'hidden', justifyContent: 'flex-end' },
   quicks: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.sm },
-  quick: { height: 32, paddingHorizontal: spacing.md, borderRadius: radius.pill, justifyContent: 'center' },
+  quick: { height: QUICK_CHIP, paddingHorizontal: spacing.md, borderRadius: radius.pill, justifyContent: 'center' },
   list: { maxHeight: LIST_MAX_HEIGHT },
   sheetBody: { gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52, paddingHorizontal: spacing.page, paddingVertical: spacing.sm },
-  done: { width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  doneSlot: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  doneConfirm: { height: 32, paddingHorizontal: spacing.md, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  doneConfirmText: { color: '#FFFFFF', fontWeight: '600' },
   segments: { flexDirection: 'row', marginHorizontal: spacing.page, padding: 2, borderRadius: radius.block },
   segment: { flex: 1, height: 32, borderRadius: radius.block - 2, alignItems: 'center', justifyContent: 'center' },
   placeholder: { paddingVertical: spacing.xxl, textAlign: 'center', alignSelf: 'center' },

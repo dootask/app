@@ -1,5 +1,5 @@
 import { MessagesContainer, defaultLightTheme, ChatContext, type IChatContext, type IMessage, type MessageProps, type DayProps } from '@kesha-antonov/react-native-chat';
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { FlatList } from 'react-native-gesture-handler';
 import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, type SharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
@@ -59,7 +59,10 @@ interface Edges {
 
 export interface MessageListHandle {
   scrollToBottom: (animated?: boolean) => void;
-  scrollToMessage: (id: string, options?: ScrollToMessageOptions) => void;
+  /** 内容整体下移 delta（倒置列表即偏移加 delta），不动画 */
+  scrollBy: (delta: number) => void;
+  /** 定位完成（含重试后的校正）或被取消时 resolve */
+  scrollToMessage: (id: string, options?: ScrollToMessageOptions) => Promise<void>;
 }
 
 interface MessageListProps<T> {
@@ -120,6 +123,12 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
 
   // 等待定位的消息：不在当前数据里时，数据更新后再试
   const pendingTarget = useRef<{ id: string; options: ScrollToMessageOptions } | null>(null);
+  // 这次定位结束时通知调用方
+  const locateDone = useRef<(() => void) | null>(null);
+  const finishLocate = useCallback(() => {
+    locateDone.current?.();
+    locateDone.current = null;
+  }, []);
   // 正在进行的定位：目标行没渲染过时重试要用同样的方式
   const attempt = useRef({ viewPosition: 0.5, animated: true });
   const retries = useRef(0);
@@ -150,14 +159,18 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
     const failures = retries.current;
     listRef.current?.scrollToIndex({ index, ...attempt.current });
     // 失败回调是同步的：次数没增加即这次滚成了。重试过的话用到的高度含估算值，等中间的行渲染完再校正一次
-    if (failures > 0 && retries.current === failures) {
-      retries.current = 0;
-      clearTimeout(correctTimer.current);
-      correctTimer.current = setTimeout(() => {
-        listRef.current?.scrollToIndex({ index, ...attempt.current, animated: false });
-      }, LOCATE_RETRY_DELAY * 2);
+    if (retries.current !== failures) return;
+    if (failures === 0) {
+      requestAnimationFrame(finishLocate);
+      return;
     }
-  }, [checkEdges]);
+    retries.current = 0;
+    clearTimeout(correctTimer.current);
+    correctTimer.current = setTimeout(() => {
+      listRef.current?.scrollToIndex({ index, ...attempt.current, animated: false });
+      requestAnimationFrame(finishLocate);
+    }, LOCATE_RETRY_DELAY * 2);
+  }, [checkEdges, finishLocate]);
 
   const tryPendingTarget = useCallback(() => {
     if (!pendingTarget.current) return;
@@ -185,11 +198,19 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
       }
       listRef.current?.scrollToOffset({ offset: 0, animated });
     },
+    scrollBy: (delta) => {
+      listRef.current?.scrollToOffset({ offset: Math.max(0, metrics.current.offset + delta), animated: false });
+    },
     scrollToMessage: (id, options = {}) => {
+      finishLocate();
+      const done = new Promise<void>((resolve) => {
+        locateDone.current = resolve;
+      });
       pendingTarget.current = { id, options };
       tryPendingTarget();
+      return done;
     },
-  }), [tryPendingTarget]);
+  }), [tryPendingTarget, finishLocate]);
 
   const { scrollLocked } = props;
   const animatedProps = useAnimatedProps(() => ({ scrollEnabled: !scrollLocked.value }));
@@ -215,6 +236,7 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
         clearTimeout(correctTimer.current);
         pendingTarget.current = null;
         locatingUntil.current = 0;
+        finishLocate();
       },
       onEndReached: () => {
         const p = latest.current;
@@ -234,6 +256,7 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
       onScrollToIndexFailed: (info: { index: number; averageItemLength: number }) => {
         if (retries.current >= LOCATE_RETRIES) {
           retries.current = 0;
+          finishLocate();
           return;
         }
         retries.current += 1;
@@ -252,7 +275,7 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
       // 倒置列表：Footer 在视觉顶端，Header 在视觉底端
       ListFooterComponent: <TopEdge store={edges} indicator={loadingIndicator} />,
       ListHeaderComponent: <BottomEdge store={edges} indicator={loadingIndicator} />,
-  }), [animatedProps, following, holdPosition, edges, loadingIndicator, scrollToIndex, onViewableItemsChanged]);
+  }), [animatedProps, following, holdPosition, edges, loadingIndicator, scrollToIndex, onViewableItemsChanged, finishLocate]);
 
   const renderRow = useCallback((p: MessageProps<Row<T>>) => {
     const { currentMessage, previousMessage, nextMessage } = p;
@@ -290,7 +313,8 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
   );
 }
 
-export const MessageList = forwardRef(MessageListInner) as <T>(
+// 输入栏每打一个字 ChatView 都会重渲染，列表的参数没变就不跟着重渲染（否则 JS 处理一个按键要连带整屏消息，删除 @ 这类等 JS 回写的改动会明显迟钝）
+export const MessageList = memo(forwardRef(MessageListInner)) as <T>(
   props: MessageListProps<T> & { ref?: React.Ref<MessageListHandle> },
 ) => React.ReactElement;
 
@@ -333,5 +357,6 @@ function HighlightRow({ store, id, color, children }: { store: Store<string | nu
 }
 
 const styles = StyleSheet.create({
-  content: { paddingVertical: 8 },
+  // 倒置列表：paddingTop 在视觉底端，最新一条与输入栏之间多留一点
+  content: { paddingTop: 16, paddingBottom: 8 },
 });

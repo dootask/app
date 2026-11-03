@@ -8,9 +8,10 @@ import { onShellBoot, onShellEvent, shellRequest } from '../shared-webview/shell
 import { sameCompose, type ComposeValue } from './composer/compose';
 import type { Emoticon } from './composer/emojiData';
 import { deleteRecord, recordBase64, type LocalRecord } from './record';
-import type { ReplyInfo, WebDialog, WebMember, WebMentionSection, WebMsg, WebUser, WordChainEntry } from './message/types';
+import type { MsgFilter, ReplyInfo, WebDialog, WebMember, WebMentionSection, WebMsg, WebUser, WordChainEntry } from './message/types';
 import { enqueue, inOutbox, isOffline, removeFromOutbox, retryOutbox, useOutbox } from './outbox';
 import { cancelUpload, uploadFile, UploadCancelled, type LocalFile, type UploadTarget } from './upload';
+import type { MeetingStart } from './MeetingSheet';
 
 /**
  * 原生会话页的数据：经共享 WebView 向网页端 store 取（网页端见 utils/sharedWebViewDialog.js，协议见 docs/chat-rewrite/bridge.md）
@@ -206,7 +207,9 @@ export interface ForwardTarget {
   id: string;
   name: string;
   avatar: string;
+  /** 群类型，单聊为空 */
   group: string;
+  bot: boolean;
 }
 
 /**
@@ -219,6 +222,9 @@ export function useDialogSession(dialogId: number, thread = 0) {
   const [loadingNewer, setLoadingNewer] = useState(false);
   /** 显示这条消息所在的段；null 为最新的段 */
   const [focus, setFocus] = useState<number | null>(null);
+  /** 按消息类型筛选（标题下的类型条），空为全部；filtering 为第一页取回前 */
+  const [filter, setFilterValue] = useState<MsgFilter>('');
+  const [filtering, setFiltering] = useState(false);
 
   // 草稿：停止输入后保存，离开页面时立即保存未保存的
   const draftRef = useRef<{ saved: ComposeValue | null; next: ComposeValue | null; timer?: ReturnType<typeof setTimeout> }>({ saved: null, next: null });
@@ -251,10 +257,13 @@ export function useDialogSession(dialogId: number, thread = 0) {
     });
     // 网页在后台做完的操作（如定位签到）出错时的提示
     const offNotice = onShellEvent<{ session: string; message: string }>('dialog.notice', ({ session: target, message }) => {
-      if (alive && target === session && message) showToast({ message });
+      if (alive && target === session && message) showToast({ message, type: 'error' });
     });
-    // 网页重新加载后会话订阅已丢失，重新打开
-    const offBoot = onShellBoot(open);
+    // 网页重新加载后会话订阅已丢失，重新打开（筛选随之失效）
+    const offBoot = onShellBoot(() => {
+      setFilterValue('');
+      open();
+    });
     open();
     return () => {
       alive = false;
@@ -349,6 +358,24 @@ export function useDialogSession(dialogId: number, thread = 0) {
     setFocus(id);
     return true;
   }, [state.msgs, session, resetLoading]);
+
+  const filterSeq = useRef(0);
+  /** 换筛选，取回第一页后 resolve */
+  const setFilter = useCallback(async (type: MsgFilter) => {
+    if (type === filter) return;
+    const seq = ++filterSeq.current;
+    resetLoading();
+    setFocus(null);
+    setFilterValue(type);
+    setFiltering(!!type);
+    try {
+      await shellRequest('dialog.filter', { session, type });
+    } catch (error) {
+      if (seq === filterSeq.current) showToast({ message: (error as Error).message, type: 'error' });
+    } finally {
+      if (seq === filterSeq.current) setFiltering(false);
+    }
+  }, [filter, session, resetLoading]);
 
   // 回到最新：换成最新的段，提交后 resolve，列表再滚到底
   const latestResolver = useRef<(() => void) | null>(null);
@@ -450,7 +477,7 @@ export function useDialogSession(dialogId: number, thread = 0) {
         }
         dispatch({ type: 'failed', localId });
         // 行内只写「发送失败」，具体原因（如接口拒绝）在这里告诉用户
-        if (error.message) showToast({ message: error.message });
+        if (error.message) showToast({ message: error.message, type: 'error' });
       });
   }, [session, dialogId, thread]);
 
@@ -458,7 +485,7 @@ export function useDialogSession(dialogId: number, thread = 0) {
     const { asset, name, src } = emoticon;
     shellRequest<{ update: Update }>('msg.sendText', { session, emoticon: { asset, name, src }, replyId: thread || reply?.id })
       .then(({ update }) => dispatch({ type: 'update', update }))
-      .catch((error: Error) => showToast({ message: error.message || t('发送失败') }));
+      .catch((error: Error) => showToast({ message: error.message || t('发送失败'), type: 'error' }));
   }, [session, thread]);
 
   const sendRecord = useCallback((record: LocalRecord, options: SendOptions = {}, localId = `local-${++localSeq}`) => {
@@ -472,7 +499,7 @@ export function useDialogSession(dialogId: number, thread = 0) {
       .catch((error: Error) => {
         dispatch({ type: 'failed', localId });
         // 行内只写「发送失败」，具体原因（如接口拒绝）在这里告诉用户
-        if (error.message) showToast({ message: error.message });
+        if (error.message) showToast({ message: error.message, type: 'error' });
       });
   }, [session, thread]);
 
@@ -621,11 +648,11 @@ export function useDialogSession(dialogId: number, thread = 0) {
   const readList = useCallback((id: number) => shellRequest<{ read: WebUser[]; unread: WebUser[] }>('msg.readList', { session, id }), [session]);
   const reactionUsers = useCallback((id: number, symbol: string) => shellRequest<WebUser[]>('msg.reactionUsers', { session, id, symbol }), [session]);
   const openUser = useCallback((userid: number) => shellRequest('dialog.openUser', { userid }), []);
-  /** 点快捷消息；resolve 的 leave 表示要退出原生页才看得到结果，sent 表示发出了消息 */
+  /** 点快捷消息；resolve 是否发出了消息（定位签到在网页后台发） */
   const sendQuick = useCallback(async (key: string) => {
-    const { update, leave } = await shellRequest<{ update?: Update; leave?: boolean }>('dialog.quick', { session, key });
+    const { update } = await shellRequest<{ update?: Update }>('dialog.quick', { session, key });
     if (update) dispatch({ type: 'sent', localId: '', update });
-    return { leave: !!leave, sent: !!update };
+    return !!update;
   }, [session]);
   /** 卡片消息（投票、接龙）的请求：网页发出后把差异送回来 */
   const cardRequest = useCallback(async (method: string, params: Record<string, unknown>) => {
@@ -648,13 +675,21 @@ export function useDialogSession(dialogId: number, thread = 0) {
     (id: number | undefined, text: string, list: WordChainEntry[]) => cardRequest('msg.wordChainSend', { id, text, list }),
     [cardRequest],
   );
-  /** 进会议：网页接手，原生页要退回网页层 */
   const checkTodo = useCallback(
     (id: number, index: number, checked: boolean) => cardRequest('msg.checked', { id, index, checked }),
     [cardRequest],
   );
-  const meetingJoin = useCallback((id: number) => shellRequest<{ leave: boolean }>('msg.meetingJoin', { session, id }), [session]);
-  const meetingCreate = useCallback(() => shellRequest<{ leave: boolean }>('dialog.meetingCreate', { session }), [session]);
+  /** 进会议（会议页由网页打开到原生会议页上），进入后 resolve，失败时 reject */
+  const meetingJoin = useCallback(
+    (id: number, tracks: MeetingStart['tracks']) => shellRequest('msg.meetingJoin', { session, id, tracks }),
+    [session],
+  );
+  /** 按会议频道 ID 进会议（快捷菜单「加入会议」） */
+  const meetingJoinById = useCallback(
+    (meetingid: string, tracks: MeetingStart['tracks']) => shellRequest('dialog.meetingJoin', { session, meetingid, tracks }),
+    [session],
+  );
+  const meetingStart = useCallback((start: MeetingStart) => shellRequest('dialog.meetingStart', { session, ...start }), [session]);
   /** 标注 / 取消标注；失败时 reject */
   const tag = useCallback((id: number) => shellRequest('msg.tag', { session, id }), [session]);
   const favorited = useCallback((id: number) => shellRequest<boolean>('msg.favorited', { session, id }), [session]);
@@ -731,6 +766,9 @@ export function useDialogSession(dialogId: number, thread = 0) {
     loadNewer,
     jumpTo,
     jumpToLatest,
+    filter,
+    filtering,
+    setFilter,
     send,
     sendRecord,
     convertRecord,
@@ -768,7 +806,8 @@ export function useDialogSession(dialogId: number, thread = 0) {
     wordChainSend,
     checkTodo,
     meetingJoin,
-    meetingCreate,
+    meetingJoinById,
+    meetingStart,
   };
 }
 

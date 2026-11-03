@@ -4,14 +4,16 @@ import { AtSign, ChevronDown, ChevronLeft, Keyboard, Maximize2, Reply, SendHoriz
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type TextInputProps } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatInput, useChat, type MessageRenderInfo, type ScrollToBottomInfo } from '../../../packages/chat-ui/src';
+import { GroupAvatar, UserAvatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
+import { TapPressable } from '../../ui/TapPressable';
 import { pressed, radius, size, spacing, typography, type Colors } from '../../ui/tokens';
-import type { WebDialogTag } from './message/types';
+import type { WebDialog, WebDialogTag } from './message/types';
 
 /** 原生视图实例（量位置用） */
 export type ViewRef = ComponentRef<typeof View>;
@@ -21,15 +23,20 @@ export type ViewRef = ComponentRef<typeof View>;
  */
 
 /** 部件用到的原文，页面挂载时一并取译文 */
-export const PARTS_TEXTS = ['今天', '昨天', '(*)月(*)日', '(*)年(*)月(*)日', '输入消息...', '全屏编辑', '加载中...', '以下为新消息', '连接中...'] as const;
+export const PARTS_TEXTS = ['今天', '昨天', '(*)月(*)日', '(*)年(*)月(*)日', '输入消息...', '全屏编辑', '以下为新消息', '连接中...'] as const;
 
 /** 断线超过这么久才显示「连接中」，短暂重连不闪 */
 const CONNECTING_DELAY = 1500;
 
 export type ChatStyles = ReturnType<typeof createChatStyles>;
 
-export function IconButton({ icon, color, size: iconSize = 26, onPress, onLongPress, disabled, ref }: {
-  icon: LucideIcon; color: string; size?: number; onPress: () => void; onLongPress?: () => void; disabled?: boolean; ref?: Ref<ViewRef>;
+/** 输入栏按钮的宽度：比触控尺寸窄，图标之间、图标与输入框的间距才匀称；点按范围用 hitSlop 补回 */
+const COMPOSER_BUTTON_WIDTH = 36;
+const COMPOSER_BUTTON_SLOP = { left: (size.touch - COMPOSER_BUTTON_WIDTH) / 2, right: (size.touch - COMPOSER_BUTTON_WIDTH) / 2 };
+
+/** compact：输入栏里的按钮（窄一些） */
+export function IconButton({ icon, color, size: iconSize = 26, compact, onPress, onLongPress, disabled, ref }: {
+  icon: LucideIcon; color: string; size?: number; compact?: boolean; onPress: () => void; onLongPress?: () => void; disabled?: boolean; ref?: Ref<ViewRef>;
 }) {
   return (
     <Pressable
@@ -37,7 +44,8 @@ export function IconButton({ icon, color, size: iconSize = 26, onPress, onLongPr
       onPress={onPress}
       onLongPress={onLongPress}
       disabled={disabled}
-      style={{ width: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center' }}
+      hitSlop={compact ? COMPOSER_BUTTON_SLOP : undefined}
+      style={{ width: compact ? COMPOSER_BUTTON_WIDTH : size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center' }}
     >
       {({ pressed: down }) => (
         <View style={{ opacity: down ? pressed.iconOpacity : 1 }}>
@@ -47,6 +55,20 @@ export function IconButton({ icon, color, size: iconSize = 26, onPress, onLongPr
     </Pressable>
   );
 }
+
+/** 导航栏右侧的会话头像（群头像或单聊对方），点开会话信息页 */
+export function HeaderAvatar({ dialog, onPress }: { dialog: WebDialog; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed: down }) => [headerAvatarStyle, down && { opacity: pressed.iconOpacity }]}>
+      {dialog.type === 'group'
+        ? <GroupAvatar uri={dialog.avatar} groupType={dialog.groupType} size={HEADER_AVATAR} />
+        : <UserAvatar userid={dialog.peerId} uri={dialog.avatar} name={dialog.name} bot={dialog.bot} size={HEADER_AVATAR} />}
+    </Pressable>
+  );
+}
+
+const HEADER_AVATAR = 36;
+const headerAvatarStyle = { width: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center' } as const;
 
 /**
  * 导航栏：返回 + 居中标题（可带副标题）+ 右侧操作；盖在列表顶部，列表从它下方滚过
@@ -157,12 +179,17 @@ export function chained(message: { authorId: string; createdAt: number }, other?
   return !!other && other.authorId === message.authorId && Math.abs(other.createdAt - message.createdAt) <= CHAIN_GAP;
 }
 
+/** 消息行与上一条的间距：连续消息收紧 */
+export function rowSpacing(message: { authorId: string; createdAt: number }, older?: { authorId: string; createdAt: number }): number {
+  return chained(message, older) ? 2 : spacing.sm;
+}
+
 /**
  * 气泡外框：左右对齐、连续消息间距与圆角收紧、底色；内容由使用方填
  * leading：对方消息左侧的列（群聊头像位），连续消息只在最后一条显示头像，其余留空占位
  * variant：media 为图片视频（内边距收窄），bare 为不套气泡（贴纸）
  * onLongPress：长按气泡，参数为整行的视图（用于量位置）
- * onSwipe：整行右滑越过阈值松手（回复）
+ * onSwipe：气泡右滑越过阈值松手（回复），整行跟着平移
  * onDoubleTap：双击气泡；有 onPress（点开图片、文件）时单击要立刻响应，不支持双击
  */
 export function BubbleFrame<T>({ info, colors, styles, leading, variant, onPress, onLongPress, onSwipe, onDoubleTap, children }: {
@@ -192,14 +219,9 @@ export function BubbleFrame<T>({ info, colors, styles, leading, variant, onPress
   const longPress = useCallback(() => {
     if (rowRef.current) onLongPress?.(rowRef.current);
   }, [onLongPress]);
-  const row = (
-    <View
-      ref={rowRef}
-      collapsable={false}
-      style={[styles.row, isOwn ? styles.rowOwn : styles.rowPeer, { marginTop: joinOlder ? 2 : spacing.sm }]}
-    >
-      {leading !== undefined && <View style={styles.leading}>{joinNewer ? null : leading}</View>}
-      <Pressable
+  const swipe = useSwipeReply(onSwipe);
+  const bubble = (
+      <TapPressable
         disabled={!onPress && !onDoubleTap && !onLongPress}
         onPress={tap}
         onLongPress={onLongPress ? longPress : undefined}
@@ -212,10 +234,30 @@ export function BubbleFrame<T>({ info, colors, styles, leading, variant, onPress
         ]}
       >
         {children}
-      </Pressable>
+      </TapPressable>
+  );
+  const row = (
+    <View
+      ref={rowRef}
+      collapsable={false}
+      style={[styles.row, isOwn ? styles.rowOwn : styles.rowPeer, { marginTop: rowSpacing(message, older) }]}
+    >
+      {leading !== undefined && <View style={styles.leading}>{joinNewer ? null : leading}</View>}
+      {/* 右滑只在气泡上触发，气泡外的空白留给系统侧滑返回 */}
+      {onSwipe ? <GestureDetector gesture={swipe.pan}>{bubble}</GestureDetector> : bubble}
     </View>
   );
-  return onSwipe ? <SwipeRow colors={colors} styles={styles} onSwipe={onSwipe}>{row}</SwipeRow> : row;
+  if (!onSwipe) return row;
+  return (
+    <View collapsable={false}>
+      <Animated.View style={[styles.swipeIcon, swipe.iconStyle]} pointerEvents="none">
+        <View style={styles.swipeIconCircle}>
+          <Icon icon={Reply} color={colors.text2} size={18} />
+        </View>
+      </Animated.View>
+      <Animated.View style={swipe.rowStyle}>{row}</Animated.View>
+    </View>
+  );
 }
 
 const DOUBLE_TAP_MS = 300;
@@ -224,17 +266,22 @@ const SWIPE_ACTIVE = 14;
 const SWIPE_FAIL_Y = 10;
 const SWIPE_TRIGGER = 56;
 const SWIPE_MAX = 80;
-const SWIPE_SPRING = { damping: 20, stiffness: 260 };
+/** 松手归位：减速曲线，不过冲 */
+const SWIPE_BACK = { duration: 220, easing: Easing.out(Easing.cubic) };
+/** 气泡对侧至少留出的空白 */
+const BUBBLE_FAR_GAP = 40;
+/** 点按期间手指移动超过这个距离就不算点按 */
 
 function swipeFeedback() {
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 }
 
-/** 整行右滑：跟手平移，左侧露出回复图标；越过阈值震一下，松手触发，回弹 */
-function SwipeRow({ colors, styles, onSwipe, children }: { colors: Colors; styles: ChatStyles; onSwipe: () => void; children: ReactNode }) {
+/** 气泡右滑：整行跟手平移，左侧露出回复图标；越过阈值震一下，松手触发，回弹 */
+function useSwipeReply(onSwipe: (() => void) | undefined) {
   const dx = useSharedValue(0);
   const passed = useSharedValue(false);
   const pan = usePanGesture({
+    enabled: !!onSwipe,
     // 只设单个正数：只响应右滑，且不抢气泡的点按、长按
     activeOffsetX: SWIPE_ACTIVE,
     failOffsetY: [-SWIPE_FAIL_Y, SWIPE_FAIL_Y],
@@ -251,12 +298,12 @@ function SwipeRow({ colors, styles, onSwipe, children }: { colors: Colors; style
     },
     onDeactivate: (event) => {
       'worklet';
-      if (!event.canceled && passed.get()) runOnJS(onSwipe)();
+      if (!event.canceled && passed.get() && onSwipe) runOnJS(onSwipe)();
     },
     onFinalize: () => {
       'worklet';
       passed.set(false);
-      dx.set(withSpring(0, SWIPE_SPRING));
+      dx.set(withTiming(0, SWIPE_BACK));
     },
   });
   const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: dx.get() }] }));
@@ -264,26 +311,15 @@ function SwipeRow({ colors, styles, onSwipe, children }: { colors: Colors; style
     opacity: interpolate(dx.get(), [SWIPE_ACTIVE, SWIPE_TRIGGER], [0, 1], 'clamp'),
     transform: [{ scale: interpolate(dx.get(), [SWIPE_ACTIVE, SWIPE_TRIGGER], [0.5, 1], 'clamp') }],
   }));
-  return (
-    <GestureDetector gesture={pan}>
-      <View collapsable={false}>
-        <Animated.View style={[styles.swipeIcon, iconStyle]} pointerEvents="none">
-          <View style={styles.swipeIconCircle}>
-            <Icon icon={Reply} color={colors.text2} size={18} />
-          </View>
-        </Animated.View>
-        <Animated.View style={rowStyle}>{children}</Animated.View>
-      </View>
-    </GestureDetector>
-  );
+  return { pan, rowStyle, iconStyle };
 }
 
 export function DayLabel({ createdAt, styles }: { createdAt: number; styles: ChatStyles }) {
   return <Text style={styles.day}>{formatDay(createdAt)}</Text>;
 }
 
-export function LoadingLabel({ styles }: { styles: ChatStyles }) {
-  return <Text style={styles.loading}>{t('加载中...')}</Text>;
+export function LoadingSpinner({ colors, styles }: { colors: Colors; styles: ChatStyles }) {
+  return <ActivityIndicator style={styles.loading} color={colors.text3} />;
 }
 
 /** 打开时第一条未读上方的分割线 */
@@ -341,9 +377,14 @@ export function InputBlockBar({ text, colors, styles }: { text: string; colors: 
  */
 /** 输入框超过一行（内容高度超过单行）时显示展开到全屏编辑的按钮 */
 const MULTILINE_HEIGHT = 40;
+/** 输入框最高多少，超出后框内滚动 */
+const INPUT_MAX_HEIGHT = 120;
+const INPUT_PADDING_Y = 7;
+/** 单行输入栏的高度（输入框一行 + 上下内边距），下拉收键盘从这里开始带动键盘 */
+export const COMPOSER_ROW_HEIGHT = size.touch + spacing.xs * 2;
 
 export function Composer({
-  text, onChangeText, onSelectionChange, selection, onSend, trailing, top, inputContent, sendIcon = SendHorizontal, sendRef, onLongPressSend, enterSend, rich, onExpand, colors, styles,
+  text, onChangeText, onSelectionChange, selection, onSend, trailing, top, inputContent, sendIcon = SendHorizontal, sendRef, onLongPressSend, enterSend, rich, onExpand, leading, voiceBar, onLeaveVoice, colors, styles,
 }: {
   text: string; onChangeText: (text: string) => void; onSend: () => void; trailing?: ReactNode;
   onSelectionChange?: TextInputProps['onSelectionChange']; selection?: TextInputProps['selection'];
@@ -352,20 +393,29 @@ export function Composer({
   rich?: boolean;
   /** 展开到全屏编辑 */
   onExpand?: () => void;
+  /** 输入框左侧（语音 / 键盘切换） */
+  leading?: ReactNode;
+  /** 语音模式：输入框换成按住说话，文字仍保留，切回键盘时还在 */
+  voiceBar?: ReactNode;
+  /** 语音模式下点表情：退出语音模式（不弹键盘），改开表情面板 */
+  onLeaveVoice?: () => void;
   colors: Colors; styles: ChatStyles;
 }) {
   const controller = useChat();
   const emojiOpen = controller.activePanel === 'emoji';
-  const canSend = text.trim().length > 0;
-  const [tall, setTall] = useState(false);
-  const expand = !!onExpand && (rich || tall);
-  const inputStyle = [styles.input, styles.inputInBox, expand && styles.inputExpandable];
+  const voice = !!voiceBar;
+  const canSend = !voice && text.trim().length > 0;
+  const [contentHeight, setContentHeight] = useState(0);
+  const tall = contentHeight > MULTILINE_HEIGHT;
+  const expand = !voice && !!onExpand && (rich || tall);
+  const inputStyle = [styles.input, styles.inputInBox, expand && styles.inputExpandable, voice && styles.inputHidden];
   return (
     <View style={styles.composer}>
       {top}
       <View style={styles.composerRow}>
-        {!rich && <IconButton icon={emojiOpen ? Keyboard : Smile} color={colors.text2} onPress={() => controller.togglePanel('emoji')} />}
-        <View style={[styles.inputBox, rich && styles.inputBoxRich]}>
+        {leading}
+        <View style={[styles.inputBox, !leading && styles.inputBoxRich]}>
+          {voiceBar}
           {rich
             ? (
               <Pressable onPress={onExpand} style={inputStyle}>
@@ -378,7 +428,10 @@ export function Composer({
                 value={inputContent ? undefined : text}
                 onChangeText={onChangeText}
                 onSelectionChange={onSelectionChange}
-                onContentSizeChange={(event) => setTall(event.nativeEvent.contentSize.height > MULTILINE_HEIGHT)}
+                onContentSizeChange={(event) => setContentHeight(event.nativeEvent.contentSize.height)}
+                // iOS 的多行输入框可滚动时，换行会先把内容往上滚一行、下一帧才长高，输入区上方闪出一截空白；
+                // 没到最高前关掉滚动，框只长高不滚动
+                scrollEnabled={contentHeight + INPUT_PADDING_Y * 2 >= INPUT_MAX_HEIGHT}
                 selection={selection}
                 multiline
                 {...(enterSend ? { submitBehavior: 'submit', returnKeyType: 'send', onSubmitEditing: onSend } as const : null)}
@@ -394,9 +447,21 @@ export function Composer({
             </Pressable>
           )}
         </View>
+        {!rich && (
+          <IconButton
+            compact
+            icon={emojiOpen ? Keyboard : Smile}
+            color={colors.text2}
+            onPress={() => {
+              onLeaveVoice?.();
+              controller.togglePanel('emoji');
+            }}
+          />
+        )}
         {canSend || !trailing
           ? (
             <IconButton
+              compact
               ref={sendRef}
               icon={sendIcon}
               color={canSend ? colors.primaryText : colors.text4}
@@ -435,6 +500,7 @@ export function formatDay(ts: number): string {
 export function createChatStyles(c: Colors) {
   return StyleSheet.create({
     root: { flex: 1, backgroundColor: c.bg },
+    /** 标题栏整体（含下方的置顶、待办、筛选等条）：最下方一条分割线，与输入区顶部对称 */
     header: { backgroundColor: c.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.separator },
     headerBar: { height: size.navBar, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.xs },
     headerSide: { minWidth: size.touch, height: size.touch, flexDirection: 'row', alignItems: 'center' },
@@ -458,10 +524,11 @@ export function createChatStyles(c: Colors) {
     headerSubtitle: { ...typography.caption, color: c.text3 },
     headerSpinner: { transform: [{ scale: 0.6 }], marginVertical: -4 },
     row: { paddingHorizontal: spacing.page, flexDirection: 'row', alignItems: 'flex-end' },
-    rowOwn: { justifyContent: 'flex-end' },
-    rowPeer: { justifyContent: 'flex-start' },
+    // 气泡最宽到对侧留出固定空白：有没有头像列，对侧空白都一样
+    rowOwn: { justifyContent: 'flex-end', paddingLeft: spacing.page + BUBBLE_FAR_GAP },
+    rowPeer: { justifyContent: 'flex-start', paddingRight: spacing.page + BUBBLE_FAR_GAP },
     leading: { width: 32, marginRight: spacing.sm },
-    bubble: { maxWidth: '78%', borderRadius: radius.bubble, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+    bubble: { flexShrink: 1, borderRadius: radius.bubble, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
     bubbleMedia: { padding: spacing.xs },
     bubbleBare: { padding: 0 },
     text: { ...typography.body },
@@ -470,19 +537,23 @@ export function createChatStyles(c: Colors) {
     failedRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', gap: spacing.xs, paddingHorizontal: spacing.page, paddingVertical: spacing.xs },
     failedText: { ...typography.caption, color: c.danger },
     day: { ...typography.caption, color: c.text3, textAlign: 'center', marginTop: spacing.lg, marginBottom: spacing.xs },
-    loading: { ...typography.caption, color: c.text3, textAlign: 'center', paddingVertical: spacing.md },
+    loading: { paddingVertical: spacing.md },
     loadError: { ...typography.caption, color: c.danger, textAlign: 'center', paddingVertical: spacing.sm },
-    composer: { backgroundColor: c.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator },
+    /** 输入区整体（快捷胶囊、输入栏或多选操作栏）：只在最上方有一条分割线 */
+    composerArea: { backgroundColor: c.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator },
+    composer: { backgroundColor: c.surface },
     inputBlock: { minHeight: 52, alignItems: 'center', justifyContent: 'center' },
-    composerRow: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: spacing.xs, paddingVertical: spacing.xs },
+    composerRow: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
     input: {
-      ...typography.body, color: c.text, flex: 1, minHeight: 36, maxHeight: 120, marginVertical: (size.touch - 36) / 2,
-      backgroundColor: c.fill, borderRadius: radius.block, paddingHorizontal: spacing.md, paddingTop: 7, paddingBottom: 7,
+      ...typography.body, color: c.text, flex: 1, minHeight: 36, maxHeight: INPUT_MAX_HEIGHT, marginVertical: (size.touch - 36) / 2,
+      backgroundColor: c.fill, borderRadius: radius.block, paddingHorizontal: spacing.md, paddingTop: INPUT_PADDING_Y, paddingBottom: INPUT_PADDING_Y,
     },
-    inputBox: { flex: 1 },
-    /** 预览左侧没有表情键，与左边留出间距 */
+    inputBox: { flex: 1, marginLeft: spacing.xs, marginRight: spacing.sm },
+    /** 左侧没有按钮时（编辑消息），与左边留出间距 */
     inputBoxRich: { marginLeft: spacing.sm },
     inputInBox: { flex: 0 },
+    /** 语音模式下输入框不卸载，保留文字、@ 与输入框引用 */
+    inputHidden: { display: 'none' },
     inputExpandable: { paddingRight: spacing.md + 20 },
     inputText: { ...typography.body, color: c.text },
     inputExpand: { position: 'absolute', top: (size.touch - 36) / 2 + 2, right: 2, width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },

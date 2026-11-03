@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
-import { spacing, typography, type Colors } from '../../ui/tokens';
+import { type Colors, inputTypography, spacing, typography } from '../../ui/tokens';
 
 export const TEXT_READER_TEXTS = ['选择文本', '搜索', '关闭'] as const;
 
@@ -93,7 +93,7 @@ export function TextReader({ text, colors, onClose }: { text: string; colors: Co
                 }}
                 onSubmitEditing={() => step(1)}
                 submitBehavior="submit"
-                style={[typography.body, styles.searchInput, { color: colors.text }]}
+                style={[inputTypography.body, styles.searchInput, { color: colors.text }]}
               />
               {!!query && (
                 <Text style={[typography.footnote, { color: colors.text3 }]}>

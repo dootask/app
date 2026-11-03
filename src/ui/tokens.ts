@@ -18,6 +18,8 @@ const light = {
   text3: '#8F959E',
   text4: '#BBBFC4',
   overlay: 'rgba(0,0,0,0.4)',
+  /** 长按消息时压在页面上的遮罩，比弹窗遮罩更重，突出浮起的消息 */
+  menuScrim: 'rgba(0,0,0,0.2)',
   primary: '#84C56A',
   primaryText: '#4F9A37',
   primarySoft: '#EDF7E8',
@@ -54,6 +56,7 @@ const dark: Colors = {
   text3: '#7C7C80',
   text4: '#545458',
   overlay: 'rgba(0,0,0,0.6)',
+  menuScrim: 'rgba(0,0,0,0.4)',
   primary: '#84C56A',
   primaryText: '#9AD682',
   primarySoft: '#1F2D1A',
@@ -115,6 +118,16 @@ export const typography = {
   caption: font(12, 16, '400'),
   caption2: font(11, 13, '500'),
 };
+
+/**
+ * 单行输入框的字体：不带行高。iOS 单行输入框设了 lineHeight 时，占位文字不按行高排、输入的文字按行高排，
+ * 打第一个字时文字会上下跳一下
+ */
+export const inputTypography = {
+  body: { fontSize: typography.body.fontSize, fontWeight: typography.body.fontWeight },
+  callout: { fontSize: typography.callout.fontSize, fontWeight: typography.callout.fontWeight },
+  subhead: { fontSize: typography.subhead.fontSize, fontWeight: typography.subhead.fontWeight },
+} satisfies Record<string, TextStyle>;
 
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, page: 16 };
 

@@ -35,7 +35,7 @@ const OWNERS: { value: WorkOwner; label: string }[] = [
 const ROLE_TEXTS: Record<WorkProject['role'], string> = { owner: '负责人', deputy: '管理员', member: '成员' };
 
 function failed(error: unknown) {
-  showToast({ message: (error instanceof Error && error.message) || t('操作失败') });
+  showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
 }
 
 /**

@@ -4,6 +4,8 @@
  */
 
 export type MentionChar = '@' | '#' | '~' | '%';
+/** 输入后弹出候选的符号：mention 的符号，加上 / 快捷菜单 */
+export type PickerChar = MentionChar | '/';
 
 export interface Mention {
   char: MentionChar;
@@ -70,14 +72,14 @@ export function applyTextChange(prev: ComposeValue, text: string): { value: Comp
 }
 
 /** 光标前正在输入的候选查询：符号在开头或空白之后、不属于已有的 mention，到光标之间没有空白 */
-export function mentionQuery(value: ComposeValue, cursor: number, chars: readonly MentionChar[]): { start: number; char: MentionChar; query: string } | null {
+export function mentionQuery(value: ComposeValue, cursor: number, chars: readonly PickerChar[]): { start: number; char: PickerChar; query: string } | null {
   const before = value.text.slice(0, cursor);
   const start = Math.max(...chars.map((char) => before.lastIndexOf(char)));
   if (start < 0 || (start > 0 && !/\s/.test(before[start - 1]))) return null;
   const query = before.slice(start + 1);
   if (/\s/.test(query) || query.length > 20) return null;
   if (claim(value.text, value.mentions).some((c) => c.start === start)) return null;
-  return { start, char: before[start] as MentionChar, query };
+  return { start, char: before[start] as PickerChar, query };
 }
 
 /** 内容只有这一个 @ 时（回复自动加的）去掉它，否则原样返回 */

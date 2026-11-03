@@ -2,11 +2,11 @@ import { Check, ChevronLeft, ChevronRight, Search } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Avatar, userAvatarColor } from '../../ui/Avatar';
+import { UserAvatar } from '../../ui/Avatar';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
-import { pressed, radius, spacing, typography, type Colors } from '../../ui/tokens';
+import { type Colors, inputTypography, pressed, radius, spacing, typography } from '../../ui/tokens';
 import type { WebMember, WebUser } from './message/types';
 
 export const TODO_SET_TEXTS = [
@@ -175,7 +175,7 @@ export function TodoSetSheet({ userId, quick, users, loadMembers, colors, onSubm
                   onPress={() => toggle(userid)}
                   style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
                 >
-                  <Avatar key={user?.userimg} uri={user?.userimg} name={user?.nickname ?? ''} color={userAvatarColor(userid)} size={32} />
+                  <UserAvatar userid={userid} uri={user?.userimg} name={user?.nickname ?? ''} bot={user?.bot} size={32} />
                   <Text style={[typography.body, styles.name, { color: colors.text }]} numberOfLines={1}>{user?.nickname ?? ''}</Text>
                   {userid === userId && (
                     <Text style={[typography.caption, styles.self, { color: colors.text3, backgroundColor: colors.fill }]}>{t('自己')}</Text>
@@ -289,7 +289,7 @@ function CustomTime({ value, colors, onChange }: {
 /**
  * 从会话成员里勾选指定成员（可搜索）
  */
-function MemberPicker({ members, failed, selected, colors, onToggle, onBack }: {
+export function MemberPicker({ members, failed, selected, colors, onToggle, onBack }: {
   members: WebMember[] | null; failed: boolean; selected: number[]; colors: Colors;
   onToggle: (userid: number) => void; onBack: () => void;
 }) {
@@ -323,7 +323,7 @@ function MemberPicker({ members, failed, selected, colors, onToggle, onBack }: {
             onChangeText={setKeyword}
             placeholder={t('搜索成员')}
             placeholderTextColor={colors.text4}
-            style={[typography.body, styles.searchInput, { color: colors.text }]}
+            style={[inputTypography.body, styles.searchInput, { color: colors.text }]}
           />
         </View>
         {!members && !failed && <ActivityIndicator style={styles.placeholder} color={colors.text3} />}
@@ -340,7 +340,7 @@ function MemberPicker({ members, failed, selected, colors, onToggle, onBack }: {
                 onPress={() => onToggle(item.userid)}
                 style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
               >
-                <Avatar key={item.userimg} uri={item.userimg} name={item.nickname} color={userAvatarColor(item.userid)} size={32} />
+                <UserAvatar userid={item.userid} uri={item.userimg} name={item.nickname} bot={item.bot} size={32} />
                 <Text style={[typography.body, styles.name, { color: colors.text }]} numberOfLines={1}>{item.nickname}</Text>
                 <CheckMark checked={selected.includes(item.userid)} colors={colors} />
               </Pressable>

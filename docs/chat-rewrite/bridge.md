@@ -34,6 +34,7 @@
 | `dialog.loadEarlier` | `{session, prevId}` | —（数据经 `dialog.update` 到达，应答在其后） |
 | `dialog.loadNewer` | `{session, nextId}` | 同上，取更新的一页（看跳转后的历史段时） |
 | `dialog.loadAround` | `{session, id}` | `boolean` 是否取到目标（已删除的取不到）；目标前后的一页，数据同上 |
+| `dialog.filter` | `{session, type}` | —：按消息类型筛选（`tag` / `todo` / `image` / `file` / `link`，空为全部），取回第一页后应答；可选的类型见会话信息的 `msgTypes`（有该类消息才列出）。回复线程里不能筛选 |
 | `dialog.read` | `{session, ids}` | — |
 | `dialog.members` | `{session}` | `Member[]`：会话成员（@ 候选），顺带更新会话人数 |
 | `dialog.mentionSource` | `{session, char, query, exclude}` | `{label, items}[]`：`#` 任务、`~` 文件、`%` 报告候选；`@` 只返回群外成员（`exclude` 为群内成员，仅群主可见） |
@@ -53,7 +54,7 @@
 | `msg.voice2text` | `{session, id}` | —：语音转文字，结果随消息推送（`body.text`） |
 | `msg.translate` | `{session, id, language?, force?, hide?}` | —：翻译，结果随消息推送（`translation`）；`language` 换目标语言并记住，`force` 重新翻译，`hide` 隐藏译文 |
 | `msg.translateLanguages` | — | `{languages: [{value, label}], active}`：可选翻译语言与当前语言 |
-| `forward.targets` | `{key}` | `{targets: [{id, name, avatar, group}], showSource}`：转发可选目标（`id` 形如 `u:用户` / `d:会话`） |
+| `forward.targets` | `{key}` | `{targets: [{id, name, avatar, group, bot}], showSource}`：转发可选目标（`id` 形如 `u:用户` / `d:会话`；`group` 为群类型，单聊为空） |
 | `msg.forward` | `{session, ids, merge, targets, showSource, message}` | `{msg}`：转发，一条或多条，`merge` 为合并转发 |
 | `msg.tag` | `{session, id}` | —：标注 / 取消标注，结果与新增的提示消息随推送到达 |
 | `msg.favorited` | `{session, id}` | `boolean`：是否已收藏 |
@@ -71,14 +72,15 @@
 | `dialog.voteCreate` | `{session, text, list, multiple, anonymous}` | `{update}`：发起投票 |
 | `msg.wordChainList` | `{session, id?}` | `{text, list, nickname}`：接龙编辑页的初始内容 |
 | `msg.wordChainSend` | `{session, id?, text, list}` | `{update}`：发起或参与接龙 |
-| `msg.meetingJoin` | `{session, id}` | `{leave}`：打开网页会议弹窗，原生页退回网页 |
-| `dialog.meetingCreate` | `{session}` | `{leave}`：同上，新建会议 |
+| `msg.meetingJoin` | `{session, id, tracks}` | `true`：加入会议消息里的会议，`tracks` 为 `audio` / `video` 的子集（原生弹窗选好）；网页会议组件直接进会（打开原生会议页），失败时 reject 错误信息 |
+| `dialog.meetingJoin` | `{session, meetingid, tracks}` | `true`：按会议频道 ID 加入（快捷菜单「加入会议」），`meetingid` 为空时 reject；其余同上 |
+| `dialog.meetingStart` | `{session, name, userids, tracks}` | `true`：新会议，`name` 选填（≤50 字），`userids` 为邀请的人（自己总在内）；其余同上 |
 | `msg.mergeDetail` | `{id}` | `{msgs, users, language}`：合并转发的原消息，只读，`msgs` 项为 `{id, userid, createdAt, body}` |
 | `msg.longDetail` | `{id}` | `{blocks, language}`：长文本消息的全文块结构（全屏阅读页用） |
 | `msg.checked` | `{session, id, index, checked}` | `{update}`：勾选 / 取消自己消息里的待办项，`index` 为块结构里待办项的序号（`ListItem.index`） |
 | `dialog.todoDone` | `{session, id}` | —：完成待办（`id` 为待办 id），待办列表随推送更新 |
 | `dialog.openUser` | `{userid}` | —：打开与某人的单聊（原生再开一层会话页） |
-| `dialog.quick` | `{session, key}` | `{leave?, update?}`：点快捷消息。`leave` 表示要到网页操作（会议弹窗），原生页退出；普通快捷消息发出后带 `update`；定位签到立即返回，选点、发送在网页后台完成，消息随推送到达，出错经事件 `dialog.notice` 提示 |
+| `dialog.quick` | `{session, key}` | `{update?}`：点快捷消息（`meeting-create` / `meeting-join` 由原生会议弹窗处理，不经这里）。普通快捷消息发出后带 `update`；定位签到立即返回，选点、发送在网页后台完成，消息随推送到达，出错经事件 `dialog.notice` 提示 |
 | `i18n.translate` | `{texts}` | 译文数组，按 `$A.L` 翻译，`(*)` 占位由原生 `t()` 替换 |
 
 `dialog.open` 做的事：
@@ -139,10 +141,12 @@
   - `reactions`：表情回应 `[{symbol, count, mine}]`
   - `unplayed`：收到的语音还没播放（红点）
   - `replyNum`（回复数）、`tag`（已标注）、`todo`（`'todo'` / `'done'` / `''`）、`modified`（已编辑）
-- `Dialog`：`{id, name, type: 'user' | 'group', groupType, people}`
+- `Dialog`：`{id, name, type: 'user' | 'group', groupType, avatar, bot, people}`
+  - `avatar`：群头像，单聊为对方头像（以用户缓存为准）；`bot`：与机器人的单聊
   - `canCall`：单聊真人（非机器人、非自己）显示电话按钮；`peerId`：单聊对方 userid，群聊为 0；`mentionIds`：@我 的消息 id
   - `inputBlock`：不能发言的原因，`'mute'` 全员禁言（管理员不受限）、`'disabled'` 会话已停用，`null` 可发言；输入栏换成提示条
   - `enterSend`：键盘回车发送（网页设置项），否则换行
+  - `botCommands`：行首输入 `/` 时可用的机器人命令，`'manager'` 机器人管理员会话（多出「我的机器人」「新建机器人」）、`'own'` 自己创建的机器人单聊、`null` 没有
   - `top`：置顶消息 `{id, userid, text, byUserid}` 或 `null`（`byUserid` 为置顶人）
   - `todos`：自己未完成的待办 `[{id, msgId, text}]`
   - `quicks`：快捷消息 `[{key, label}]`（`~` 开头的 AI 快捷项不给，AI 会话的入口在 `ai` 里）
@@ -150,7 +154,7 @@
   - `tags`：导航栏标签 `[{text, tone: 'default' | 'success' | 'danger'}]`（全员、部门、机器人与网页的会话标签）
   - `online`：单聊（非机器人）对方在线状态 `{online, text}`，`text` 如「在线」「最后在线于…」；其他会话为 `null`
   - `connecting`：网页 WebSocket 断开、正在重连（随连接状态推送）；原生持续 1.5 秒以上才在导航栏副标题显示「连接中...」
-- `User`：`{userid, nickname, userimg}`
+- `User`：`{userid, nickname, userimg, bot}`
 - `Member`：`User` 加 `bot`、`online`、`key`（搜索用的拼音等关键词）
 - `Compose`：原生输入栏内容 `{text, mentions: [{char: '@' | '#', id, name}]}`
   - mention 在 `text` 里是「符号 + 名称」，`mentions` 按出现顺序排列；网页依次在文本里认领后转成编辑器的 mention 标签，认领不到的忽略（`utils/sharedWebViewCompose.js`）
@@ -244,7 +248,7 @@
 
 | method | params | 返回 |
 |---|---|---|
-| `task.open` | `{id}` | —：打开任务页 |
+| `task.open` | `{id}` | —：打开任务详情。网页发 `{type: 'openLayer', taskId}`，原生推入一层 H5（`/web-layer`，沿用下层路由）并在其中打开网页的任务弹窗，任务关闭且层内没有别的历史时自动退出该层；旧安装包（`__shellSetup` 未带 `taskLayer`）仍用子页面打开单任务页 |
 | `task.statusMenu` | `{id}` | 有工作流时 `{flow, current}`（`current` 为 0 表示没有），否则 `{complete}` |
 | `task.setStatus` | `{id, flowItemId?, complete?}` | `{msg}`；有多个结束（或开始）状态时 `{choose}`，选一个后带上 `flowItemId` 与 `complete` 再调用 |
 
@@ -253,7 +257,7 @@
 网页端 `utils/sharedWebViewDialogInfo.js`。改设置的方法统一返回 `{info, msg?}`：`info` 为改完后的 `dialog.info`，`msg` 为后端提示。
 
 `dialog.info` `{dialogId}` 返回：
-- `id`、`me`（当前用户）、`type`、`groupType`、`name`、`avatar`（单聊为对方头像）、`peer {userid, bot}`（仅单聊）
+- `id`、`me`（当前用户）、`type`、`groupType`、`name`、`avatar`（单聊为对方头像）、`peer {userid, bot, tags}`（仅单聊；`tags` 为网页资料缓存里的个性标签，格式同 `user.tags` 的列表项，没缓存过为空，原生页先显示再经 `user.tags` 刷新）
 - `people`、`ownerId`、`deputyIds`
 - `mediaTypes`（有内容的媒体分类，见 `dialog.media`）、`linked`（项目群 / 任务群 / OKR 群关联的对象：`project / task / okr`，没有为空）、`language`（图片预览的界面语言）
 - `top`、`silence`、`silenceLocked`（系统群不能免打扰）、`unread`、`color`、`colors`（可选颜色 `{value, name, primary?}`）
@@ -272,7 +276,7 @@
 | `dialog.reportImage` | `{image64}` 等上传参数 | `{path}`：上传举报图片 |
 | `dialog.report` | `{dialogId, type, reason, paths}` | `true` |
 | `dialog.sendAnon` | `{userid, text}` | `{msg}` |
-| `dialog.searchMsgs` | `{dialogId, key}` | `[{id, userid, nickname, userimg, text, time}]`：文本消息搜索，最多 50 条 |
+| `dialog.searchMsgs` | `{dialogId, key}` | `[{id, userid, nickname, userimg, bot, text, time}]`：文本消息搜索，最多 50 条 |
 | `dialog.hide` | `{dialogId}` | `true`：不显示该会话（置顶的不能隐藏，原生不给入口） |
 | `group.rename` | `{dialogId, name}` | `{info, msg}` |
 | `group.setAvatar` | `{dialogId, image64}` | `{info, msg}`：网页上传后设为群头像，超时放宽到 60 秒 |
@@ -297,7 +301,7 @@
 | `user.workTasks` | `{userid, done, owner, page}` | `{list, hasMore}`，项为 `{id, name, complete, flowName, flowStatus, flowColor, owner, project, end, overdue}` |
 | `user.openProject` | `{projectId}` | `{leave: true}` |
 | `user.openDialog` | `{dialogId}` | 打开会话，原生再开一层会话页 |
-| `user.createGroup` | `{userid}` | `{leave: true}`：网页弹出建群窗口（预选自己和对方），原生页要退出 |
+| `user.createGroup` | `{userids, name?, image64?}` | `{dialogId, msg}`：直接建群（自己总在群里，头像为带前缀的 base64，带头像时超时放宽到 60s），原生随后用 `user.openDialog` 打开 |
 
 ## 机器人（bot.*）
 

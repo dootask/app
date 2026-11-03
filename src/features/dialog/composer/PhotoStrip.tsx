@@ -12,7 +12,11 @@ import { loadRecentPhotos, photoAccess, type PhotoAccess } from './recentPhotos'
 export const PHOTO_STRIP_TEXTS = ['原图', '预览', '发送', '允许访问相册，快速发送最近的照片'] as const;
 
 const THUMB = 96;
+/** 照片一排的高度（不含选中后出现的操作条），加号面板按它定高 */
+export const PHOTO_STRIP_HEIGHT = spacing.md + THUMB;
 const SELECT_LIMIT = 9;
+/** 读到照片前先占位的格数（铺满一屏宽即可） */
+const PLACEHOLDERS = 6;
 
 /** 勾选框：圆形，选中时显示 */
 export function OriginalToggle({ on, color, border, onChange }: { on: boolean; color: string; border: string; onChange: (on: boolean) => void }) {
@@ -36,7 +40,7 @@ export function PhotoStrip({ colors, onPreview, onSend }: {
   onSend: (files: LocalFile[], original: boolean) => void;
 }) {
   const [access, setAccess] = useState<PhotoAccess | null>(null);
-  const [photos, setPhotos] = useState<LocalFile[]>([]);
+  const [photos, setPhotos] = useState<LocalFile[] | null>(null);
   const [selected, setSelected] = useState<LocalFile[]>([]);
   const [original, setOriginal] = useState(false);
 
@@ -68,7 +72,15 @@ export function PhotoStrip({ colors, onPreview, onSend }: {
       </Pressable>
     );
   }
-  if (photos.length === 0) return null;
+  // 权限或照片还没读到时先用灰块占住位置，读到后面板不跳动
+  if (access === null || (access === 'granted' && photos === null)) {
+    return (
+      <View style={[strip.list, strip.placeholders]}>
+        {Array.from({ length: PLACEHOLDERS }, (_, index) => <View key={index} style={[strip.thumb, { backgroundColor: colors.fill }]} />)}
+      </View>
+    );
+  }
+  if (!photos?.length) return null;
 
   const toggle = (photo: LocalFile) => {
     setSelected((list) => {
@@ -90,7 +102,7 @@ export function PhotoStrip({ colors, onPreview, onSend }: {
           const order = selected.findIndex((photo) => photo.uri === item.uri) + 1;
           return (
             <Pressable onPress={() => toggle(item)} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
-              <Image source={item.uri} style={strip.thumb} contentFit="cover" recyclingKey={item.uri} />
+              <Image source={item.uri} style={[strip.thumb, { backgroundColor: colors.fill }]} contentFit="cover" transition={120} recyclingKey={item.uri} />
               <View style={[strip.badge, order > 0 ? strip.badgeOn : strip.badgeOff]}>
                 {order > 0 && <Text style={strip.badgeText}>{order}</Text>}
               </View>
@@ -119,6 +131,7 @@ export function PhotoStrip({ colors, onPreview, onSend }: {
 
 const strip = StyleSheet.create({
   list: { gap: spacing.xs, paddingHorizontal: spacing.page, paddingTop: spacing.md },
+  placeholders: { flexDirection: 'row', overflow: 'hidden' },
   thumb: { width: THUMB, height: THUMB, borderRadius: radius.bubbleTight },
   badge: { position: 'absolute', top: spacing.xs, right: spacing.xs, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   badgeOn: { backgroundColor: '#84C56A' },

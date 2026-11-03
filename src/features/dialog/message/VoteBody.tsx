@@ -1,10 +1,11 @@
 import { CheckCircle2, Circle, Square, SquareCheck, Vote } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
-import { Avatar, userAvatarColor } from '../../../ui/Avatar';
+import { UserAvatar } from '../../../ui/Avatar';
 import { Icon } from '../../../ui/Icon';
+import { TapPressable } from '../../../ui/TapPressable';
 import { t } from '../../../ui/i18n';
 import { radius, spacing, typography } from '../../../ui/tokens';
 import { RichBlocks, type BubbleTone, type RichHandlers } from './RichText';
@@ -32,9 +33,9 @@ export function VoteBody({ body, tone, users, handlers, onVote }: {
     if (!onVote || busy) return;
     setBusy(true);
     onVote(type, vote).then(() => {
-      if (type === 'again') showToast({ message: t('已发送') });
+      if (type === 'again') showToast({ message: t('已发送'), type: 'success' });
     }).catch((error: unknown) => {
-      showToast({ message: (error instanceof Error && error.message) || t('操作失败') });
+      showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
     }).finally(() => setBusy(false));
   };
   const confirm = (type: VoteAction, title: string) => {
@@ -65,7 +66,7 @@ export function VoteBody({ body, tone, users, handlers, onVote }: {
             const on = picked.includes(option.id);
             const icon = body.multiple ? (on ? SquareCheck : Square) : (on ? CheckCircle2 : Circle);
             return (
-              <Pressable
+              <TapPressable
                 key={option.id}
                 disabled={!onVote}
                 onPress={() => toggle(option.id)}
@@ -73,7 +74,7 @@ export function VoteBody({ body, tone, users, handlers, onVote }: {
               >
                 <Icon icon={icon} color={on ? tone.accent : tone.muted} size={18} />
                 <Text style={[typography.subhead, styles.optionText, { color: tone.text }]}>{option.text}</Text>
-              </Pressable>
+              </TapPressable>
             );
           })}
           {!!onVote && (
@@ -101,7 +102,7 @@ export function VoteBody({ body, tone, users, handlers, onVote }: {
               {option.voters.length > 0 && (
                 <View style={styles.voters}>
                   {option.voters.map((userid) => (
-                    <Avatar key={userid} uri={users[userid]?.userimg} name={users[userid]?.nickname ?? ''} color={userAvatarColor(userid)} size={20} />
+                    <UserAvatar key={userid} userid={userid} uri={users[userid]?.userimg} name={users[userid]?.nickname ?? ''} bot={users[userid]?.bot} size={20} />
                   ))}
                 </View>
               )}
@@ -123,7 +124,7 @@ function ActionButton({ label, tone, filled, busy, disabled, onPress }: {
   label: string; tone: BubbleTone; filled?: boolean; busy: boolean; disabled?: boolean; onPress: () => void;
 }) {
   return (
-    <Pressable
+    <TapPressable
       disabled={disabled || busy}
       onPress={onPress}
       style={({ pressed }) => [styles.button, { backgroundColor: filled ? tone.accent : tone.overlay }, pressed && { opacity: 0.7 }]}
@@ -131,7 +132,7 @@ function ActionButton({ label, tone, filled, busy, disabled, onPress }: {
       {busy
         ? <ActivityIndicator size="small" color={filled ? '#FFFFFF' : tone.muted} />
         : <Text style={[typography.subhead, { color: filled ? '#FFFFFF' : disabled ? tone.muted : tone.text }]}>{label}</Text>}
-    </Pressable>
+    </TapPressable>
   );
 }
 

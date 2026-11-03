@@ -128,7 +128,7 @@ export async function flushOutbox() {
           return;
         }
         markFailed(item.localId);
-        if (error instanceof Error && error.message) showToast({ message: error.message });
+        if (error instanceof Error && error.message) showToast({ message: error.message, type: 'error' });
       }
     }
   } finally {

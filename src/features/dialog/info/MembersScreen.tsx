@@ -5,12 +5,12 @@ import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, Pre
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
-import { Avatar, userAvatarColor } from '../../../ui/Avatar';
+import { UserAvatar } from '../../../ui/Avatar';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
 import { t, useTranslations } from '../../../ui/i18n';
 import { PageHeader } from '../../../ui/PageHeader';
-import { avatarColors, pressed, radius, size, spacing, typography, useColors, type Colors } from '../../../ui/tokens';
+import { type Colors, inputTypography, pressed, radius, size, spacing, typography, useColors } from '../../../ui/tokens';
 import { useCoverTopLayer } from '../../shared-webview/useCoverTopLayer';
 import { dialogInfoApi as api, type Candidate, type DialogInfo, type Member } from './api';
 
@@ -24,11 +24,7 @@ const MAX_ADD = 100;
 const SEARCH_DELAY = 300;
 
 function failed(error: unknown) {
-  showToast({ message: (error instanceof Error && error.message) || t('操作失败') });
-}
-
-function memberColor({ userid, bot }: { userid: number; bot: boolean }): string {
-  return bot ? avatarColors.bot : userAvatarColor(userid);
+  showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
 }
 
 /**
@@ -122,7 +118,7 @@ function MemberList({ dialogId, transfer, info, members, error, colors, onChange
         onChangeText={setKey}
         placeholder={t('搜索')}
         placeholderTextColor={colors.text3}
-        style={[typography.body, styles.search, { backgroundColor: colors.fill, color: colors.text }]}
+        style={[inputTypography.body, styles.search, { backgroundColor: colors.fill, color: colors.text }]}
       />
       {!members && (error
         ? <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>
@@ -137,7 +133,7 @@ function MemberList({ dialogId, transfer, info, members, error, colors, onChange
           renderItem={({ item }) => (
             <Pressable onPress={() => pick(item)} style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}>
               <View>
-                <Avatar key={item.userimg} uri={item.userimg} name={item.nickname} color={memberColor(item)} size={40} />
+                <UserAvatar userid={item.userid} uri={item.userimg} name={item.nickname} bot={item.bot} size={40} />
                 {item.online && <View style={[styles.onlineDot, { backgroundColor: colors.online, borderColor: colors.surface }]} />}
               </View>
               <Text style={[typography.body, styles.name, { color: colors.text }]} numberOfLines={1}>{item.nickname}</Text>
@@ -187,7 +183,7 @@ function MemberActions({ dialogId, member, info, colors, onChanged, onClose }: {
       icon: member.role === 'deputy' ? ShieldOff : ShieldCheck,
       label: t(member.role === 'deputy' ? '罢免群管理员' : '任命群管理员'),
       run: () => api.setDeputy(dialogId, member.userid, member.role !== 'deputy').then(({ info: next, msg }) => {
-        if (msg) showToast({ message: msg });
+        if (msg) showToast({ message: msg, type: 'success' });
         onChanged(next);
       }).catch(failed),
     },
@@ -265,7 +261,7 @@ function AddMembers({ dialogId, members, colors }: { dialogId: number; members: 
   const submit = () => {
     setSaving(true);
     api.addMembers(dialogId, selected.map((item) => item.userid)).then(({ msg }) => {
-      if (msg) showToast({ message: msg });
+      if (msg) showToast({ message: msg, type: 'success' });
       router.back();
     }).catch((e: unknown) => {
       failed(e);
@@ -293,7 +289,7 @@ function AddMembers({ dialogId, members, colors }: { dialogId: number; members: 
         onChangeText={setKey}
         placeholder={t('搜索')}
         placeholderTextColor={colors.text3}
-        style={[typography.body, styles.search, { backgroundColor: colors.fill, color: colors.text }]}
+        style={[inputTypography.body, styles.search, { backgroundColor: colors.fill, color: colors.text }]}
       />
       {!list && (error
         ? <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>
@@ -313,7 +309,7 @@ function AddMembers({ dialogId, members, colors }: { dialogId: number; members: 
                 <View style={[styles.check, { borderColor: on ? colors.primary : colors.text4 }, on && { backgroundColor: colors.primary }, inGroup && styles.checkLocked]}>
                   {on && <Icon icon={Check} color="#FFFFFF" size={14} />}
                 </View>
-                <Avatar key={item.userimg} uri={item.userimg} name={item.nickname} color={memberColor(item)} size={40} />
+                <UserAvatar userid={item.userid} uri={item.userimg} name={item.nickname} bot={item.bot} size={40} />
                 <Text style={[typography.body, styles.name, { color: colors.text }]} numberOfLines={1}>{item.nickname}</Text>
                 {inGroup ? <Text style={[typography.footnote, { color: colors.text3 }]}>{t('已在群中')}</Text> : item.bot && <Tag text={t('机器人')} colors={colors} />}
               </Pressable>

@@ -1,4 +1,5 @@
 import { shellRequest } from '../../shared-webview/shellRpc';
+import type { UserTag } from '../../user/api';
 
 /**
  * 会话信息页、成员页向网页取数与操作（网页端 utils/sharedWebViewDialogInfo.js，协议见 docs/chat-rewrite/bridge.md）
@@ -12,8 +13,8 @@ export interface DialogInfo {
   groupType: string;
   name: string;
   avatar: string;
-  /** 单聊对方 */
-  peer: { userid: number; bot: boolean } | null;
+  /** 单聊对方；tags 为网页缓存里的个性标签（没缓存过为空），先显示再取最新 */
+  peer: { userid: number; bot: boolean; tags: UserTag[] } | null;
   people: number;
   ownerId: number;
   deputyIds: number[];
@@ -68,6 +69,7 @@ export interface Candidate {
 }
 
 export interface BotData {
+  userid: number;
   name: string;
   avatar: string;
   /** 系统机器人的内置名（为空是用户自建机器人） */
@@ -113,6 +115,7 @@ export interface SearchedMsg {
   userid: number;
   nickname: string;
   userimg: string;
+  bot: boolean;
   text: string;
   /** 发送时间（毫秒） */
   time: number;

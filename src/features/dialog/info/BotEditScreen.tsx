@@ -6,12 +6,12 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
-import { Avatar, type AvatarSize } from '../../../ui/Avatar';
+import { UserAvatar, type AvatarSize } from '../../../ui/Avatar';
 import { Icon } from '../../../ui/Icon';
 import { t, useTranslations } from '../../../ui/i18n';
 import { ListRow, ListSection } from '../../../ui/List';
 import { PageHeader } from '../../../ui/PageHeader';
-import { avatarColors, pressed, radius, spacing, typography, useColors, type Colors } from '../../../ui/tokens';
+import { type Colors, inputTypography, pressed, radius, spacing, typography, useColors } from '../../../ui/tokens';
 import { useCoverTopLayer } from '../../shared-webview/useCoverTopLayer';
 import { dialogInfoApi as api, type BotChanges, type BotData } from './api';
 import { pickAvatar } from './pickAvatar';
@@ -26,7 +26,7 @@ const CLEAR_DAY_MAX = 999;
 const AVATAR: AvatarSize = 80;
 
 function failed(error: unknown) {
-  showToast({ message: (error instanceof Error && error.message) || t('操作失败') });
+  showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
 }
 
 /**
@@ -81,7 +81,7 @@ export function BotEditScreen({ dialogId }: { dialogId: number }) {
   const save = () => {
     setSaving(true);
     api.saveBot(dialogId, changes).then(({ msg }) => {
-      if (msg) showToast({ message: msg });
+      if (msg) showToast({ message: msg, type: 'success' });
       router.back();
     }).catch((reason: unknown) => {
       failed(reason);
@@ -122,7 +122,7 @@ export function BotEditScreen({ dialogId }: { dialogId: number }) {
           accessibilityLabel={t('头像')}
           style={({ pressed: down }) => [styles.avatar, down && { opacity: pressed.iconOpacity }]}
         >
-          <Avatar key={image64 ?? bot.avatar} uri={image64 ?? bot.avatar} name={name || bot.name} color={avatarColors.bot} size={AVATAR} />
+          <UserAvatar userid={bot.userid} uri={image64 ?? bot.avatar} name={name || bot.name} bot size={AVATAR} />
           <View style={[styles.camera, { backgroundColor: colors.surface, borderColor: colors.bg }]}>
             <Icon icon={Camera} color={colors.text2} size={16} />
           </View>
@@ -135,7 +135,7 @@ export function BotEditScreen({ dialogId }: { dialogId: number }) {
               onChangeText={setName}
               maxLength={NAME_MAX}
               placeholderTextColor={colors.text3}
-              style={[typography.body, styles.fieldInput, { color: colors.text }]}
+              style={[inputTypography.body, styles.fieldInput, { color: colors.text }]}
             />
           </Field>
           {bot.own && (
@@ -147,7 +147,7 @@ export function BotEditScreen({ dialogId }: { dialogId: number }) {
                 maxLength={3}
                 placeholder={t('默认：90天')}
                 placeholderTextColor={colors.text3}
-                style={[typography.body, styles.fieldInput, { color: colors.text }]}
+                style={[inputTypography.body, styles.fieldInput, { color: colors.text }]}
               />
               <Text style={[typography.body, { color: colors.text3 }]}>{t('[day_unit].天')}</Text>
             </Field>
@@ -163,7 +163,7 @@ export function BotEditScreen({ dialogId }: { dialogId: number }) {
                 keyboardType="url"
                 placeholder="https://"
                 placeholderTextColor={colors.text3}
-                style={[typography.body, styles.fieldInput, { color: colors.text }]}
+                style={[inputTypography.body, styles.fieldInput, { color: colors.text }]}
               />
             </Field>
           )}
@@ -207,5 +207,5 @@ const styles = StyleSheet.create({
   camera: { position: 'absolute', right: -2, bottom: -2, width: 28, height: 28, borderRadius: 14, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   field: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52, paddingHorizontal: spacing.lg },
   fieldLabel: { minWidth: 72 },
-  fieldInput: { flex: 1, paddingVertical: spacing.sm, textAlign: 'right' },
+  fieldInput: { flex: 1, minHeight: 38, paddingVertical: spacing.sm, textAlign: 'right' },
 });

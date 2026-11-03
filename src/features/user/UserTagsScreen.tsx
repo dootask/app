@@ -9,7 +9,7 @@ import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t, useTranslations } from '../../ui/i18n';
 import { PageHeader } from '../../ui/PageHeader';
-import { pressed, radius, spacing, typography, useColors, type Colors } from '../../ui/tokens';
+import { type Colors, inputTypography, pressed, radius, spacing, typography, useColors } from '../../ui/tokens';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
 import { userApi, type UserTag } from './api';
 
@@ -22,7 +22,7 @@ const TEXTS = [
 const NAME_MAX = 20;
 
 function failed(error: unknown) {
-  showToast({ message: (error instanceof Error && error.message) || t('操作失败') });
+  showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
 }
 
 /**
@@ -86,7 +86,7 @@ export function UserTagsScreen({ userid }: { userid: number }) {
           returnKeyType="done"
           submitBehavior="submit"
           onSubmitEditing={add}
-          style={[typography.body, styles.input, { backgroundColor: colors.fill, color: colors.text }]}
+          style={[inputTypography.body, styles.input, { backgroundColor: colors.fill, color: colors.text }]}
         />
         <Pressable
           disabled={!name || adding}
@@ -251,7 +251,7 @@ function RenameSheet({ name, colors, onSubmit, onClose }: {
           selectTextOnFocus
           maxLength={NAME_MAX}
           placeholderTextColor={colors.text3}
-          style={[typography.body, styles.input, { backgroundColor: colors.fill, color: colors.text }]}
+          style={[inputTypography.body, styles.input, { backgroundColor: colors.fill, color: colors.text }]}
         />
       </View>
     </BottomSheet>

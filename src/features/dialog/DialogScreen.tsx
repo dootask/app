@@ -1,11 +1,13 @@
+import { BlurTargetView } from 'expo-blur';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
 import {
-  Captions, Copy, Ellipsis, Eye, Flag, FlagOff, Forward, ImageDown, Languages, ListChecks, ListTodo, ListX, Pencil, Phone, Pin, PinOff, Reply, Share2, SquarePlus, Star, StarOff, TextSelect, Undo2,
+  Captions, Copy, Eye, Flag, FlagOff, Forward, ImageDown, Languages, ListChecks, ListTodo, ListX, MessagesSquare, Pencil, Phone, Pin, PinOff, Reply, Share2, SquarePlus, Star, StarOff, TextSelect, Undo2,
 } from 'lucide-react-native';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActionSheetIOS, Alert, Linking, Platform, Pressable, Text, View } from 'react-native';
+import { KeyboardController } from 'react-native-keyboard-controller';
 
 import { ChatView, type ChatViewHandle, type MessageRenderInfo, type ScrollToBottomInfo } from '../../../packages/chat-ui/src';
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
@@ -22,7 +24,7 @@ import { BARS_TEXTS, DialogBars, QuickBar, TodoSheet, UserListSheet } from './ba
 import { COMPOSER_TEXTS, useDialogComposer } from './composer/DialogComposer';
 import { cancelDownload, FILE_ACTION_TEXTS, isAbort, openWithSystem, saveToAlbum, shareFile } from './fileActions';
 import {
-  ChatHeader, createChatStyles, DayLabel, IconButton, InputBlockBar, LoadingLabel, MentionJump, NewMsgDivider, PARTS_TEXTS, ScrollToBottom, type ViewRef,
+  ChatHeader, COMPOSER_ROW_HEIGHT, createChatStyles, DayLabel, HeaderAvatar, IconButton, InputBlockBar, LoadingSpinner, MentionJump, NewMsgDivider, PARTS_TEXTS, rowSpacing, ScrollToBottom, type ViewRef,
 } from './parts';
 import { bubbleTones, createRowStyles, MessageRow, ROW_TEXTS, type RowContext } from './message/MessageRow';
 import { galleryItems } from './message/gallery';
@@ -31,6 +33,7 @@ import type { RichHandlers } from './message/RichText';
 import type { Block, WebMsg } from './message/types';
 import { useRunPress } from './message/useRunPress';
 import { stopVoice, toggleVoice } from './message/voice';
+import { MEETING_SHEET_TEXTS, MeetingSheet } from './MeetingSheet';
 import { TODO_SET_TEXTS, TodoSetSheet } from './TodoSetSheet';
 import { FORWARD_TEXTS, ForwardPicker } from './ForwardPicker';
 import { SELECTION_TEXTS, SelectFrame, SelectionBar, useMsgSelection } from './MessageSelection';
@@ -39,19 +42,21 @@ import { TRANSLATE_TEXTS, TranslateSheet } from './TranslateSheet';
 import { useDialogSession, type MsgData } from './useDialogSession';
 
 /** 当前打开的名单弹窗 */
-type Sheet = { kind: 'todos' } | { kind: 'setTodo'; id: number } | { kind: 'read'; id: number } | { kind: 'reaction'; id: number; symbol: string } | { kind: 'translate'; id: number } | { kind: 'text'; text: string } | { kind: 'forward'; ids: number[]; merge: boolean };
+type Sheet = { kind: 'meeting'; join?: { id: number; name: string } | 'byId' } | { kind: 'todos' } | { kind: 'setTodo'; id: number } | { kind: 'read'; id: number } | { kind: 'reaction'; id: number; symbol: string } | { kind: 'translate'; id: number } | { kind: 'text'; text: string } | { kind: 'forward'; ids: number[]; merge: boolean };
 
 const TEXTS = [
   '禁言发言', '此账号已停用', '是否拨打电话给 (*)？', '拨打电话', '取消',
-  ...PARTS_TEXTS, ...BARS_TEXTS, ...ROW_TEXTS, ...COMPOSER_TEXTS, ...DIALOG_AI_TEXTS, ...FILE_ACTION_TEXTS, ...TODO_SET_TEXTS, ...TRANSLATE_TEXTS, ...TEXT_READER_TEXTS, ...FORWARD_TEXTS, ...SELECTION_TEXTS, '多选',
+  ...PARTS_TEXTS, ...BARS_TEXTS, ...ROW_TEXTS, ...COMPOSER_TEXTS, ...DIALOG_AI_TEXTS, ...FILE_ACTION_TEXTS, ...TODO_SET_TEXTS, ...MEETING_SHEET_TEXTS, ...TRANSLATE_TEXTS, ...TEXT_READER_TEXTS, ...FORWARD_TEXTS, ...SELECTION_TEXTS, '多选',
   '群成员 ((*)人)', '加载失败', '回复', '回复消息', '编辑', '复制', '复制成功', '打开失败', '操作失败', '定位失败', '转文字', '翻译', '隐藏翻译', '标注', '取消标注',
-  '收藏', '取消收藏', '撤回', '确定撤回此信息吗？', '取消', '确定', '在线预览', '置顶', '取消置顶', '设待办', '取消待办', '你确定取消待办吗？', '新任务', '重新发送', '删除', '消息没有发出，可以重新发送或删除',
+  '收藏', '取消收藏', '撤回', '确定撤回此信息吗？', '取消', '确定', '在线预览', '置顶', '取消置顶', '设待办', '取消待办', '你确定取消待办吗？', '新任务', '重新发送', '删除', '消息没有发出，可以重新发送或删除', '完整对话',
 ] as const;
 
 /** 第一条未读上方留几条上文 */
 const UNREAD_CONTEXT = 2;
 /** 打开定位后等列表稳定再开始上报已读（可见回调要滚完才更新） */
 const LOCATE_DELAY = 1000;
+/** 打开时定位最多藏列表多久 */
+const LOCATE_TIMEOUT = 3000;
 
 /** 消息体里有没有文字（只有图片、表情的不算） */
 function hasText(blocks: Block[]): boolean {
@@ -95,7 +100,7 @@ function openProfile(userid: number) {
 }
 
 function failed(error: unknown) {
-  showToast({ message: (error instanceof Error && error.message) || t('操作失败') });
+  showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
 }
 
 /**
@@ -112,16 +117,17 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     opened, userId, dialog, users, error, messages, hasEarlier, loadingEarlier, loadEarlier, resend, discard, language, openFile, played,
     hasNewer, loadingNewer, loadNewer, jumpTo, jumpToLatest, synced, unreadOne, lastPosition, onVisibleChange, startReading, mentionIds, passMentions,
     emojis, react, voice2text, translate, translateLanguages, forwardTargets, forward, hideTranslation, tag, favorited, favorite, withdraw,
-    toggleTop, todoDone, readList, reactionUsers, openUser, sendQuick, fileUrl, newTask, todoQuick, setTodo, loadMembers, vote, checkTodo, meetingJoin, meetingCreate,
+    toggleTop, todoDone, readList, reactionUsers, openUser, sendQuick, fileUrl, newTask, todoQuick, setTodo, loadMembers, vote, checkTodo, meetingJoin, meetingJoinById, meetingStart,
+    filter, filtering, setFilter,
   } = session;
   const chatRef = useRef<ChatViewHandle>(null);
+  const blurTargetRef = useRef<ComponentRef<typeof View>>(null);
   const [menu, setMenu] = useState<MenuRequest | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const closeSheet = useCallback(() => setSheet(null), []);
   const selection = useMsgSelection(useCallback(() => chatRef.current?.dismissInput(), []));
-  const { ids: selected, enter: enterSelection } = selection;
-  const selectedSet = useMemo(() => new Set(selected), [selected]);
+  const { ids: selected, active: selecting, enter: enterSelection } = selection;
 
   const isGroup = dialog?.type === 'group';
   // 切换或新建了 AI 会话：网页已换成新会话的消息，回到底部
@@ -130,13 +136,17 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     chatRef.current?.scrollToBottom();
   }, [jumpToLatest]);
   const ai = useDialogAi({ session: session.session, dialog, colors, openMenu: setMenu, onReset: onAiReset });
-  const { composer, accessory, panel, emojiPanel, sheet: composerSheet, openWordChain, startReply, startEdit, reEdit, replaceText, fillText, draftText, replyId, quoting } = useDialogComposer({
+  const { composer, accessory, panel, emojiPanel, panelHeights, sheet: composerSheet, openWordChain, startReply, startEdit, reEdit, replaceText, fillText, getDraft, replyId, quoting } = useDialogComposer({
     session,
     group: isGroup,
     colors,
     styles,
     openMenu: setMenu,
-    onSent: () => chatRef.current?.scrollToBottom(),
+    // 筛选时发出消息：回到全部消息（与网页一致）
+    onSent: () => {
+      if (filter) void setFilter('');
+      chatRef.current?.scrollToBottom();
+    },
     onCompose: ai.openCompose,
     extras: [
       ...(ai.openCompose ? ['ai' as const] : []),
@@ -146,9 +156,10 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       ...(!thread && dialog?.canCall ? ['call' as const, 'anon' as const] : []),
     ],
     onCall: () => callPeer(),
-    onMeeting: () => meetingCreate().then(({ leave }) => leave && backToWeb()).catch(failed),
+    onMeeting: () => setSheet({ kind: 'meeting' }),
     peerId: dialog?.peerId ?? 0,
     enterSend: !!dialog?.enterSend,
+    botCommands: dialog?.botCommands ?? null,
   });
   // 不能发言：没有输入栏，也就不能回复
   const inputBlocked = !!dialog?.inputBlock;
@@ -208,7 +219,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
   const onOpen = useCallback((msg: WebMsg) => {
     const { body } = msg;
     if (body.kind === 'meeting') {
-      if (!body.ended) meetingJoin(msg.id).then(({ leave }) => leave && backToWeb()).catch(failed);
+      if (!body.ended) setSheet({ kind: 'meeting', join: { id: msg.id, name: body.name } });
     } else if (body.kind === 'location') {
       openLocation(body).catch(failed);
     } else if (body.kind === 'mergeForward') {
@@ -222,7 +233,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       if (cancelDownload(msg.id)) return;
       fileUrl(msg.id)
         .then(({ url, name }) => openWithSystem(msg.id, url, name, body.size))
-        .catch((error: unknown) => !isAbort(error) && showToast({ message: t('打开失败') }));
+        .catch((error: unknown) => !isAbort(error) && showToast({ message: t('打开失败'), type: 'error' }));
     }
     else if (body.kind === 'record') {
       if (msg.unplayed) played(msg.id).catch(() => {});
@@ -237,11 +248,11 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
         return following.body.url;
       });
     }
-  }, [openGallery, fileUrl, played, meetingJoin, backToWeb]);
+  }, [openGallery, fileUrl, played]);
 
   /** 发送失败的消息：iOS 底部操作表，Android 系统对话框 */
   const onFailed = useCallback((localId: string) => {
-    const retry = () => resend(localId).catch((err: Error) => showToast({ message: err.message || t('发送失败') }));
+    const retry = () => resend(localId).catch((err: Error) => showToast({ message: err.message || t('发送失败'), type: 'error' }));
     const remove = () => discard(localId);
     if (Platform.OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions(
@@ -263,6 +274,13 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     [colors, styles, isGroup, users, handlers, onFailed, discard],
   );
 
+  const onQuote = useCallback((id: number) => {
+    jumpTo(id).then((found) => {
+      if (found) chatRef.current?.scrollToMessage(String(id));
+      else showToast({ message: t('定位失败'), type: 'error' });
+    }).catch(failed);
+  }, [jumpTo]);
+
   const onReact = useCallback((msg: WebMsg, symbol: string) => {
     react(msg.id, symbol).catch(failed);
   }, [react]);
@@ -276,12 +294,14 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     // 下载要一会儿，先提示；成功后有提示语的再提示一次
     const runDownload = (task: () => Promise<void>, done?: string) => {
       showToast({ message: t('下载中...') });
-      task().then(() => done && showToast({ message: done })).catch(failed);
+      task().then(() => done && showToast({ message: done, type: 'success' })).catch(failed);
     };
     const build = (isFavorited: boolean): MenuItem[][] => {
       // ① 最常用：回复、复制、存取文件
       // 线程里发的都是回复，不用再选
       const main: MenuItem[] = thread || inputBlocked ? [] : [{ key: 'reply', label: t('回复'), icon: Reply, onPress: () => startReply(msg) }];
+      // 筛选时看这条在完整对话里的上下文
+      if (filter) main.unshift({ key: 'context', label: t('完整对话'), icon: MessagesSquare, onPress: () => void setFilter('').then(() => onQuote(msg.id)) });
       if (msg.forwardable) {
         main.push({ key: 'forward', label: t('转发'), icon: Forward, onPress: () => setSheet({ kind: 'forward', ids: [msg.id], merge: false }) });
       }
@@ -291,7 +311,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
           label: t('复制'),
           icon: Copy,
           onPress: () => {
-            Clipboard.setStringAsync(copyText).then(() => showToast({ message: t('复制成功') })).catch(() => {});
+            Clipboard.setStringAsync(copyText).then(() => showToast({ message: t('复制成功'), type: 'success' })).catch(() => {});
           },
         });
         main.push({ key: 'select', label: t('选择文本'), icon: TextSelect, onPress: () => setSheet({ kind: 'text', text: copyText }) });
@@ -346,7 +366,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
             icon: ListX,
             onPress: () => Alert.alert(t('你确定取消待办吗？'), undefined, [
               { text: t('取消'), style: 'cancel' },
-              { text: t('确定'), onPress: () => setTodo(msg.id, { type: 'cancel' }).then((res) => showToast({ message: res.msg })).catch(failed) },
+              { text: t('确定'), onPress: () => setTodo(msg.id, { type: 'cancel' }).then((res) => showToast({ message: res.msg, type: 'success' })).catch(failed) },
             ]),
           }
           : { key: 'todo', label: t('设待办'), icon: ListTodo, onPress: () => setSheet({ kind: 'setTodo', id: msg.id }) },
@@ -354,7 +374,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
           key: 'favorite',
           label: t(isFavorited ? '取消收藏' : '收藏'),
           icon: isFavorited ? StarOff : Star,
-          onPress: () => favorite(msg.id).then((res) => showToast({ message: res.msg })).catch(failed),
+          onPress: () => favorite(msg.id).then((res) => showToast({ message: res.msg, type: 'success' })).catch(failed),
         },
       );
       if (msg.type === 'text') {
@@ -385,7 +405,8 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
         align: info.isOwn ? 'right' : 'left',
         inset: spacing.page + (isGroup && !info.isOwn ? LEADING_WIDTH : 0),
         groups: build(false),
-        preview: <MessageRow info={info} ctx={previewContext} />,
+        // 重画的行带着与上一条的间距，抵掉它才与原位重合
+        preview: <View style={{ marginTop: -rowSpacing(info.message, info.older) }}><MessageRow info={info} ctx={previewContext} /></View>,
         reactions: {
           emojis,
           mine: msg.reactions.filter((reaction) => reaction.mine).map((reaction) => reaction.symbol),
@@ -399,20 +420,16 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       }).catch(() => {});
     });
   }, [
-    thread, inputBlocked, isGroup, enterSelection, dialog?.top?.id, previewContext, emojis, startReply, startEdit, openFile, fileUrl, toggleTop, setTodo, newTask,
+    thread, filter, setFilter, onQuote, inputBlocked, isGroup, enterSelection, dialog?.top?.id, previewContext, emojis, startReply, startEdit, openFile, fileUrl, toggleTop, setTodo, newTask,
     voice2text, translate, hideTranslation, tag, favorited, favorite, withdraw, onReact, backToWeb,
   ]);
 
-  const onQuote = useCallback((id: number) => {
-    jumpTo(id).then((found) => {
-      if (found) chatRef.current?.scrollToMessage(String(id));
-      else showToast({ message: t('定位失败') });
-    }).catch(failed);
-  }, [jumpTo]);
-
   // 打开时定位一次（最新一页同步完才做，否则同步回来的数据会把位置冲掉）：
-  // 指定的消息 > 第一条未读（上方留 2 条）> 上次退出的位置 > 底部。定位完才开始上报已读
+  // 指定的消息 > 第一条未读（上方留 2 条）> 上次退出的位置 > 底部。定位完才开始上报已读。
+  // 要定位时列表先藏起来，定位完再淡入，免得先露出底部、换数据、按估算高度滚动再校正，连跳几下
   const positioned = useRef(false);
+  const [located, setLocated] = useState(false);
+  const listHidden = !located && !error && !!(msgId || lastPosition || (synced && unreadOne));
   useEffect(() => {
     if (!(synced || error) || positioned.current) return;
     positioned.current = true;
@@ -421,17 +438,28 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       startReading();
       return;
     }
+    // 兜底：定位迟迟不结束也不能一直看不到列表
+    const reveal = setTimeout(() => setLocated(true), LOCATE_TIMEOUT);
     const options = msgId ? { animated: false } : { animated: false, highlight: false, above: unreadOne ? UNREAD_CONTEXT : 0 };
     jumpTo(target).then((found) => {
-      if (found) chatRef.current?.scrollToMessage(String(target), options);
-      else if (msgId) showToast({ message: t('定位失败') });
-    }).catch(() => {}).finally(() => setTimeout(startReading, LOCATE_DELAY));
+      if (found) return chatRef.current?.scrollToMessage(String(target), options);
+      if (msgId) showToast({ message: t('定位失败'), type: 'error' });
+    }).catch(() => {}).finally(() => {
+      clearTimeout(reveal);
+      setLocated(true);
+      setTimeout(startReading, LOCATE_DELAY);
+    });
   }, [synced, error, msgId, unreadOne, lastPosition, jumpTo, startReading]);
 
   // 搜索页点结果退回本页：每次点击 locateAt 都不同，同一条消息也能再定位
   useEffect(() => {
     if (locateAt && msgId) onQuote(msgId);
   }, [locateAt, msgId, onQuote]);
+
+  // 离开本页（返回、侧滑返回、打开别的页面）时收起键盘，否则键盘会留在下一页上
+  useFocusEffect(useCallback(() => () => {
+    void KeyboardController.dismiss();
+  }, []));
 
   // 正在看的会话又被网页打开（如点了它的推送）：留在本页，带消息的就地定位
   useFocusEffect(useCallback(() => {
@@ -483,8 +511,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
         {!!unreadOne && info.message.id === String(unreadOne) && <NewMsgDivider colors={colors} styles={styles} />}
         <SelectFrame
           id={info.message.data.msg?.forwardable ? info.message.data.msg.id : undefined}
-          selecting={!!selected}
-          selected={selectedSet.has(info.message.data.msg?.id ?? 0)}
+          selecting={selecting}
           colors={colors}
           handlers={selection.frame}
         >
@@ -492,20 +519,26 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
         </SelectFrame>
       </>
     ),
-    [rowContext, unreadOne, colors, styles, selected, selectedSet, selection.frame],
+    [rowContext, unreadOne, colors, styles, selecting, selection.frame],
   );
   const renderDay = useCallback((createdAt: number) => <DayLabel createdAt={createdAt} styles={styles} />, [styles]);
+  // 列表参数都要稳定：输入时会话页每个按键都重渲染，参数一变列表就跟着整屏重渲染
+  const loadingIndicator = useMemo(() => <LoadingSpinner colors={colors} styles={styles} />, [colors, styles]);
   const renderScrollToBottom = useCallback(
     (info: ScrollToBottomInfo) => <ScrollToBottom info={info} colors={colors} styles={styles} />,
     [colors, styles],
   );
 
+  /** 点快捷消息：会议的新建、加入用原生会议弹窗，其余交给网页发出 */
   const pressQuick = useCallback((key: string) => {
-    sendQuick(key).then(({ leave, sent }) => {
-      if (leave) backToWeb();
-      else if (sent) chatRef.current?.scrollToBottom();
+    if (key === 'meeting-create' || key === 'meeting-join') {
+      setSheet({ kind: 'meeting', join: key === 'meeting-join' ? 'byId' : undefined });
+      return;
+    }
+    sendQuick(key).then((sent) => {
+      if (sent) chatRef.current?.scrollToBottom();
     }).catch(failed);
-  }, [sendQuick, backToWeb]);
+  }, [sendQuick]);
 
   // 名单里点人：打开与对方的单聊，点自己不动
   const onPressUser = useCallback((userid: number) => {
@@ -522,7 +555,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       const allOn = states.every(Boolean);
       return Promise.all(sortedSelection.filter((_, index) => states[index] === allOn).map((id) => favorite(id)));
     }).then((results) => {
-      showToast({ message: results[0].msg });
+      showToast({ message: results[0].msg, type: 'success' });
       selection.exit();
     }).catch(failed);
   };
@@ -533,7 +566,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
         text: t('拨打电话'),
         onPress: () => {
           dialogInfoApi.tel(dialogId).then(({ tel }) => Linking.openURL(`tel:${tel}`)).catch((error: unknown) => {
-            showToast({ message: (error instanceof Error && error.message) || t('操作失败') });
+            showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
           });
         },
       },
@@ -563,7 +596,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       right={ai.headerRight ?? (dialog && (
         <>
           {dialog.canCall && <IconButton icon={Phone} color={colors.text} size={22} onPress={callPeer} />}
-          <IconButton icon={Ellipsis} color={colors.text} size={22} onPress={openInfo} />
+          <HeaderAvatar dialog={dialog} onPress={openInfo} />
         </>
       ))}
       tags={dialog?.tags}
@@ -578,6 +611,12 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
           dialog={dialog}
           users={users}
           colors={colors}
+          filter={filter}
+          onFilter={(type) => {
+            void setFilter(type);
+            chatRef.current?.scrollToBottom();
+          }}
+          onOpenLinked={() => dialogInfoApi.openLinked(dialogId).then(({ leave }) => leave && backToWeb()).catch(failed)}
           onPressTop={onQuote}
           onCancelTop={(id) => toggleTop(id).catch(failed)}
           onPressTodos={() => setSheet({ kind: 'todos' })}
@@ -588,56 +627,63 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
 
   return (
     <View style={styles.root}>
-      <ChatView
-        ref={chatRef}
-        messages={messages}
-        currentUserId={String(userId)}
-        renderMessage={renderMessage}
-        renderDay={renderDay}
-        header={header}
-        composer={(
-          <>
-            {!!selected && (
-              <SelectionBar
-                count={selected.length}
-                canNewTask={selectedOnly?.type === 'text'}
-                colors={colors}
-                onForward={() => setSheet({ kind: 'forward', ids: sortedSelection, merge: false })}
-                onMerge={() => setSheet({ kind: 'forward', ids: sortedSelection, merge: true })}
-                onFavorite={favoriteSelected}
-                onNewTask={() => newTask(sortedSelection[0]).then(({ leave }) => leave && backToWeb()).catch(failed)}
-              />
-            )}
-            {/* 多选时只藏不卸，输入框里没发的内容还在 */}
-            <View style={selected ? { display: 'none' } : undefined}>
-              {dialog?.inputBlock
-                ? <InputBlockBar text={t(dialog.inputBlock === 'mute' ? '禁言发言' : '此账号已停用')} colors={colors} styles={styles} />
-                : (
-                  <>
-                    {!thread && !quoting && !!dialog?.quicks.length && <QuickBar quicks={dialog.quicks} colors={colors} onPress={pressQuick} />}
-                    {composer}
-                  </>
-                )}
+      {/* 长按菜单模糊的就是它（Android 的模糊须指定目标） */}
+      <BlurTargetView ref={blurTargetRef} style={styles.root}>
+        <ChatView
+          ref={chatRef}
+          messages={messages}
+          currentUserId={String(userId)}
+          renderMessage={renderMessage}
+          renderDay={renderDay}
+          header={header}
+          bottomColor={colors.surface}
+          composer={(
+            <View style={styles.composerArea}>
+              {!!selected && (
+                <SelectionBar
+                  count={selected.length}
+                  canNewTask={selectedOnly?.type === 'text'}
+                  colors={colors}
+                  onForward={() => setSheet({ kind: 'forward', ids: sortedSelection, merge: false })}
+                  onMerge={() => setSheet({ kind: 'forward', ids: sortedSelection, merge: true })}
+                  onFavorite={favoriteSelected}
+                  onNewTask={() => newTask(sortedSelection[0]).then(({ leave }) => leave && backToWeb()).catch(failed)}
+                />
+              )}
+              {/* 多选时只藏不卸，输入框里没发的内容还在 */}
+              <View style={selected ? { display: 'none' } : undefined}>
+                {dialog?.inputBlock
+                  ? <InputBlockBar text={t(dialog.inputBlock === 'mute' ? '禁言发言' : '此账号已停用')} colors={colors} styles={styles} />
+                  : (
+                    <>
+                      {!thread && !quoting && !!dialog?.quicks.length && <QuickBar quicks={dialog.quicks} colors={colors} onPress={pressQuick} />}
+                      {composer}
+                    </>
+                  )}
+              </View>
             </View>
-          </>
-        )}
-        scrollLock={selection.scrollLock}
-        accessory={accessory}
-        panels={{ emoji: emojiPanel, more: panel }}
-        renderScrollToBottom={renderScrollToBottom}
-        floating={mentionIds.length > 0 ? <MentionJump count={mentionIds.length} colors={colors} styles={styles} onPress={jumpToMention} /> : undefined}
-        onVisibleChange={onVisibleChange}
-        highlightColor={colors.rowHighlight}
-        loadingIndicator={<LoadingLabel styles={styles} />}
-        hasEarlier={hasEarlier}
-        loadingEarlier={loadingEarlier}
-        onLoadEarlier={loadEarlier}
-        hasNewer={hasNewer}
-        loadingNewer={loadingNewer}
-        onLoadNewer={loadNewer}
-        onJumpToLatest={jumpToLatest}
-      />
-      {ai.renderSheet({ draft: draftText, replyId, apply: replaceText })}
+          )}
+          scrollLock={selection.scrollLock}
+          accessory={accessory}
+          panels={{ emoji: emojiPanel, more: panel }}
+          panelHeights={panelHeights}
+          keyboardDragOffset={COMPOSER_ROW_HEIGHT}
+          renderScrollToBottom={renderScrollToBottom}
+          floating={mentionIds.length > 0 ? <MentionJump count={mentionIds.length} colors={colors} styles={styles} onPress={jumpToMention} /> : undefined}
+          onVisibleChange={onVisibleChange}
+          highlightColor={colors.rowHighlight}
+          loadingIndicator={loadingIndicator}
+          listHidden={listHidden}
+          hasEarlier={hasEarlier || filtering}
+          loadingEarlier={loadingEarlier || filtering}
+          onLoadEarlier={loadEarlier}
+          hasNewer={hasNewer}
+          loadingNewer={loadingNewer}
+          onLoadNewer={loadNewer}
+          onJumpToLatest={jumpToLatest}
+        />
+      </BlurTargetView>
+      {ai.renderSheet({ getDraft, replyId, apply: replaceText })}
       {sheet?.kind === 'todos' && !!dialog && (
         <TodoSheet todos={dialog.todos} colors={colors} onDone={todoDone} onJump={onQuote} onClose={closeSheet} />
       )}
@@ -647,7 +693,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
           colors={colors}
           loadTargets={forwardTargets}
           onSubmit={(options) => forward(sheet.ids, { merge: sheet.merge, ...options }).then((res) => {
-            showToast({ message: res.msg });
+            showToast({ message: res.msg, type: 'success' });
             closeSheet();
             selection.exit();
           })}
@@ -665,6 +711,21 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
           onClose={() => setSheet(null)}
         />
       )}
+      {sheet?.kind === 'meeting' && (
+        <MeetingSheet
+          join={sheet.join}
+          userId={userId}
+          users={users}
+          loadMembers={loadMembers}
+          colors={colors}
+          onStart={(start) => {
+            if (!sheet.join) return meetingStart(start);
+            if (sheet.join === 'byId') return meetingJoinById(start.meetingId, start.tracks);
+            return meetingJoin(sheet.join.id, start.tracks);
+          }}
+          onClose={closeSheet}
+        />
+      )}
       {sheet?.kind === 'setTodo' && (
         <TodoSetSheet
           key={sheet.id}
@@ -673,7 +734,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
           users={users}
           loadMembers={loadMembers}
           colors={colors}
-          onSubmit={(setting) => setTodo(sheet.id, setting).then((res) => showToast({ message: res.msg }), (error: unknown) => {
+          onSubmit={(setting) => setTodo(sheet.id, setting).then((res) => showToast({ message: res.msg, type: 'success' }), (error: unknown) => {
             failed(error);
             throw error;
           })}
@@ -704,7 +765,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
         />
       )}
       {composerSheet}
-      {menu && <ActionMenu request={menu} colors={colors} onClose={closeMenu} />}
+      {menu && <ActionMenu request={menu} colors={colors} blurTarget={blurTargetRef} onClose={closeMenu} />}
     </View>
   );
 }

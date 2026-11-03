@@ -97,8 +97,9 @@ export const userApi = {
   /** 打开项目（网页页面），原生页要退出才看得到 */
   openProject: (projectId: number) => shellRequest<{ leave: boolean }>('user.openProject', { projectId }),
   openDialog: (dialogId: number) => shellRequest('user.openDialog', { dialogId }),
-  /** 网页弹建群窗口（带上自己和对方），原生页要退出才看得到 */
-  createGroup: (userid: number) => shellRequest<{ leave: boolean }>('user.createGroup', { userid }),
+  /** 建群（自己总在群里），返回新会话 ID；带头像时上传要更久 */
+  createGroup: (group: { userids: number[]; name: string; image64?: string }) =>
+    shellRequest<{ dialogId: number; msg?: string }>('user.createGroup', group, group.image64 ? 60000 : undefined),
   /** 打开与其的单聊 */
   chat: (userid: number) => shellRequest('dialog.openUser', { userid }),
 };

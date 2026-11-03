@@ -4,7 +4,7 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from '
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
-import { Avatar, userAvatarColor } from '../../ui/Avatar';
+import { UserAvatar } from '../../ui/Avatar';
 import { t, useTranslations } from '../../ui/i18n';
 import { PageHeader } from '../../ui/PageHeader';
 import { spacing, typography, useColors } from '../../ui/tokens';
@@ -32,7 +32,7 @@ interface MergedMsg {
 }
 
 function failed(error: unknown) {
-  showToast({ message: (error instanceof Error && error.message) || t('操作失败') });
+  showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
 }
 
 /**
@@ -75,7 +75,7 @@ export function MergeDetailScreen({ id, title }: { id: number; title: string }) 
       case 'rich': if (body.long) router.push({ pathname: '/dialog-long', params: { id: msg.id } }); break;
       case 'image': openGallery(body.url); break;
       case 'video': openMediaPreview({ kind: 'video', path: body.url, language }); break;
-      case 'file': dialogInfoApi.openFile({ id: msg.id, name: body.name, size: body.size }).catch(() => showToast({ message: t('打开失败') })); break;
+      case 'file': dialogInfoApi.openFile({ id: msg.id, name: body.name, size: body.size }).catch(() => showToast({ message: t('打开失败'), type: 'error' })); break;
       case 'record': toggleVoice(body.url); break;
       case 'location': openLocation(body).catch(failed); break;
       case 'mergeForward': router.push({ pathname: '/dialog-merge', params: { id: msg.id, title: body.title } }); break;
@@ -101,7 +101,7 @@ export function MergeDetailScreen({ id, title }: { id: number; title: string }) 
               <>
                 {newDay && <Text style={[typography.caption, styles.day, { color: colors.text3 }]}>{formatDay(item.createdAt)}</Text>}
                 <View style={styles.row}>
-                  <Avatar key={user?.userimg} uri={user?.userimg} name={user?.nickname ?? ''} color={userAvatarColor(item.userid)} size={32} />
+                  <UserAvatar userid={item.userid} uri={user?.userimg} name={user?.nickname ?? ''} bot={user?.bot} size={32} />
                   <View style={styles.main}>
                     <View style={styles.head}>
                       <Text style={[typography.caption, styles.name, { color: colors.text3 }]} numberOfLines={1}>{user?.nickname ?? ''}</Text>

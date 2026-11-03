@@ -6,7 +6,7 @@ import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
-import { radius, spacing, typography, type Colors } from '../../../ui/tokens';
+import { type Colors, inputTypography, radius, spacing, typography } from '../../../ui/tokens';
 
 export const VOTE_SHEET_TEXTS = [
   '发起投票', '发送', '请输入投票主题', '请输入选项内容', '添加选项', '允许多选', '匿名投票', '发送失败',
@@ -49,7 +49,7 @@ export function VoteSheet({ colors, onSend, onClose }: {
           onPress={() => {
             setSending(true);
             onSend({ text: text.trim(), list: options.map((option) => ({ id: option.id, text: option.text.trim() })), multiple, anonymous }).then(close).catch((error: unknown) => {
-              showToast({ message: (error instanceof Error && error.message) || t('发送失败') });
+              showToast({ message: (error instanceof Error && error.message) || t('发送失败'), type: 'error' });
               setSending(false);
             });
           }}
@@ -79,7 +79,7 @@ export function VoteSheet({ colors, onSend, onClose }: {
                 onChangeText={(value) => setOptions((list) => list.map((item) => (item.id === option.id ? { ...item, text: value } : item)))}
                 placeholder={t('请输入选项内容')}
                 placeholderTextColor={colors.text3}
-                style={[typography.body, styles.optionInput, { color: colors.text }]}
+                style={[inputTypography.body, styles.optionInput, { color: colors.text }]}
               />
               {options.length > OPTIONS_MIN && (
                 <Pressable hitSlop={8} onPress={() => setOptions((list) => list.filter((item) => item.id !== option.id))}>

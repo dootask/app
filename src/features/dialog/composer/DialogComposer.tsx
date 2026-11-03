@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
-import { BellOff, Check, Code, Keyboard, Pencil, Plus, Reply, Type, X } from 'lucide-react-native';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { BellOff, Check, CirclePlus, CircleX, Code, Keyboard, Mic, Pencil, Reply, Type, X } from 'lucide-react-native';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Keyboard as SystemKeyboard, Pressable, StyleSheet, Text, View, type EmitterSubscription, type TextInputSelectionChangeEvent } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
@@ -11,18 +11,19 @@ import { t } from '../../../ui/i18n';
 import { radius, spacing, typography, type Colors } from '../../../ui/tokens';
 import type { MenuRequest } from '../ActionMenu';
 import { formatBytes } from '../message/MessageBody';
-import type { ReplyInfo, WebMentionItem, WebMsg } from '../message/types';
+import type { ReplyInfo, WebMember, WebMentionItem, WebMentionSection, WebMsg } from '../message/types';
 import { Composer, IconButton, type ChatStyles, type ViewRef } from '../parts';
+import { useComposeState, useComposeStore, type ComposeStore } from './composeStore';
 import type { LocalFile } from '../upload';
 import type { DialogSession, SendOptions } from '../useDialogSession';
 import {
-  applyTextChange, composeSegments, dropLoneMention, EMPTY_COMPOSE, insertMention, mentionQuery, sameCompose, type ComposeValue, type MentionChar,
+  applyTextChange, composeSegments, dropLoneMention, EMPTY_COMPOSE, insertMention, mentionQuery, sameCompose, type ComposeValue, type MentionChar, type PickerChar,
 } from './compose';
 import { FULL_EDITOR_TEXTS, FullEditor } from './FullEditor';
 import { EMOJI_TEXTS, EmojiPanel, QuickEmoticons, StickerSearchSheet, useQuickEmoticons } from './EmojiPanel';
 import type { Emoticon } from './emojiData';
-import { MENTION_TEXTS, MentionPicker, useMentionSections } from './MentionPicker';
-import { MORE_TEXTS, MorePanel, type MoreExtra } from './MorePanel';
+import { MENTION_TEXTS, MentionPicker, slashSections, useMentionSections } from './MentionPicker';
+import { MORE_TEXTS, MorePanel, morePanelHeight, type MoreExtra } from './MorePanel';
 import { VOTE_SHEET_TEXTS, VoteSheet } from './VoteSheet';
 import { WORD_CHAIN_TEXTS, WordChainSheet } from './WordChainSheet';
 import { ANON_TEXTS, AnonSheet } from '../info/AnonSheet';
@@ -40,15 +41,12 @@ type Mode =
   | { kind: 'reply'; reply: ReplyInfo }
   | { kind: 'edit'; id: number; md: boolean; text: string; stash: ComposeValue; original: ComposeValue };
 
-interface Selection {
-  start: number;
-  end: number;
-}
-
 /** 光标前一个字符：国旗、带修饰的 emoji 算一个 */
 const LAST_CHAR = /(?:[\u{1F1E6}-\u{1F1FF}]{2}|\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}]|\u200D\p{Extended_Pictographic})*|[\s\S])$/u;
 const MENTION_CHARS: readonly MentionChar[] = ['#', '~', '%'];
 const GROUP_MENTION_CHARS: readonly MentionChar[] = ['@', ...MENTION_CHARS];
+/** 机器人命令只在 / 写在内容开头、内容不长时出（与网页一致） */
+const BOT_COMMAND_MAX_TEXT = 100;
 
 /** 回复条里显示的原消息摘要 */
 export function replyInfo(msg: WebMsg): ReplyInfo {
@@ -62,7 +60,7 @@ const PICKERS: Record<'library' | 'camera' | 'file', () => Promise<LocalFile[]>>
  * 会话页输入栏：内容（文字 + @成员）、草稿、@ 候选、回复与编辑、长按发送键的发送方式菜单、加号面板（发送图片视频文件）、按住说话
  * composer 放进 ChatView 的输入栏，accessory 放进紧贴输入栏上方的浮层，panel 为加号面板
  */
-export function useDialogComposer({ session, group, colors, styles, openMenu, onSent, onCompose, extras, onCall, onMeeting, peerId, enterSend }: {
+export function useDialogComposer({ session, group, colors, styles, openMenu, onSent, onCompose, extras, onCall, onMeeting, peerId, enterSend, botCommands }: {
   session: DialogSession;
   group: boolean;
   colors: Colors;
@@ -79,26 +77,28 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
   peerId: number;
   /** 键盘回车发送，否则换行 */
   enterSend: boolean;
+  /** / 菜单里的机器人命令：机器人管理员会话为 manager，自己的机器人为 own */
+  botCommands: 'manager' | 'own' | null;
 }) {
   const { draft, saveDraft, send, sendEmoticon, voteCreate, wordChainList, wordChainSend, sendRecord, convertRecord, sendFiles, uploadLimit, edit, editContent, withdrawnContent, loadMembers, mentionSource, userId, users } = session;
-  const [value, setValue] = useState<ComposeValue>(EMPTY_COMPOSE);
-  const [cursor, setCursor] = useState(0);
-  // 程序改动文字后要放置的光标；输入框回报一次选区后交还给用户
-  const [selection, setSelection] = useState<Selection | undefined>();
+  // 输入内容（文字、光标）不放页面状态，见 composeStore
+  const store = useComposeStore();
   const [mode, setMode] = useState<Mode | null>(null);
   // 输入栏的内容是 AI 生成的 Markdown：按 Markdown 发送，清空后恢复
-  const [md, setMd] = useState(false);
+  const md = useRef(false);
   const [focusToken, setFocusToken] = useState(0);
+  // 进入语音模式时的 focusToken：任何要聚焦输入框的操作（切回键盘、回复、编辑、转文字）都会让它失效，自然退出语音模式
+  const [voiceAt, setVoiceAt] = useState<number | null>(null);
+  const voiceMode = voiceAt === focusToken && mode?.kind !== 'edit';
   const [stickerSearch, setStickerSearch] = useState(false);
   const [cardSheet, setCardSheet] = useState<'vote' | 'wordChain' | 'anon' | null>(null);
   /** 正在参与的接龙消息 */
   const [chainMsg, setChainMsg] = useState<WebMsg | null>(null);
   /** 待确认发送的图片、视频 */
   const [preview, setPreview] = useState<{ files: LocalFile[]; original: boolean } | null>(null);
-  /** 全屏编辑；append 为进入时追加的文字（富文本内容时插入表情、语音转文字等） */
-  const [editor, setEditor] = useState<{ append?: string } | null>(null);
-  // 全屏编辑器写的带格式内容：输入栏只读预览，改动都回到全屏编辑
-  const rich = !!value.html;
+  /** 全屏编辑：value 为进入时的内容，append 为进入时追加的文字（富文本内容时插入表情、语音转文字等） */
+  const [editor, setEditor] = useState<{ value: ComposeValue; append?: string } | null>(null);
+  const openEditor = useCallback((append?: string) => setEditor({ value: store.get().value, append }), [store]);
   const sendRef = useRef<ViewRef>(null);
 
   // 打开时填入网页的草稿（只填一次，用户已经输入了就不覆盖）
@@ -106,66 +106,72 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
   useEffect(() => {
     if (!draft || draftApplied.current) return;
     draftApplied.current = true;
-    setValue((current) => (current.text ? current : draft));
-    setCursor(draft.text.length);
-  }, [draft]);
+    if (!store.get().value.text) store.set({ value: draft, cursor: draft.text.length });
+  }, [draft, store]);
 
+  // place：把输入框的光标放到 nextCursor（程序改了文字时）
   const update = useCallback((next: ComposeValue, nextCursor: number, place: boolean) => {
-    setValue(next);
-    setCursor(nextCursor);
-    if (!next.text || next.html) setMd(false);
-    if (place) setSelection({ start: nextCursor, end: nextCursor });
+    const { selection } = store.get();
+    store.set({ value: next, cursor: nextCursor, selection: place ? { start: nextCursor, end: nextCursor } : selection });
+    if (!next.text || next.html) md.current = false;
     // 编辑消息时的内容不是草稿
     if (!mode || mode.kind === 'reply') saveDraft(next);
-  }, [mode, saveDraft]);
+  }, [store, mode, saveDraft]);
 
   const onChangeText = useCallback((text: string) => {
-    const result = applyTextChange(value, text);
+    const result = applyTextChange(store.get().value, text);
     // 整个删掉了 mention 时文字与输入框里的不同，要把光标放回去
     update(result.value, result.cursor, result.value.text !== text);
-  }, [value, update]);
+  }, [store, update]);
 
   const onSelectionChange = useCallback((event: TextInputSelectionChangeEvent) => {
-    setCursor(event.nativeEvent.selection.end);
-    setSelection(undefined);
-  }, []);
+    store.set({ value: store.get().value, cursor: event.nativeEvent.selection.end });
+  }, [store]);
 
   const insertText = useCallback((piece: string) => {
+    const { value, cursor } = store.get();
     if (value.html) {
-      setEditor({ append: piece });
+      openEditor(piece);
       return;
     }
     const text = value.text.slice(0, cursor) + piece + value.text.slice(cursor);
     const result = applyTextChange(value, text);
     update(result.value, cursor + piece.length, true);
-  }, [value, cursor, update]);
+  }, [store, update, openEditor]);
 
   /** 表情面板的退格：删掉光标前一个字符（emoji 整个删，mention 整个删） */
   const backspace = useCallback(() => {
+    const { value, cursor } = store.get();
     const before = value.text.slice(0, cursor);
     const last = before.match(LAST_CHAR)?.[0];
     if (!last) return;
     const result = applyTextChange(value, before.slice(0, -last.length) + value.text.slice(cursor));
     update(result.value, result.cursor, true);
-  }, [value, cursor, update]);
+  }, [store, update]);
 
-  const query = rich ? null : mentionQuery(value, cursor, group ? GROUP_MENTION_CHARS : MENTION_CHARS);
-  const sections = useMentionSections({ query, userId, loadMembers, mentionSource });
-
-  const pickMention = useCallback((char: MentionChar, item: WebMentionItem) => {
-    if (!query) return;
-    const result = insertMention(value, query.start, cursor, { char, id: item.id, name: item.name });
-    update(result.value, result.cursor, true);
-  }, [query, value, cursor, update]);
+  /** 选了候选：start 为候选符号的位置，到光标为止是查询文字 */
+  const pickMention = useCallback((start: number, char: PickerChar, item: WebMentionItem) => {
+    const { value, cursor } = store.get();
+    if (char !== '/') {
+      const result = insertMention(value, start, cursor, { char, id: item.id, name: item.name });
+      update(result.value, result.cursor, true);
+      return;
+    }
+    // 选了另一种候选：把 /关键词 换成那个符号，接着弹它的候选；选了命令：填入命令加空格
+    const piece = item.tip && item.tip.length === 1 ? item.tip : `${item.tip ?? ''} `;
+    const result = applyTextChange(value, value.text.slice(0, start) + piece + value.text.slice(cursor));
+    update(result.value, start + piece.length, true);
+  }, [store, update]);
 
   // 回复、编辑入口在每行消息上，回调保持稳定，不因打字让所有行重画
-  const latest = useRef({ value, cursor, mode, group, userId, users, update });
+  const latest = useRef({ mode, group, userId, users, update });
   useLayoutEffect(() => {
-    latest.current = { value, cursor, mode, group, userId, users, update };
+    latest.current = { mode, group, userId, users, update };
   });
 
   const startReply = useCallback((msg: WebMsg) => {
-    const { mode: current, group: inGroup, userId: me, users: known, update: apply, value: content, cursor: at } = latest.current;
+    const { mode: current, group: inGroup, userId: me, users: known, update: apply } = latest.current;
+    const { value: content, cursor: at } = store.get();
     if (current?.kind !== 'edit') {
       setMode({ kind: 'reply', reply: replyInfo(msg) });
       // 带格式的内容不自动 @（预览里改不了，要去全屏编辑）
@@ -184,66 +190,66 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
       }
     }
     setFocusToken((n) => n + 1);
-  }, []);
+  }, [store]);
 
   const startEdit = useCallback((msg: WebMsg) => {
     editContent(msg.id).then(({ md, ...content }) => {
       setMode((current) => ({
         kind: 'edit', id: msg.id, md, text: msg.text, original: content,
         // 已在编辑别的消息时，留着最初的草稿
-        stash: current?.kind === 'edit' ? current.stash : latest.current.value,
+        stash: current?.kind === 'edit' ? current.stash : store.get().value,
       }));
-      setValue(content);
-      setCursor(content.text.length);
-      setSelection({ start: content.text.length, end: content.text.length });
+      store.set({ value: content, cursor: content.text.length, selection: { start: content.text.length, end: content.text.length } });
       setFocusToken((n) => n + 1);
-    }).catch((error: Error) => showToast({ message: error.message || t('该消息不支持编辑') }));
-  }, [editContent]);
+    }).catch((error: Error) => showToast({ message: error.message || t('该消息不支持编辑'), type: 'error' }));
+  }, [editContent, store]);
 
   /** 撤回的消息重新编辑：原文替换输入栏的内容，与网页一样不再带着回复或编辑 */
   const reEdit = useCallback((id: number) => {
     withdrawnContent(id).then(({ md: markdown, ...content }) => {
       setMode(null);
-      setValue(content);
-      setMd(markdown);
-      setCursor(content.text.length);
-      setSelection({ start: content.text.length, end: content.text.length });
+      store.set({ value: content, cursor: content.text.length, selection: { start: content.text.length, end: content.text.length } });
+      md.current = markdown;
       saveDraft(content);
       setFocusToken((n) => n + 1);
-    }).catch((error: Error) => showToast({ message: error.message }));
-  }, [withdrawnContent, saveDraft]);
+    }).catch((error: Error) => showToast({ message: error.message, type: 'error' }));
+  }, [withdrawnContent, saveDraft, store]);
 
   const cancelMode = useCallback(() => {
+    const { value } = store.get();
     if (mode?.kind === 'edit') {
-      setValue(mode.stash);
-      setCursor(mode.stash.text.length);
-      setSelection({ start: mode.stash.text.length, end: mode.stash.text.length });
+      const { stash } = mode;
+      store.set({ value: stash, cursor: stash.text.length, selection: { start: stash.text.length, end: stash.text.length } });
     } else if (mode && !value.html) {
       const rest = dropLoneMention(value, mode.reply.userid);
       if (rest !== value) update(rest, 0, true);
     }
     setMode(null);
-  }, [mode, value, update]);
+  }, [mode, store, update]);
 
+  // 回车可能连着触发两次提交（第二次时页面还没重画，拿到的还是同一个编辑状态）：同一次编辑只提交一次
+  const submittedEdit = useRef<Mode | null>(null);
   const submitContent = useCallback((value: ComposeValue, options: Omit<SendOptions, 'reply'> = {}) => {
     const content = { ...value, text: value.text.trim() };
     if (!content.text) return;
-    // 同步取走：回车可能连着触发两次提交，第二次不能再发一遍
-    latest.current.value = EMPTY_COMPOSE;
     if (mode?.kind === 'edit') {
+      if (submittedEdit.current === mode) return;
+      submittedEdit.current = mode;
       cancelMode();
       if (sameCompose(content, mode.original)) return;
       edit(mode.id, content, { format: mode.md ? 'md' : undefined, ...options })
-        .catch((error: Error) => showToast({ message: error.message }));
+        .catch((error: Error) => showToast({ message: error.message, type: 'error' }));
       return;
     }
-    send(content, { ...(md ? { format: 'md' as const } : {}), ...options, reply: mode?.reply });
-    setMode(null);
+    // 同步清空：连着的第二次提交拿到的是空内容
+    const format = md.current ? 'md' as const : undefined;
     update(EMPTY_COMPOSE, 0, false);
+    send(content, { ...(format ? { format } : {}), ...options, reply: mode?.reply });
+    setMode(null);
     onSent();
-  }, [md, mode, cancelMode, edit, send, update, onSent]);
+  }, [mode, cancelMode, edit, send, update, onSent]);
 
-  const submit = useCallback((options: Omit<SendOptions, 'reply'> = {}) => submitContent(latest.current.value, options), [submitContent]);
+  const submit = useCallback((options: Omit<SendOptions, 'reply'> = {}) => submitContent(store.get().value, options), [store, submitContent]);
 
   const refocus = useRef<EmitterSubscription | null>(null);
   useEffect(() => () => refocus.current?.remove(), []);
@@ -275,7 +281,7 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
   /** AI 生成的消息替换输入栏的内容 */
   const replaceText = useCallback((text: string) => {
     update({ text, mentions: [] }, text.length, true);
-    setMd(true);
+    md.current = true;
     setFocusToken((n) => n + 1);
   }, [update]);
 
@@ -291,7 +297,7 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
     try {
       const limit = await uploadLimit();
       const big = files.find((file) => file.size > limit);
-      if (big) showToast({ message: t('文件 (*) 太大，不能超过：(*)', big.name, formatBytes(limit)) });
+      if (big) showToast({ message: t('文件 (*) 太大，不能超过：(*)', big.name, formatBytes(limit)), type: 'error' });
       const accepted = files.filter((file) => file.size <= limit);
       if (accepted.length === 0) return;
       const reply = mode?.kind === 'reply' ? mode.reply : undefined;
@@ -301,7 +307,7 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
         if (caption) send({ text: caption, mentions: [] });
       });
     } catch (error) {
-      showToast({ message: (error as Error).message || t('发送失败') });
+      showToast({ message: (error as Error).message || t('发送失败'), type: 'error' });
     }
   }, [uploadLimit, sendFiles, send, mode, onSent]);
 
@@ -318,7 +324,7 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
       if (source === 'file') await sendPicked(files);
       else setPreview({ files, original: false });
     } catch (error) {
-      showToast({ message: error instanceof CameraDenied ? t('未开启相机权限') : (error as Error).message || t('发送失败') });
+      showToast({ message: error instanceof CameraDenied ? t('未开启相机权限') : (error as Error).message || t('发送失败'), type: 'error' });
     }
   }, [sendPicked]);
 
@@ -352,13 +358,6 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
     });
   }, [openMenu, submit]);
 
-  const segments = composeSegments(value);
-  const inputContent = value.mentions.length > 0
-    ? segments.map((segment, index) => (
-      <Text key={index} style={segment.mention ? { color: colors.link } : undefined}>{segment.text}</Text>
-    ))
-    : undefined;
-
   let top: ReactNode = null;
   let modeTitle = '';
   if (mode) {
@@ -379,33 +378,42 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
   }
 
   const composer = (
-    <Composer
-      text={value.text}
+    <ComposerInput
+      store={store}
       onChangeText={onChangeText}
       onSelectionChange={onSelectionChange}
-      selection={selection}
-      onSend={() => submit()}
-      trailing={mode?.kind === 'edit' ? undefined : <>{voice.button}<MoreButton colors={colors} /></>}
+      onSend={submit}
+      leading={mode?.kind === 'edit' ? undefined : (
+        <VoiceToggle on={voiceMode} colors={colors} onEnter={() => setVoiceAt(focusToken)} onExit={() => setFocusToken((n) => n + 1)} />
+      )}
+      trailing={mode?.kind === 'edit' ? undefined : <MoreButton voiceMode={voiceMode} colors={colors} />}
+      voiceBar={voiceMode ? voice.bar : undefined}
+      onLeaveVoice={() => setVoiceAt(null)}
       top={<>{top}<FocusInput token={focusToken} /></>}
-      inputContent={inputContent}
-      sendIcon={mode?.kind === 'edit' ? Check : undefined}
+      editing={mode?.kind === 'edit'}
       sendRef={sendRef}
-      onLongPressSend={mode?.kind === 'edit' || rich ? undefined : openSendMenu}
+      onSendMenu={openSendMenu}
       enterSend={enterSend}
-      rich={rich}
-      onExpand={() => setEditor({})}
+      onExpand={openEditor}
       colors={colors}
       styles={styles}
     />
   );
 
-  const quickEmoticons = useQuickEmoticons(mode?.kind === 'edit' || rich || value.mentions.length > 0 ? '' : value.text);
-  let accessory = voice.hud;
-  if (!accessory && query && sections.length > 0) {
-    accessory = <MentionPicker sections={sections} char={query.char} colors={colors} onPick={pickMention} />;
-  } else if (!accessory && !query && quickEmoticons.length > 0) {
-    accessory = <QuickEmoticons items={quickEmoticons} colors={colors} onPick={(item) => pickEmoticon(item, true)} />;
-  }
+  const accessory = voice.hud ?? (
+    <ComposerAccessory
+      store={store}
+      chars={group ? GROUP_MENTION_CHARS : MENTION_CHARS}
+      botCommands={botCommands}
+      quickEmoticons={mode?.kind !== 'edit'}
+      userId={userId}
+      loadMembers={loadMembers}
+      mentionSource={mentionSource}
+      colors={colors}
+      onPickMention={pickMention}
+      onPickEmoticon={(item) => pickEmoticon(item, true)}
+    />
+  );
 
   const closeWordChain = useCallback(() => {
     setCardSheet(null);
@@ -437,7 +445,7 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
       )}
       {editor && (
         <FullEditor
-          value={value}
+          value={editor.value}
           append={editor.append}
           chars={group ? GROUP_MENTION_CHARS : MENTION_CHARS}
           title={modeTitle}
@@ -490,20 +498,118 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
     />
   );
 
+  const panelHeights = useMemo(() => ({ more: morePanelHeight(extras.length) }), [extras.length]);
+
   return {
-    composer, accessory, panel, emojiPanel, sheet, openWordChain: setChainMsg, startReply, startEdit, reEdit, replaceText, fillText,
+    composer, accessory, panel, emojiPanel, panelHeights, sheet, openWordChain: setChainMsg, startReply, startEdit, reEdit, replaceText, fillText,
     /** 输入栏的文字与正在回复的消息（AI 生成参考） */
-    draftText: value.text,
+    getDraft: () => store.get().value.text,
     replyId: mode?.kind === 'reply' ? mode.reply.id : undefined,
     /** 正在回复或编辑 */
     quoting: !!mode,
   };
 }
 
-/** 输入框为空时尾部的加号：开关加号面板 */
-function MoreButton({ colors }: { colors: Colors }) {
-  const { activePanel, togglePanel } = useChat();
-  return <IconButton icon={activePanel === 'more' ? Keyboard : Plus} color={colors.text2} onPress={() => togglePanel('more')} />;
+/** 输入栏：订阅输入内容，按键只重画这里 */
+function ComposerInput({ store, editing, onSend, onSendMenu, onExpand, ...props }: {
+  store: ComposeStore;
+  editing: boolean;
+  onChangeText: (text: string) => void;
+  onSelectionChange: (event: TextInputSelectionChangeEvent) => void;
+  onSend: () => void;
+  onSendMenu: () => void;
+  onExpand: () => void;
+  leading?: ReactNode;
+  trailing?: ReactNode;
+  voiceBar?: ReactNode;
+  onLeaveVoice: () => void;
+  top: ReactNode;
+  sendRef: React.RefObject<ViewRef | null>;
+  enterSend: boolean;
+  colors: Colors;
+  styles: ChatStyles;
+}) {
+  const { value, selection } = useComposeState(store);
+  // 全屏编辑器写的带格式内容：输入栏只读预览，改动都回到全屏编辑
+  const rich = !!value.html;
+  // 提及片段标成 link：原生模块 modules/mention-input 据此在退格删到提及时整段删除
+  const inputContent = value.mentions.length > 0
+    ? composeSegments(value).map((segment, index) => (segment.mention
+      ? <Text key={index} role="link" style={{ color: props.colors.link }}>{segment.text}</Text>
+      : <Text key={index}>{segment.text}</Text>))
+    : undefined;
+  return (
+    <Composer
+      {...props}
+      text={value.text}
+      selection={selection}
+      inputContent={inputContent}
+      onSend={() => onSend()}
+      sendIcon={editing ? Check : undefined}
+      onLongPressSend={editing || rich ? undefined : onSendMenu}
+      rich={rich}
+      onExpand={() => onExpand()}
+    />
+  );
+}
+
+/** 输入栏上方的浮层：@ 等候选、/ 菜单，或按输入文字匹配的快捷表情 */
+function ComposerAccessory({ store, chars, botCommands, quickEmoticons, userId, loadMembers, mentionSource, colors, onPickMention, onPickEmoticon }: {
+  store: ComposeStore;
+  chars: readonly MentionChar[];
+  botCommands: 'manager' | 'own' | null;
+  /** 是否按输入文字匹配快捷表情（编辑消息时不要） */
+  quickEmoticons: boolean;
+  userId: number;
+  loadMembers: () => Promise<WebMember[]>;
+  mentionSource: (char: string, query: string, exclude: number[]) => Promise<WebMentionSection[]>;
+  colors: Colors;
+  onPickMention: (start: number, char: PickerChar, item: WebMentionItem) => void;
+  onPickEmoticon: (item: Emoticon) => void;
+}) {
+  const { value, cursor } = useComposeState(store);
+  const rich = !!value.html;
+  const query = rich ? null : mentionQuery(value, cursor, [...chars, '/']);
+  const mention = query && query.char !== '/' ? { char: query.char, query: query.query } : null;
+  const remote = useMentionSections({ query: mention, userId, loadMembers, mentionSource });
+  const emoticons = useQuickEmoticons(!quickEmoticons || rich || value.mentions.length > 0 ? '' : value.text);
+  if (query) {
+    const slash = query.char === '/';
+    const atStart = slash && !value.text.slice(0, query.start).trim() && value.text.length <= BOT_COMMAND_MAX_TEXT;
+    const sections = slash
+      ? slashSections({ keyword: query.query, chars, botCommands: atStart ? botCommands : null })
+      : remote.sections;
+    const loading = !slash && remote.loading;
+    if (sections.length === 0 && !loading) return null;
+    return <MentionPicker sections={sections} loading={loading} char={query.char} colors={colors} onPick={(char, item) => onPickMention(query.start, char, item)} />;
+  }
+  if (emoticons.length === 0) return null;
+  return <QuickEmoticons items={emoticons} colors={colors} onPick={onPickEmoticon} />;
+}
+
+/** 输入框为空时尾部的加号：开关加号面板；语音模式下再点只收起，不弹键盘 */
+function MoreButton({ voiceMode, colors }: { voiceMode: boolean; colors: Colors }) {
+  const { activePanel, togglePanel, closePanel } = useChat();
+  const open = activePanel === 'more';
+  if (voiceMode) return <IconButton compact icon={open ? CircleX : CirclePlus} color={colors.text2} onPress={() => (open ? closePanel() : togglePanel('more'))} />;
+  return <IconButton compact icon={open ? Keyboard : CirclePlus} color={colors.text2} onPress={() => togglePanel('more')} />;
+}
+
+/** 麦克风 / 键盘：切换语音模式。进入时收起键盘或面板 */
+function VoiceToggle({ on, colors, onEnter, onExit }: { on: boolean; colors: Colors; onEnter: () => void; onExit: () => void }) {
+  const { dismiss } = useChat();
+  if (on) return <IconButton compact icon={Keyboard} color={colors.text2} onPress={onExit} />;
+  return (
+    <IconButton
+      compact
+      icon={Mic}
+      color={colors.text2}
+      onPress={() => {
+        dismiss();
+        onEnter();
+      }}
+    />
+  );
 }
 
 /** token 变化时让输入框获得焦点（进入回复、编辑时） */

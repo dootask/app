@@ -1,26 +1,30 @@
 import { router, useFocusEffect } from 'expo-router';
-import { BellOff, Bot, Check, ChevronRight, Eye, EyeOff, Flag, FolderKanban, ImageUp, Images, MailOpen, Palette, Pin, Plus, Search, SquareCheckBig, SquarePen, Target, UserRoundCog, UsersRound, VenetianMask, type LucideIcon } from 'lucide-react-native';
+import { BellOff, Bot, Check, ChevronRight, Eye, EyeOff, Flag, ImageUp, Images, MailOpen, Palette, Pin, Plus, Search, SquarePen, UserRoundCog, UsersRound, VenetianMask, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
-import { Avatar, userAvatarColor } from '../../../ui/Avatar';
+import { GroupAvatar, UserAvatar } from '../../../ui/Avatar';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
 import { t, useTranslations } from '../../../ui/i18n';
 import { ListRow, ListSection } from '../../../ui/List';
 import { PageHeader } from '../../../ui/PageHeader';
-import { avatarColors, pressed, radius, spacing, typography, useColors, type Colors } from '../../../ui/tokens';
+import { type Colors, inputTypography, pressed, radius, spacing, typography, useColors } from '../../../ui/tokens';
 import { openMediaPreview } from '../../media';
 import { useBackToWeb } from '../../shared-webview/useBackToWeb';
 import { useCoverTopLayer } from '../../shared-webview/useCoverTopLayer';
-import { userApi } from '../../user/api';
+import { userApi, type UserTag } from '../../user/api';
+import { CREATE_GROUP_TEXTS, CreateGroupSheet } from '../../user/CreateGroupSheet';
 import { dialogInfoApi as api, GROUP_TYPE_TEXTS, type DialogInfo, type Member } from './api';
 import { AnonSheet } from './AnonSheet';
+import { LINKED_ICONS } from '../msgTypeIcons';
 import { pickAvatar } from './pickAvatar';
 
 const TEXTS = [
+  '会话将从消息列表中隐藏，收到新消息时会重新出现', '不显示',
+  ...CREATE_GROUP_TEXTS,
   '搜索消息', '聊天内容', '匿名消息', '发送匿名消息', '匿名发送', '匿名消息将通过匿名消息（机器人）发送给对方，不会记录你的任何身份信息', '举报投诉', ...Object.values(GROUP_TYPE_TEXTS), '聊天资料', '群组设置', '共(*)人', '机器人', '群成员', '查看全部', '添加', '置顶该聊天', '消息免打扰', '标记未读', '标记已读',
   '颜色', '默认', '不显示该会话', '创建群组', '修改资料', '修改提示词', '转让群主', '退出群组', '解散群组', '群名称', '群头像', '完成', '取消', '操作失败', '加载失败',
   '你确定要退出群组吗？', '你确定要解散【(*)】群组吗？', '打开项目', '打开任务', '打开OKR', '查看头像', '修改头像',
@@ -28,21 +32,20 @@ const TEXTS = [
 
 /** 关联对象的入口 */
 const LINKED_ROWS: Record<Exclude<DialogInfo['linked'], ''>, { icon: LucideIcon; label: string }> = {
-  project: { icon: FolderKanban, label: '打开项目' },
-  task: { icon: SquareCheckBig, label: '打开任务' },
-  okr: { icon: Target, label: '打开OKR' },
+  project: { icon: LINKED_ICONS.project, label: '打开项目' },
+  task: { icon: LINKED_ICONS.task, label: '打开任务' },
+  okr: { icon: LINKED_ICONS.okr, label: '打开OKR' },
 };
+
+/** 单聊资料卡名字下最多显示几个个性标签（按认可数排在前面的） */
+const PEER_TAGS = 6;
 
 /** 成员预览每行几个、最多几行 */
 const GRID_COLUMNS = 5;
 const GRID_ROWS = 2;
 
 function failed(error: unknown) {
-  showToast({ message: (error instanceof Error && error.message) || t('操作失败') });
-}
-
-function groupColor(groupType: string): string {
-  return avatarColors.group[groupType as keyof typeof avatarColors.group] ?? avatarColors.group.default;
+  showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
 }
 
 /**
@@ -57,7 +60,8 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
   const [info, setInfo] = useState<DialogInfo | null>(null);
   const [error, setError] = useState(false);
   const [members, setMembers] = useState<Member[]>([]);
-  const [sheet, setSheet] = useState<'rename' | 'color' | 'anon' | 'avatar' | null>(null);
+  const [peerTags, setPeerTags] = useState<UserTag[]>([]);
+  const [sheet, setSheet] = useState<'rename' | 'color' | 'anon' | 'avatar' | 'createGroup' | null>(null);
   const [uploading, setUploading] = useState(false);
 
   // 从成员页回来时成员、群主可能变了，每次回到本页都刷新
@@ -68,6 +72,11 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
       setInfo(data);
       setError(false);
       if (data.type === 'group') api.members(dialogId).then((list) => !stale && setMembers(list)).catch(() => {});
+      // 先显示缓存的标签再取最新；从对方资料页改了标签再回来也要更新
+      if (data.peer && !data.peer.bot) {
+        setPeerTags(data.peer.tags.slice(0, PEER_TAGS));
+        userApi.tags(data.peer.userid).then(({ list }) => !stale && setPeerTags(list.slice(0, PEER_TAGS))).catch(() => {});
+      }
     }).catch(() => !stale && setError(true));
     return () => {
       stale = true;
@@ -132,7 +141,7 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
               accessibilityLabel={t('群头像')}
               style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}
             >
-              <Avatar key={info.avatar} uri={info.avatar} name={info.name} color={groupColor(info.groupType)} size={64} />
+              <GroupAvatar uri={info.avatar} groupType={info.groupType} size={64} />
               {uploading && (
                 <View style={[styles.avatarBusy, { backgroundColor: colors.mediaScrim }]}>
                   <ActivityIndicator color="#FFFFFF" />
@@ -157,10 +166,23 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
             onPress={() => peer && router.push({ pathname: '/user-profile', params: { userid: peer.userid } })}
             style={({ pressed: down }) => [styles.profile, { backgroundColor: down ? colors.fillPressed : colors.surface }]}
           >
-            <Avatar key={info.avatar} uri={info.avatar} name={info.name} color={peer?.bot ? avatarColors.bot : userAvatarColor(peer?.userid ?? 0)} size={64} />
+            <UserAvatar userid={peer?.userid ?? 0} uri={info.avatar} name={info.name} bot={peer?.bot} size={64} />
             <View style={styles.profileTexts}>
               <Text style={[typography.title2, { color: colors.text }]} numberOfLines={2}>{info.name}</Text>
               {peer?.bot && <Text style={[typography.footnote, { color: colors.text3 }]}>{t('机器人')}</Text>}
+              {peerTags.length > 0 && (
+                <View style={styles.tags}>
+                  {peerTags.map((tag) => (
+                    <Text
+                      key={tag.id}
+                      style={[typography.caption, styles.tag, { color: tag.recognized ? colors.primaryText : colors.text2, backgroundColor: tag.recognized ? colors.primarySoft : colors.fill }]}
+                      numberOfLines={1}
+                    >
+                      {tag.name}
+                    </Text>
+                  ))}
+                </View>
+              )}
             </View>
             {!!peer && <Icon icon={ChevronRight} color={colors.text4} size={18} />}
           </Pressable>
@@ -222,14 +244,14 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
               icon={UsersRound}
               label={t('创建群组')}
               chevron
-              onPress={() => userApi.createGroup(peer.userid).then(({ leave }) => leave && backToWeb()).catch(failed)}
+              onPress={() => setSheet('createGroup')}
               colors={colors}
             />
           )}
           {can.transfer && <ListRow icon={UserRoundCog} label={t('转让群主')} chevron onPress={() => openMembers('transfer')} colors={colors} />}
           {can.anon && <ListRow icon={VenetianMask} label={t('匿名消息')} chevron onPress={() => setSheet('anon')} colors={colors} />}
           {can.report && <ListRow icon={Flag} label={t('举报投诉')} chevron onPress={() => router.push({ pathname: '/dialog-report', params: { dialogId } })} colors={colors} />}
-          {!info.top && <ListRow icon={EyeOff} label={t('不显示该会话')} onPress={() => leaveAfter(api.hide(dialogId))} colors={colors} />}
+          {!info.top && <ListRow icon={EyeOff} label={t('不显示该会话')} onPress={() => confirm(t('不显示该会话'), t('会话将从消息列表中隐藏，收到新消息时会重新出现'), t('不显示'), () => leaveAfter(api.hide(dialogId)))} colors={colors} />}
         </ListSection>
 
         <ListSection colors={colors}>
@@ -249,6 +271,13 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
 
       {sheet === 'rename' && (
         <RenameSheet name={info.name} colors={colors} onSubmit={(name) => api.rename(dialogId, name).then(({ info: next }) => setInfo(next))} onClose={() => setSheet(null)} />
+      )}
+      {sheet === 'createGroup' && !!peer && (
+        <CreateGroupSheet
+          initial={[{ userid: peer.userid, nickname: info.name, userimg: info.avatar, bot: peer.bot }]}
+          colors={colors}
+          onClose={() => setSheet(null)}
+        />
       )}
       {sheet === 'anon' && !!peer && <AnonSheet userid={peer.userid} colors={colors} onClose={() => setSheet(null)} />}
       {sheet === 'avatar' && (
@@ -318,7 +347,7 @@ function MemberGrid({ members, people, canAdd, colors, onAll, onAdd }: {
       <View style={styles.grid}>
         {shown.map((member) => (
           <View key={member.userid} style={[styles.tile, { width: tileWidth }]}>
-            <Avatar key={member.userimg} uri={member.userimg} name={member.nickname} color={member.bot ? avatarColors.bot : userAvatarColor(member.userid)} size={48} />
+            <UserAvatar userid={member.userid} uri={member.userimg} name={member.nickname} bot={member.bot} size={48} />
             <Text style={[typography.caption, styles.tileName, { color: colors.text2 }]} numberOfLines={1}>{member.nickname}</Text>
           </View>
         ))}
@@ -373,7 +402,7 @@ function RenameSheet({ name, colors, onSubmit, onClose }: {
           selectTextOnFocus
           maxLength={100}
           placeholderTextColor={colors.text3}
-          style={[typography.body, styles.input, { backgroundColor: colors.fill, color: colors.text }]}
+          style={[inputTypography.body, styles.input, { backgroundColor: colors.fill, color: colors.text }]}
         />
       </View>
     </BottomSheet>
@@ -387,6 +416,8 @@ const styles = StyleSheet.create({
   body: { paddingTop: spacing.md, gap: spacing.xl },
   profile: { marginHorizontal: spacing.page, borderRadius: radius.card, flexDirection: 'row', alignItems: 'center', gap: spacing.lg, padding: spacing.lg },
   profileTexts: { flex: 1, gap: spacing.xs },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  tag: { paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.pill, overflow: 'hidden' },
   avatarBusy: { ...StyleSheet.absoluteFill, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
   card: { marginHorizontal: spacing.page, borderRadius: radius.card, overflow: 'hidden' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: spacing.sm, paddingBottom: spacing.md },

@@ -10,6 +10,7 @@ import { Icon } from '../../../ui/Icon';
 import { t, useTranslations } from '../../../ui/i18n';
 import { PageHeader } from '../../../ui/PageHeader';
 import { radius, spacing, typography, useColors, type Colors } from '../../../ui/tokens';
+import { useRevealSelected } from '../../../ui/useRevealSelected';
 import { openMediaPreview } from '../../media';
 import { useBackToWeb } from '../../shared-webview/useBackToWeb';
 import { useCoverTopLayer } from '../../shared-webview/useCoverTopLayer';
@@ -17,6 +18,7 @@ import { formatBytes } from '../message/MessageBody';
 import { formatDay, formatTime } from '../parts';
 import { dialogInfoApi as api, type MediaItem, type MediaType } from './api';
 import { locateMsg } from './locateMsg';
+import { MSG_TYPE_COLORS, MSG_TYPE_ICONS } from '../msgTypeIcons';
 
 const TAB_LABELS: Record<MediaType, string> = { image: '图片', file: '文件', link: '链接', tag: '标注', todo: '事项' };
 const TEXTS = ['聊天内容', ...Object.values(TAB_LABELS), '(*)年(*)月', '暂无数据', '加载失败', '打开失败'] as const;
@@ -45,20 +47,29 @@ export function DialogMediaScreen({ dialogId, types }: { dialogId: number; types
   useCoverTopLayer();
   const colors = useColors();
   const [type, setType] = useState<MediaType>(types[0] ?? 'image');
+  const { scrollProps, itemLayout } = useRevealSelected(type, spacing.page);
   return (
     <View style={[styles.page, { backgroundColor: colors.bg }]}>
-      <PageHeader title={t('聊天内容')} colors={colors} onBack={() => router.back()} />
-      {types.length > 1 && (
-        <View style={[styles.tabs, { backgroundColor: colors.surface, borderBottomColor: colors.separator }]}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsContent}>
-            {types.map((item) => (
-              <Pressable key={item} onPress={() => setType(item)} style={[styles.tab, item === type && { backgroundColor: colors.primarySoft }]}>
-                <Text style={[typography.subhead, { color: item === type ? colors.primaryText : colors.text2 }]}>{t(TAB_LABELS[item])}</Text>
-              </Pressable>
-            ))}
+      <PageHeader title={t('聊天内容')} colors={colors} onBack={() => router.back()}>
+        {types.length > 1 && (
+          <ScrollView {...scrollProps} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsContent}>
+            {types.map((item) => {
+              const active = item === type;
+              return (
+                <Pressable
+                  key={item}
+                  onLayout={itemLayout(item)}
+                  onPress={() => setType(item)}
+                  style={({ pressed: down }) => [styles.tab, (active || down) && { backgroundColor: colors.primarySoft }]}
+                >
+                  <Icon icon={MSG_TYPE_ICONS[item]} color={MSG_TYPE_COLORS[item]} size={15} />
+                  <Text style={[typography.subhead, active ? { color: colors.primaryText, fontWeight: '600' } : { color: colors.text2 }]}>{t(TAB_LABELS[item])}</Text>
+                </Pressable>
+              );
+            })}
           </ScrollView>
-        </View>
-      )}
+        )}
+      </PageHeader>
       <MediaList key={type} dialogId={dialogId} type={type} colors={colors} />
     </View>
   );
@@ -118,7 +129,7 @@ function MediaList({ dialogId, type, colors }: { dialogId: number; type: MediaTy
 
   const openItem = (item: MediaItem) => {
     if (item.file) {
-      api.openFile({ id: item.id, name: item.file.name, size: item.file.size }).catch(() => showToast({ message: t('打开失败') }));
+      api.openFile({ id: item.id, name: item.file.name, size: item.file.size }).catch(() => showToast({ message: t('打开失败'), type: 'error' }));
     } else if (type === 'link' && item.href) {
       api.openLink(item.href).then(({ leave }) => leave && backToWeb()).catch(() => Linking.openURL(item.href ?? '').catch(() => {}));
     } else {
@@ -179,9 +190,8 @@ const styles = StyleSheet.create({
   page: { flex: 1 },
   placeholder: { marginTop: spacing.xxl * 2, textAlign: 'center' },
   more: { marginVertical: spacing.lg },
-  tabs: { borderBottomWidth: StyleSheet.hairlineWidth },
   tabsContent: { gap: spacing.xs, paddingHorizontal: spacing.page, paddingVertical: spacing.sm },
-  tab: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: radius.pill },
+  tab: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: radius.pill },
   month: { paddingHorizontal: spacing.page, paddingTop: spacing.lg, paddingBottom: spacing.sm },
   gridRow: { flexDirection: 'row', gap: GRID_GAP, marginBottom: GRID_GAP },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.page },

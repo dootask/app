@@ -40,10 +40,10 @@ export function BotPromptScreen({ dialogId }: { dialogId: number }) {
   const save = () => {
     setSaving(true);
     api.savePrompt(dialogId, value).then(({ msg }) => {
-      if (msg) showToast({ message: msg });
+      if (msg) showToast({ message: msg, type: 'success' });
       router.back();
     }).catch((reason: unknown) => {
-      showToast({ message: (reason instanceof Error && reason.message) || t('操作失败') });
+      showToast({ message: (reason instanceof Error && reason.message) || t('操作失败'), type: 'error' });
       setSaving(false);
     });
   };

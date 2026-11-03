@@ -4,14 +4,15 @@ import {
   Brain, Check, ChevronDown, ChevronRight, Circle, CircleAlert, CircleCheck, CircleDashed, CircleDot, CircleStop, CircleX, Folder,
   ShieldAlert, Square, SquareCheck, Wrench,
 } from 'lucide-react-native';
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { Avatar, userAvatarColor } from '../../../ui/Avatar';
+import { UserAvatar } from '../../../ui/Avatar';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
-import { monoFont, pressed, radius, spacing, typography, type Colors } from '../../../ui/tokens';
+import { useKeepTop } from '../../../../packages/chat-ui/src';
+import { type Colors, inputTypography, monoFont, pressed, radius, spacing, typography } from '../../../ui/tokens';
 import type { ViewRef } from '../parts';
 import { RichBlocks, type BubbleTone, type RichHandlers } from '../message/RichText';
 import type { AiBlock, AiBody, AiCard, AiConfirm, AiRow, AiTaskRow, WebUser } from '../message/types';
@@ -45,6 +46,9 @@ interface Ctx {
   users: Record<number, WebUser>;
   handlers?: RichHandlers;
   actions?: AiActions;
+  /** 展开 / 收起前调用 expectResize，展开状态变化的那次提交里调用 settleResize：高度变化保持顶部不动 */
+  expectResize: () => void;
+  settleResize: () => void;
 }
 
 /** 卡片里可点的块（任务行、勾选）至少这么宽，避免气泡被短文字挤窄 */
@@ -56,10 +60,11 @@ const CARD_MIN_WIDTH = 240;
 export const AiBodyView = memo(function AiBodyView({ msgId, body, tone, colors, users, handlers, actions }: {
   msgId: number; body: AiBody; tone: BubbleTone; colors: Colors; users: Record<number, WebUser>; handlers?: RichHandlers; actions?: AiActions;
 }) {
-  const ctx: Ctx = { msgId, mine: body.mine, tone, colors, users, handlers, actions };
+  const { ref: bodyRef, expect, settle } = useKeepTop();
+  const ctx: Ctx = { msgId, mine: body.mine, tone, colors, users, handlers, actions, expectResize: expect, settleResize: settle };
   const active = body.status === 'running' || body.status === 'waiting_confirm';
   return (
-    <View style={styles.body}>
+    <View ref={bodyRef} style={styles.body}>
       {body.blocks.map((block) => <BlockView key={block.key} block={block} ctx={ctx} />)}
       {active && <StatusLine status={body.status} showTips={body.blocks.length > 0} ctx={ctx} />}
       {body.status === 'error' && !!body.error && <Text style={[typography.footnote, { color: colors.danger }]}>{body.error}</Text>}
@@ -141,6 +146,8 @@ function ProcessGroup({ block, ctx }: { block: Extract<AiBlock, { t: 'process' }
   const { tone, colors } = ctx;
   const [manual, setManual] = useState<boolean | null>(null);
   const open = manual ?? block.live;
+  const { settleResize } = ctx;
+  useLayoutEffect(() => settleResize(), [settleResize, open]);
   const elapsed = useElapsed(block.live, block.startedAt);
   let title: string;
   if (block.live) title = elapsed < 1000 ? t('正在执行中') : `${t('正在执行中')} · ${formatElapsed(elapsed)}`;
@@ -154,6 +161,7 @@ function ProcessGroup({ block, ctx }: { block: Extract<AiBlock, { t: 'process' }
       <Pressable
         onPress={() => {
           Haptics.selectionAsync().catch(() => {});
+          ctx.expectResize();
           setManual(!open);
         }}
         style={({ pressed: down }) => [styles.groupHead, down && styles.pressed]}
@@ -186,6 +194,8 @@ const ROW_ICONS: Record<AiRow['state'], LucideIcon> = {
 function ProcessRow({ row, ctx }: { row: AiRow; ctx: Ctx }) {
   const { tone, colors } = ctx;
   const [open, setOpen] = useState(false);
+  const { settleResize } = ctx;
+  useLayoutEffect(() => settleResize(), [settleResize, open]);
   const expandable = !!(row.detail || row.result);
   let icon = row.kind === 'reasoning' ? Brain : ROW_ICONS[row.state];
   let color = tone.muted;
@@ -195,7 +205,10 @@ function ProcessRow({ row, ctx }: { row: AiRow; ctx: Ctx }) {
     <View>
       <Pressable
         disabled={!expandable}
-        onPress={() => setOpen(!open)}
+        onPress={() => {
+          ctx.expectResize();
+          setOpen(!open);
+        }}
         style={({ pressed: down }) => [styles.row, down && styles.pressed]}
       >
         {row.state === 'running' && row.kind === 'tool'
@@ -302,9 +315,17 @@ function PlanBlock({ block, ctx }: { block: Extract<AiBlock, { t: 'plan' }>; ctx
   const { tone, colors } = ctx;
   const [manual, setManual] = useState<boolean | null>(null);
   const open = manual ?? !block.finished;
+  const { settleResize } = ctx;
+  useLayoutEffect(() => settleResize(), [settleResize, open]);
   return (
     <View style={[styles.group, { backgroundColor: tone.overlay }]}>
-      <Pressable onPress={() => setManual(!open)} style={({ pressed: down }) => [styles.groupHead, down && styles.pressed]}>
+      <Pressable
+        onPress={() => {
+          ctx.expectResize();
+          setManual(!open);
+        }}
+        style={({ pressed: down }) => [styles.groupHead, down && styles.pressed]}
+      >
         <Text style={[typography.footnote, styles.flex, styles.bold, { color: tone.text }]}>
           {t('执行计划')} <Text style={[styles.tabular, { color: tone.muted }]}>{block.completed}/{block.items.length}</Text>
         </Text>
@@ -396,7 +417,7 @@ function TaskRowView({ row, first, ctx }: { row: AiTaskRow; first: boolean; ctx:
           {owners.length > 0 && (
             <View style={styles.owners}>
               {owners.map((userid) => (
-                <Avatar key={userid} uri={users[userid]?.userimg} name={users[userid]?.nickname ?? ''} color={userAvatarColor(userid)} size={20} />
+                <UserAvatar key={userid} userid={userid} uri={users[userid]?.userimg} name={users[userid]?.nickname ?? ''} bot={users[userid]?.bot} size={20} />
               ))}
             </View>
           )}
@@ -489,7 +510,7 @@ function BatchCard({ card, ctx }: { card: Extract<AiCard, { card: 'batch' }>; ct
                   onChangeText={(name) => update(index, { name })}
                   maxLength={255}
                   editable={!submitting}
-                  style={[typography.subhead, styles.batchInput, { color: row.checked ? tone.text : tone.muted, borderBottomColor: tone.separator }]}
+                  style={[inputTypography.subhead, styles.batchInput, { color: row.checked ? tone.text : tone.muted, borderBottomColor: tone.separator }]}
                 />
               ) : (
                 <Text style={[typography.subhead, { color: card.status === 'dismissed' ? tone.muted : tone.text }]} numberOfLines={2}>{row.name}</Text>
@@ -563,6 +584,6 @@ const styles = StyleSheet.create({
   owners: { flexDirection: 'row', gap: -6 },
   batchMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginBottom: spacing.xs },
   batchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 40 },
-  batchInput: { paddingVertical: 4, paddingHorizontal: 0, borderBottomWidth: StyleSheet.hairlineWidth },
+  batchInput: { minHeight: 27, paddingVertical: 4, paddingHorizontal: 0, borderBottomWidth: StyleSheet.hairlineWidth },
   batchFoot: { marginTop: spacing.sm },
 });

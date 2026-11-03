@@ -3,10 +3,11 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { ChevronRight, Copy, Sigma, Square, SquareCheck } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { Icon } from '../../../ui/Icon';
+import { isTap, markPressIn, TapPressable } from '../../../ui/TapPressable';
 import { t } from '../../../ui/i18n';
 import { monoFont, radius, spacing, typography } from '../../../ui/tokens';
 import { fitSize, INLINE_IMAGE_BOX } from './media';
@@ -96,21 +97,21 @@ function BlockView({ block, tone, handlers }: { block: Block; tone: BubbleTone; 
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <Runs runs={block.runs ?? [{ text: block.text }]} tone={tone} handlers={handlers} style={[styles.codeText, { color: tone.text }]} />
           </ScrollView>
-          <Pressable
+          <TapPressable
             hitSlop={8}
             accessibilityLabel={t('复制')}
             onPress={() => {
-              Clipboard.setStringAsync(block.text).then(() => showToast({ message: t('复制成功') })).catch(() => {});
+              Clipboard.setStringAsync(block.text).then(() => showToast({ message: t('复制成功'), type: 'success' })).catch(() => {});
             }}
             style={[styles.codeCopy, { backgroundColor: tone.overlay }]}
           >
             <Icon icon={Copy} color={tone.muted} size={16} />
-          </Pressable>
+          </TapPressable>
         </View>
       );
     case 'math':
       return (
-        <Pressable
+        <TapPressable
           onPress={() => router.push({ pathname: '/dialog-math', params: { mathml: block.mathml, source: block.text } })}
           style={[styles.math, { backgroundColor: tone.overlay }]}
         >
@@ -120,7 +121,7 @@ function BlockView({ block, tone, handlers }: { block: Block; tone: BubbleTone; 
             <Text style={[styles.mathSource, { color: tone.muted }]} numberOfLines={1}>{block.text}</Text>
           </View>
           <Icon icon={ChevronRight} color={tone.muted} size={18} />
-        </Pressable>
+        </TapPressable>
       );
     case 'table':
       return <Table rows={block.rows} head={block.head} tone={tone} handlers={handlers} />;
@@ -128,7 +129,7 @@ function BlockView({ block, tone, handlers }: { block: Block; tone: BubbleTone; 
       const box = fitSize(block.width, block.height, INLINE_IMAGE_BOX);
       const onPress = block.url ? handlers?.onPressImage : undefined;
       return (
-        <Pressable disabled={!onPress} onPress={onPress && (() => onPress(block))} style={box}>
+        <TapPressable disabled={!onPress} onPress={onPress && (() => onPress(block))} style={box}>
           <Image
             source={block.src}
             style={[box, styles.image, { backgroundColor: tone.overlay }]}
@@ -136,7 +137,7 @@ function BlockView({ block, tone, handlers }: { block: Block; tone: BubbleTone; 
             recyclingKey={block.src}
             transition={150}
           />
-        </Pressable>
+        </TapPressable>
       );
     }
     case 'hr':
@@ -150,13 +151,13 @@ function ListItemView({ item, tone, handlers }: { item: ListItem; tone: BubbleTo
     case 'checked':
     case 'unchecked':
       marker = (
-        <Pressable
+        <TapPressable
           hitSlop={8}
           disabled={!handlers?.onToggleCheck || item.index === undefined}
           onPress={() => handlers?.onToggleCheck?.(item.index!, item.mark !== 'checked')}
         >
           <Icon icon={item.mark === 'checked' ? SquareCheck : Square} color={tone.accent} size={18} />
-        </Pressable>
+        </TapPressable>
       );
       break;
     case 'ordered':
@@ -238,7 +239,11 @@ function RunText({ run, tone, handlers }: { run: Run; tone: BubbleTone; handlers
   };
   const pressable = !!run.href || !!run.app || !!run.fill || (!!run.mention && !!run.id);
   return (
-    <Text style={style} onPress={pressable && handlers?.onPressRun ? () => handlers.onPressRun?.(run) : undefined}>
+    <Text
+      style={style}
+      onPressIn={markPressIn}
+      onPress={pressable && handlers?.onPressRun ? (event) => isTap(event) && handlers.onPressRun?.(run) : undefined}
+    >
       {run.text}
     </Text>
   );

@@ -1,0 +1,28 @@
+diff --git a/node_modules/expo-audio/ios/AudioModule.swift b/node_modules/expo-audio/ios/AudioModule.swift
+index 42ce9e8..ae19cdc 100644
+--- a/node_modules/expo-audio/ios/AudioModule.swift
++++ b/node_modules/expo-audio/ios/AudioModule.swift
+@@ -908,6 +908,10 @@ public class AudioModule: Module {
+     } else {
+       try session.setCategory(category, options: sessionOptions)
+     }
++    // DooTask：录音时系统默认屏蔽触感反馈，按住说话滑到按钮上要能震
++    if category == .playAndRecord {
++      try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
++    }
+   }
+ 
+   private func canStartPlayback() -> Bool {
+diff --git a/node_modules/expo-audio/ios/AudioRecorder.swift b/node_modules/expo-audio/ios/AudioRecorder.swift
+index 198fe6d..b6ca5a1 100644
+--- a/node_modules/expo-audio/ios/AudioRecorder.swift
++++ b/node_modules/expo-audio/ios/AudioRecorder.swift
+@@ -93,6 +93,8 @@ class AudioRecorder: SharedRef<AVAudioRecorder>, RecordingResultHandler {
+     let session = AVAudioSession.sharedInstance()
+     do {
+       try session.setCategory(.playAndRecord, mode: .default, options: sessionOptions)
++      // DooTask：录音时系统默认屏蔽触感反馈，按住说话滑到按钮上要能震
++      try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+       try session.setActive(true)
+     } catch {
+       currentState = .error

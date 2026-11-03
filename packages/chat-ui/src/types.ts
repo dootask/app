@@ -44,12 +44,21 @@ export interface ChatViewProps<T> {
   header?: ReactNode;
   /** 输入栏，内部用 ChatInput 作为输入框 */
   composer: ReactNode;
+  /** 输入栏、面板及其下方安全区的底色 */
+  bottomColor: string;
   /** 浮在列表底部、紧贴输入栏上方的内容（如 @ 候选），不占列表布局 */
   accessory?: ReactNode;
-  /** 面板（表情、加号等），按名称打开；高度与键盘一致 */
+  /** 面板（表情、加号等），按名称打开 */
   panels?: Record<string, ReactNode>;
-  /** 还没弹出过键盘时面板的高度 */
-  defaultPanelHeight?: number;
+  /** 面板高度（不含底部安全区），不跟键盘一样高；与键盘互切时整体在两个高度间过渡 */
+  panelHeight?: number;
+  /** 个别面板用自己的高度（不含底部安全区），面板之间切换时高度过渡 */
+  panelHeights?: Record<string, number>;
+  /**
+   * 下拉收键盘时手指到键盘上方多远就开始带动键盘，通常是单行输入栏的高度。
+   * 要给定值：iOS 上它是挂在键盘上的透明附件的高度，跟着输入栏实时变会让键盘高度跟着变，输入框换行时整页晃一下
+   */
+  keyboardDragOffset: number;
   /** 回到底部按钮的外观；不传则不显示按钮 */
   renderScrollToBottom?: (info: ScrollToBottomInfo) => ReactNode;
   /** 叠在回到底部按钮上方的浮动内容（如跳到 @ 我的消息） */
@@ -60,6 +69,8 @@ export interface ChatViewProps<T> {
   onVisibleChange?: (ids: string[]) => void;
   /** 跳转定位时目标行的闪烁底色 */
   highlightColor: string;
+  /** 为 true 时列表先不显示、改为居中显示加载提示（打开时定位到历史位置期间，免得先露出底部再跳走），变回 false 时淡入 */
+  listHidden?: boolean;
   /** 加载中提示（顶部加载更早、底部加载更新时显示） */
   loadingIndicator?: ReactNode;
   hasEarlier?: boolean;
@@ -77,12 +88,13 @@ export interface ChatViewHandle {
   scrollToBottom: () => void;
   /** 收起键盘和面板 */
   dismissInput: () => void;
-  /** 滚到指定消息；消息尚未在 messages 中时，等它出现后再滚 */
-  scrollToMessage: (id: string, options?: ScrollToMessageOptions) => void;
+  /** 滚到指定消息；消息尚未在 messages 中时，等它出现后再滚。定位完成（或被拖动取消）时 resolve */
+  scrollToMessage: (id: string, options?: ScrollToMessageOptions) => Promise<void>;
 }
 
 /** 输入栏与面板按钮经 useChat() 拿到的控制接口 */
 export interface ChatController {
+  /** 目标面板：切回键盘时键盘一起步就变 null（面板内容留到键盘到位才撤），按钮图标跟它 */
   activePanel: string | null;
   /** 打开面板；已打开同一个面板时切回键盘 */
   togglePanel: (name: string) => void;

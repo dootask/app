@@ -63,10 +63,10 @@ export function DialogReportScreen({ dialogId }: { dialogId: number }) {
         paths.push((await api.reportImage(image64)).path);
       }
       await api.report(dialogId, type, text, paths);
-      showToast({ message: t('举报成功') });
+      showToast({ message: t('举报成功'), type: 'success' });
       router.back();
     } catch (error) {
-      showToast({ message: (error instanceof Error && error.message) || t('操作失败') });
+      showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
       setSubmitting(false);
     }
   };

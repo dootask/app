@@ -25,10 +25,10 @@ export function AnonSheet({ userid, colors, onClose }: { userid: number; colors:
           onPress={() => {
             setSending(true);
             api.sendAnon(userid, text).then(({ msg }) => {
-              if (msg) showToast({ message: msg });
+              if (msg) showToast({ message: msg, type: 'success' });
               close();
             }).catch((error: unknown) => {
-              showToast({ message: (error instanceof Error && error.message) || t('操作失败') });
+              showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
               setSending(false);
             });
           }}

@@ -5,24 +5,25 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, Vi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
-import { Avatar, userAvatarColor } from '../../ui/Avatar';
+import { UserAvatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
 import { t, useTranslations } from '../../ui/i18n';
 import { ListRow, ListSection } from '../../ui/List';
 import { PageHeader } from '../../ui/PageHeader';
-import { avatarColors, pressed, radius, spacing, typography, useColors, type Colors } from '../../ui/tokens';
+import { pressed, radius, spacing, typography, useColors, type Colors } from '../../ui/tokens';
 import { openMediaPreview } from '../media';
-import { useBackToWeb } from '../shared-webview/useBackToWeb';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
 import { userApi, type UserProfile } from './api';
+import { CREATE_GROUP_TEXTS, CreateGroupSheet } from './CreateGroupSheet';
 
 const TEXTS = [
+  ...CREATE_GROUP_TEXTS,
   '个人信息', '职位/职称', '部门', '邮箱', '电话', '生日', '个性标签', '管理', '添加标签', '我的群组', '共同群组', '项目与任务', '(*)个',
   '开始聊天', '创建群组', '打电话', '发邮件', '机器人', '操作失败', '加载失败',
 ] as const;
 
 function failed(error: unknown) {
-  showToast({ message: (error instanceof Error && error.message) || t('操作失败') });
+  showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
 }
 
 /**
@@ -33,9 +34,13 @@ export function UserProfileScreen({ userid }: { userid: number }) {
   useCoverTopLayer();
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const backToWeb = useBackToWeb();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [error, setError] = useState(false);
+  const [creating, setCreating] = useState(false);
+  // 大名字的下边缘（相对滚动内容）：滚过它之后导航栏显示名字
+  const [heroTop, setHeroTop] = useState(0);
+  const [nameBottom, setNameBottom] = useState(0);
+  const [nameCovered, setNameCovered] = useState(false);
 
   // 从标签页回来时标签可能变了，每次回到本页都刷新
   useFocusEffect(useCallback(() => {
@@ -65,7 +70,7 @@ export function UserProfileScreen({ userid }: { userid: number }) {
   if (profile.chat) {
     actions.push(
       { icon: MessageCircle, label: t('开始聊天'), run: () => userApi.chat(userid).catch(failed) },
-      { icon: UsersRound, label: t('创建群组'), run: () => userApi.createGroup(userid).then(({ leave }) => leave && backToWeb()).catch(failed) },
+      { icon: UsersRound, label: t('创建群组'), run: () => setCreating(true) },
     );
   }
   // 机器人的邮箱是系统内部地址，不展示也不联系
@@ -85,23 +90,27 @@ export function UserProfileScreen({ userid }: { userid: number }) {
 
   return (
     <View style={[styles.page, { backgroundColor: colors.bg }]}>
-      <PageHeader title="" colors={colors} onBack={() => router.back()} />
-      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + spacing.xxl }]}>
-        <View style={styles.hero}>
+      <PageHeader title={profile.nickname} titleHidden={!nameCovered} colors={colors} onBack={() => router.back()} />
+      <ScrollView
+        scrollEventThrottle={16}
+        onScroll={(event) => setNameCovered(nameBottom > 0 && event.nativeEvent.contentOffset.y >= heroTop + nameBottom)}
+        contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + spacing.xxl }]}>
+        <View style={styles.hero} onLayout={(event) => setHeroTop(event.nativeEvent.layout.y)}>
           <Pressable
             disabled={!profile.userimg}
             onPress={() => openMediaPreview({ kind: 'pictures', paths: [profile.userimg], position: 0, language: profile.language })}
             style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}
           >
-            <Avatar
-              key={profile.userimg}
-              uri={profile.userimg}
-              name={profile.nickname}
-              color={profile.bot ? avatarColors.bot : userAvatarColor(userid)}
-              size={80}
-            />
+            <UserAvatar userid={userid} uri={profile.userimg} name={profile.nickname} bot={profile.bot} size={80} />
           </Pressable>
-          <Text style={[typography.title1, styles.center, { color: colors.text }]} numberOfLines={2} selectable>{profile.nickname}</Text>
+          <Text
+            style={[typography.title1, styles.center, { color: colors.text }]}
+            numberOfLines={2}
+            selectable
+            onLayout={(event) => setNameBottom(event.nativeEvent.layout.y + event.nativeEvent.layout.height)}
+          >
+            {profile.nickname}
+          </Text>
           <View style={styles.status}>
             {profile.bot
               ? <Text style={[typography.footnote, { color: colors.text3 }]}>{t('机器人')}</Text>
@@ -171,6 +180,13 @@ export function UserProfileScreen({ userid }: { userid: number }) {
           )}
         </ListSection>
       </ScrollView>
+      {creating && (
+        <CreateGroupSheet
+          initial={profile.self ? [] : [{ userid, nickname: profile.nickname, userimg: profile.userimg, bot: !!profile.bot }]}
+          colors={colors}
+          onClose={() => setCreating(false)}
+        />
+      )}
     </View>
   );
 }
