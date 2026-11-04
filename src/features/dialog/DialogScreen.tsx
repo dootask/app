@@ -289,6 +289,12 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     router.push({ pathname: '/dialog', params: { dialogId, threadId: msg.id } });
   }, [dialogId]);
 
+  // 筛选待办时标出哪些是我还没完成的
+  const todos = dialog?.todos;
+  const myTodos = useMemo(() => (filter === 'todo' && todos?.length ? new Set(todos.map((item) => item.msgId)) : undefined), [filter, todos]);
+  // 待办详情里自己那条可直接完成
+  const mineTodo = sheet?.kind === 'todo' ? todos?.find((item) => item.msgId === sheet.id) : undefined;
+
   // 浮起的消息与原行用同一套内容（投票、接龙按钮等都看有没有对应回调才画）；长按、右滑这类手势只挂在原行上，浮层本身不接收触摸
   const previewContext = useMemo<RowContext>(
     () => ({
@@ -312,11 +318,12 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       onTranslation: (msg: WebMsg) => setSheet({ kind: 'translate', id: msg.id }),
       onReadList: (msg: WebMsg) => setSheet({ kind: 'read', id: msg.id, counts: [msg.readCount ?? 0, msg.unreadCount ?? 0] }),
       onTodoList: openTodoList,
+      myTodos,
       onReactionUsers: (msg: WebMsg, symbol: string) => setSheet({ kind: 'reaction', id: msg.id, symbol, count: msg.reactions.find((item) => item.symbol === symbol)?.count ?? 0 }),
       onAvatar: openProfile,
       ai: ai.actions,
     }),
-    [colors, styles, isGroup, users, handlers, onFailed, discard, thread, inputBlocked, onOpen, onVote, onToggleCheck, openWordChain, onReact, onQuote, reEdit, openThread, openTodoList, ai.actions],
+    [colors, styles, isGroup, users, handlers, onFailed, discard, thread, inputBlocked, onOpen, onVote, onToggleCheck, openWordChain, onReact, onQuote, reEdit, openThread, openTodoList, myTodos, ai.actions],
   );
 
   const onLongPress = useCallback((info: MessageRenderInfo<MsgData>, row: ViewRef) => {
@@ -770,10 +777,12 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
         <TodoDetailSheet
           key={sheet.id}
           counts={sheet.counts}
+          userid={userId}
           load={() => todoList(sheet.id)}
           loadMembers={loadMembers}
           language={language}
           colors={colors}
+          onDone={mineTodo && (() => todoDone(mineTodo.id))}
           onRemind={(userid, remind) => todoRemind(sheet.id, userid, remind).then((res) => {
             showToast({ message: res.msg, type: 'success' });
             return res.time;

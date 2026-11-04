@@ -1,12 +1,13 @@
 import { AlarmClockPlus, ChevronLeft } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
 import { type Colors, pressed, spacing, typography } from '../../ui/tokens';
-import { RemindTime, UserListSheet } from './bars';
+import { RemindTime, TODO_MORPH, TodoDoneButton, UserListSheet, useTodoDone } from './bars';
 import type { TodoUser, WebMember } from './message/types';
 import { formatDay, formatTime } from './parts';
 import { customOf, MemberPicker, RemindOptions, remindOf, remindValue } from './TodoSetSheet';
@@ -18,16 +19,20 @@ export const TODO_DETAIL_TEXTS = [
 type Step = { kind: 'list' } | { kind: 'members' } | { kind: 'remind'; user: TodoUser };
 
 /**
- * 待办详情：待办 / 完成两组名单。点未完成的人改提醒时间，右上「编辑」增删待办的人（不动已有提醒）
+ * 待办详情：待办 / 完成两组名单。点未完成的人改提醒时间，右上「编辑」增删待办的人（不动已有提醒）；自己那一条可直接打钩完成
  */
-export function TodoDetailSheet({ counts, load, loadMembers, language, colors, onRemind, onMembers, onClose }: {
+export function TodoDetailSheet({ counts, userid: me, load, loadMembers, language, colors, onDone, onRemind, onMembers, onClose }: {
   /** 消息上已知的未完成、已完成人数（先按它画骨架） */
   counts: [number, number];
+  /** 当前用户 */
+  userid: number;
   load: () => Promise<{ undone: TodoUser[]; done: TodoUser[] }>;
   loadMembers: () => Promise<WebMember[]>;
   /** 网页的当前语言（日历用） */
   language: string;
   colors: Colors;
+  /** 完成自己的待办；自己没有未完成的待办时为空 */
+  onDone?: () => Promise<unknown>;
   /** 设置或取消（remind 为空）提醒，resolve 新的提醒时间；失败由调用方提示 */
   onRemind: (userid: number, remind: string) => Promise<number>;
   /** 提交新的待办成员；失败由调用方提示 */
@@ -38,6 +43,15 @@ export function TodoDetailSheet({ counts, load, loadMembers, language, colors, o
   // 名单回来后留着：从改提醒、编辑成员回到名单时不再等加载
   const [lists, setLists] = useState<TodoUser[][] | null>(null);
   const [estimate, setEstimate] = useState<number[]>(counts);
+  // 完成后自己挪到「完成」组，时间记为现在
+  const todoDone = useTodoDone(() => (onDone ? onDone() : Promise.resolve()).then(() => {
+    const now = Math.floor(Date.now() / 1000);
+    setLists((current) => current && [
+      current[0].filter((item) => item.userid !== me),
+      [...current[0].filter((item) => item.userid === me).map((item) => ({ ...item, time: now })), ...current[1]],
+    ]);
+    setEstimate(([undone, done]) => [undone - 1, done + 1]);
+  }));
 
   const loadLists = () => (lists ? Promise.resolve(lists) : load().then(({ undone, done }) => {
     const result = [undone, done];
@@ -93,6 +107,7 @@ export function TodoDetailSheet({ counts, load, loadMembers, language, colors, o
       title={t('待办详情')}
       groups={[{ label: t('待办'), count: estimate[0] }, { label: t('完成'), count: estimate[1], inert: true }]}
       load={loadLists}
+      lists={lists}
       colors={colors}
       right={(
         <Pressable disabled={!lists} onPress={() => setStep({ kind: 'members' })} hitSlop={8}>
@@ -100,7 +115,17 @@ export function TodoDetailSheet({ counts, load, loadMembers, language, colors, o
         </Pressable>
       )}
       trailing={(user, group) => (group === 0
-        ? (user.time > 0 ? <RemindTime at={user.time} colors={colors} /> : <Icon icon={AlarmClockPlus} color={colors.text3} size={18} />)
+        ? (
+          <View style={styles.trailing}>
+            {/* 打钩变「完成」变宽时，时间跟着平移让位 */}
+            <Animated.View layout={TODO_MORPH}>
+              {user.time > 0 ? <RemindTime at={user.time} colors={colors} /> : <Icon icon={AlarmClockPlus} color={colors.text3} size={18} />}
+            </Animated.View>
+            {user.userid === me && !!onDone && (
+              <TodoDoneButton state={todoDone.state(me)} colors={colors} onArm={() => todoDone.arm(me)} onConfirm={() => todoDone.confirm(me)} />
+            )}
+          </View>
+        )
         : user.time > 0 && <Text style={[typography.footnote, { color: colors.text3 }]}>{`${formatDay(user.time)} ${formatTime(user.time)}`}</Text>
       )}
       onPressUser={(user) => setStep({ kind: 'remind', user })}
@@ -216,6 +241,7 @@ function MembersEdit({ current, loadMembers, colors, onBack, onSubmit }: {
 const styles = StyleSheet.create({
   body: { paddingBottom: spacing.md, gap: spacing.md },
   action: { fontWeight: '600' },
+  trailing: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   pressed: { opacity: pressed.iconOpacity },
   cancel: { alignItems: 'center', justifyContent: 'center', minHeight: 48, paddingHorizontal: spacing.page },
 });

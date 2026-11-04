@@ -1,5 +1,5 @@
 import { X } from 'lucide-react-native';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { BackHandler, Keyboard, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
@@ -19,6 +19,12 @@ const DISMISS_DISTANCE = 120;
 const DISMISS_VELOCITY = 800;
 /** 顶部至少留出的空隙（看得到下面的页面，知道这是弹窗） */
 const TOP_GAP = 40;
+
+/**
+ * 开着（没在关闭）的弹窗数。多步弹窗换下一步是卸掉这个、挂上那个：挂上时还有开着的弹窗，说明是接替，
+ * 遮罩直接沿用不再从透明淡入（否则会闪一下）
+ */
+const openSheets = { count: 0 };
 
 export interface SheetControl {
   /** 滑出后调用 onClose */
@@ -50,13 +56,23 @@ export function BottomSheet({ title, left, cancelText, right, onClose, children,
   const keyboard = useReanimatedKeyboardAnimation();
   const [height, setHeight] = useState(screenHeight);
   const offset = useSharedValue(screenHeight);
-  const backdrop = useSharedValue(0);
+  const [replacing] = useState(() => openSheets.count > 0);
+  const backdrop = useSharedValue(replacing ? 1 : 0);
+  const opened = useSharedValue(false);
   const closing = useSharedValue(false);
+
+  useLayoutEffect(() => {
+    openSheets.count += 1;
+    return () => {
+      if (!closing.get()) openSheets.count -= 1;
+    };
+  }, [closing]);
 
   const finish = useCallback(() => onClose(), [onClose]);
   const close = useCallback(() => {
     if (closing.get()) return;
     closing.set(true);
+    openSheets.count -= 1;
     Keyboard.dismiss();
     backdrop.set(withTiming(0, { duration: CLOSE_DURATION }));
     offset.set(withTiming(height, { duration: CLOSE_DURATION }, (done) => {
@@ -79,7 +95,8 @@ export function BottomSheet({ title, left, cancelText, right, onClose, children,
 
   const onLayout = (layoutHeight: number) => {
     setHeight(layoutHeight);
-    if (!closing.get() && backdrop.get() === 0) {
+    if (!closing.get() && !opened.get()) {
+      opened.set(true);
       offset.set(layoutHeight);
       offset.set(withSpring(0, SPRING));
       backdrop.set(withTiming(1, { duration: CLOSE_DURATION }));

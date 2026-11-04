@@ -40,6 +40,8 @@ export interface RowContext {
   onReadList?: (msg: WebMsg) => void;
   /** 点消息上的待办图标 */
   onTodoList?: (msg: WebMsg) => void;
+  /** 我还没完成的待办消息 id：这些消息的待办图标改用醒目色（只在筛选待办时传） */
+  myTodos?: ReadonlySet<number>;
   /** 长按表情回应 */
   onReactionUsers?: (msg: WebMsg, symbol: string) => void;
   /** 点图片、视频、文件、语音消息 */
@@ -414,7 +416,7 @@ function Meta({ msg, own, busy, tone, ctx, onMedia, spaced }: {
       {msg.tag && <Icon icon={Bookmark} color={color} size={12} />}
       {!!msg.todo && (
         <TapPressable disabled={!ctx.onTodoList} hitSlop={READ_HIT_SLOP} onPress={() => ctx.onTodoList?.(msg)}>
-          <Icon icon={msg.todo === 'done' ? ListChecks : ListTodo} color={color} size={12} />
+          <Icon icon={msg.todo === 'done' ? ListChecks : ListTodo} color={ctx.myTodos?.has(msg.id) ? ctx.colors.warning : color} size={12} />
         </TapPressable>
       )}
       {msg.modified && <Icon icon={Pencil} color={color} size={12} />}

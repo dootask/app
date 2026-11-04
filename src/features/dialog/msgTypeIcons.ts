@@ -16,7 +16,7 @@ export const MSG_TYPE_ICONS: Record<MsgFilter, LucideIcon> = {
 export const MSG_TYPE_COLORS: Record<MsgFilter, string> = {
   '': '#8BCF70',
   tag: '#9D95E5',
-  todo: '#9D95E5',
+  todo: '#F27B6B',
   image: '#53CBAE',
   file: '#F9B552',
   link: '#619BF2',
