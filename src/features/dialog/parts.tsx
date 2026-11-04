@@ -604,6 +604,7 @@ export function createChatStyles(c: Colors) {
     day: { ...typography.caption, color: c.text3, textAlign: 'center', marginTop: spacing.lg, marginBottom: spacing.xs },
     loading: { paddingVertical: spacing.md },
     loadError: { ...typography.caption, color: c.danger, textAlign: 'center', paddingVertical: spacing.sm },
+    emptyText: { ...typography.subhead, color: c.text3 },
     /** 输入区整体（快捷胶囊、输入栏或多选操作栏）：只在最上方有一条分割线 */
     composerArea: { backgroundColor: c.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator },
     composer: { backgroundColor: c.surface },

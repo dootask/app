@@ -124,10 +124,11 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
   const edges = useMemo(() => createStore<Edges>({ topInset: 0, loadingEarlier: false, loadingNewer: false }), []);
   const { topInset, hasEarlier, loadingEarlier, loadingNewer } = props;
   // 加载提示只在那一端确实还有数据时显示：回到最新后旧的加载请求可能还没结束，
-  // 提示若留在最新一页底部，结束时整页会跟着下沉一个提示的高度
+  // 提示若留在最新一页底部，结束时整页会跟着下沉一个提示的高度。没有消息时由 ChatView 居中显示
+  const empty = messages.length === 0;
   useLayoutEffect(() => {
-    edges.set({ topInset, loadingEarlier: !!(hasEarlier && loadingEarlier), loadingNewer: !!(hasNewer && loadingNewer) });
-  }, [edges, topInset, hasEarlier, loadingEarlier, hasNewer, loadingNewer]);
+    edges.set({ topInset, loadingEarlier: !!(hasEarlier && loadingEarlier) && !empty, loadingNewer: !!(hasNewer && loadingNewer) });
+  }, [edges, topInset, hasEarlier, loadingEarlier, hasNewer, loadingNewer, empty]);
 
   const atBottom = useRef(true);
   // 在底部时关掉 maintainVisibleContentPosition：新消息插在偏移 0 处自然出现在底部。

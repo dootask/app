@@ -73,8 +73,10 @@ export interface ChatViewProps<T> {
   highlightColor: string;
   /** 为 true 时列表先不显示、改为居中显示加载提示（打开时定位到历史位置期间，免得先露出底部再跳走），变回 false 时淡入 */
   listHidden?: boolean;
-  /** 加载中提示（顶部加载更早、底部加载更新时显示） */
+  /** 加载中提示（顶部加载更早、底部加载更新时显示；没有消息时居中显示） */
   loadingIndicator?: ReactNode;
+  /** 没有消息、也不在加载更早时居中显示的内容 */
+  emptyContent?: ReactNode;
   hasEarlier?: boolean;
   loadingEarlier?: boolean;
   onLoadEarlier?: () => void;

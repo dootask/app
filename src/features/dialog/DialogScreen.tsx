@@ -48,7 +48,7 @@ type Sheet = { kind: 'meeting'; join?: { id: number; name: string } | 'byId' } |
 const TEXTS = [
   '禁言发言', '此账号已停用', '是否拨打电话给 (*)？', '拨打电话', '取消',
   ...PARTS_TEXTS, ...BARS_TEXTS, ...ROW_TEXTS, ...COMPOSER_TEXTS, ...DIALOG_AI_TEXTS, ...FILE_ACTION_TEXTS, ...TODO_SET_TEXTS, ...TODO_DETAIL_TEXTS, ...MEETING_SHEET_TEXTS, ...TRANSLATE_TEXTS, ...TEXT_READER_TEXTS, ...FORWARD_TEXTS, ...SELECTION_TEXTS, '多选',
-  '群成员 ((*)人)', '加载失败', '修改备注', '回复', '回复消息', '编辑', '复制', '复制成功', '打开失败', '操作失败', '定位失败', '转文字', '翻译', '隐藏翻译', '标注', '取消标注',
+  '群成员 ((*)人)', '加载失败', '暂无消息', '修改备注', '回复', '回复消息', '编辑', '复制', '复制成功', '打开失败', '操作失败', '定位失败', '转文字', '翻译', '隐藏翻译', '标注', '取消标注',
   '收藏', '取消收藏', '撤回', '确定撤回此信息吗？', '取消', '确定', '在线预览', '置顶', '取消置顶', '设待办', '待办详情', '取消待办', '你确定取消待办吗？', '新任务', '重新发送', '删除', '消息没有发出，可以重新发送或删除', '完整对话',
 ] as const;
 
@@ -712,6 +712,8 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
             onVisibleChange={onVisibleChange}
             highlightColor={colors.rowHighlight}
             loadingIndicator={loadingIndicator}
+            // 最新一页取回前还在加载；加载失败时导航栏下已有提示
+            emptyContent={synced ? <Text style={styles.emptyText}>{t('暂无消息')}</Text> : error ? null : loadingIndicator}
             listHidden={listHidden}
             hasEarlier={hasEarlier || filtering}
             loadingEarlier={loadingEarlier || filtering}

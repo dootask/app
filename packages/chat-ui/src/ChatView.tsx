@@ -52,6 +52,11 @@ function ChatViewInner<T>(props: ChatViewProps<T>, ref: React.Ref<ChatViewHandle
     listOpacity.value = listHidden ? 0 : withTiming(1, { duration: 150 });
   }, [listHidden, listOpacity]);
   const listStyle = useAnimatedStyle(() => ({ opacity: listOpacity.value }));
+  // 居中的提示按露出的部分摆：键盘、面板弹起时整体上移，顶端这一截藏在导航栏后面
+  const centerStyle = useAnimatedStyle(() => ({ paddingTop: Math.max(0, Math.max(keyboard.value, panel.value) - safeBottom) }));
+  // 没有消息时加载提示、空状态居中显示（列表里的加载提示会贴在倒置列表的起点，即最底部）
+  const empty = messages.length === 0;
+  const center = listHidden || (empty && props.loadingEarlier) ? props.loadingIndicator : empty ? props.emptyContent : null;
   const panelStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: panelTotal - panel.value }],
   }));
@@ -148,7 +153,7 @@ function ChatViewInner<T>(props: ChatViewProps<T>, ref: React.Ref<ChatViewHandle
             />
           </Animated.View>
         </GestureDetector>
-        {listHidden && <View style={styles.listLoading} pointerEvents="none">{props.loadingIndicator}</View>}
+        {center != null && <Animated.View style={[styles.center, centerStyle]} pointerEvents="none">{center}</Animated.View>}
         <View style={styles.floating} pointerEvents="box-none">
           {floating}
           {showScrollToBottom && (
@@ -235,5 +240,5 @@ const styles = StyleSheet.create({
   panelContent: { position: 'absolute', left: 0, right: 0, top: 0 },
   floating: { position: 'absolute', right: 12, bottom: 12, gap: 12 },
   accessory: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  listLoading: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
 });
