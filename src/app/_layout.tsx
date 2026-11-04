@@ -36,6 +36,9 @@ export default function RootLayout() {
           screenOptions={{
             headerShown: false,
             contentStyle: { backgroundColor },
+            // iOS 侧滑返回：手势判定开始时就收起键盘（补丁见 patches/react-native-screens），
+            // 晚到切页开始再收，键盘会贴着页面横向滑走、输入栏却先落下，被键盘盖住
+            keyboardHandlingEnabled: true,
           }}
         >
           {/* Android 原生栈会把被完全覆盖的页面从窗口卸下，下层 WebView 的 postMessage 要等重新挂载才派发，

@@ -24,8 +24,14 @@
 
 ## 底部联动
 
-底部占用 = max(键盘高度, 面板高度)，列表和输入栏整体按它上移（transform，不改布局）。
-键盘与面板互切时，在 UI 线程同一个键盘事件里交接高度，保证 max 不变、内容不跳。细节见 `useBottomInset.ts`。
+底部占用 = max(键盘高度, 面板高度)，列表和输入栏整体按它上移，不改布局。
+
+- iOS：列表、输入栏和面板放在原生底部坞 `KeyboardDock` 里，坞的底边用约束钉在 `keyboardLayoutGuide` 上，
+  由 UIKit 在键盘自己的动画里摆位置（逐帧跟随在主线程忙时会慢一拍，头几帧键盘先盖住输入栏）；面板托起也由原生 `setLift` 做。
+  原生实现在 App 的 `modules/keyboard-dock`。坞的位移 React 布局树不知道，坞内视图的窗口位置要用本库导出的 `measureInWindow`。
+- Android：按底部占用逐帧平移（transform）。
+
+键盘与面板互切时先托起面板再收键盘，保证 max 不变、内容不跳。细节见 `useBottomInset.ts`。
 
 ## 依赖补丁
 

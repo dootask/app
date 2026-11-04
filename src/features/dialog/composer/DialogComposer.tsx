@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Keyboard as SystemKeyboard, Pressable, StyleSheet, Text, View, type EmitterSubscription, type TextInputSelectionChangeEvent } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
-import { useChat } from '../../../../packages/chat-ui/src';
+import { measureInWindow, useChat } from '../../../../packages/chat-ui/src';
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
@@ -344,7 +344,8 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
   });
 
   const openSendMenu = useCallback(() => {
-    sendRef.current?.measureInWindow((x, y, width, height) => {
+    if (!sendRef.current) return;
+    measureInWindow(sendRef.current).then(({ x, y, width, height }) => {
       openMenu({
         anchor: { x, y, width, height },
         align: 'right',

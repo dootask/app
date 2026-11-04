@@ -19,12 +19,18 @@ import type { ChatController } from './types';
  *
  * 只认本输入框弹出的键盘：页面上的抽屉（投票、AI 生成等）里的输入框弹键盘时，消息区与输入栏不动。
  * 键盘弹出时按事件的 target（聚焦输入框的视图 tag）判定归属，收起时沿用弹出时的判定。
+ *
+ * iOS 上位移由原生底坞（KeyboardDock）摆：键盘部分 UIKit 自己跟，面板部分经 liftDock 同步给它；
+ * 这里的共享值只供进度、留白等 JS 侧用途。
  */
 
 const PANEL_TIMING = { duration: 250, easing: Easing.bezier(0.2, 0.8, 0.2, 1) };
 
-/** heightOf：各面板的总高度（含底部安全区） */
-export function useBottomInset(heightOf: (name: string) => number) {
+/**
+ * heightOf：各面板的总高度（含底部安全区）
+ * liftDock：把面板高度同步给 iOS 底坞（Android 无坞，直接完成）
+ */
+export function useBottomInset(heightOf: (name: string) => number, liftDock: (height: number, animated: boolean) => Promise<void>) {
   const keyboard = useSharedValue(0);
   // 本输入框弹出的键盘的进度（0 收起 ~ 1 弹出），供输入栏上方需要跟着键盘收起的内容用
   const keyboardProgress = useSharedValue(0);
@@ -50,6 +56,8 @@ export function useBottomInset(heightOf: (name: string) => number) {
     setShownPanel(null);
     setSettledBottom(0);
   }, []);
+
+  const dropDock = useCallback((animated: boolean) => void liftDock(0, animated), [liftDock]);
 
   useKeyboardHandler({
     onStart: (e) => {
@@ -79,14 +87,18 @@ export function useBottomInset(heightOf: (name: string) => number) {
       keyboard.value = e.height;
       keyboardProgress.value = e.progress;
       if (e.height > 0) {
-        if (panel.value > 0) panel.value = panel.value > e.height ? withTiming(0, PANEL_TIMING) : 0;
+        if (panel.value > 0) {
+          const animated = panel.value > e.height;
+          panel.value = animated ? withTiming(0, PANEL_TIMING) : 0;
+          runOnJS(dropDock)(animated);
+        }
         runOnJS(setSettledBottom)(e.height);
         runOnJS(setShownPanel)(null);
       } else if (panel.value === 0) {
         runOnJS(setSettledBottom)(0);
       }
     },
-  }, []);
+  }, [dropDock]);
 
   /** 输入框的 ref：同时记下视图 tag */
   const attachInput = useCallback((node: InputInstance | null) => {
@@ -96,10 +108,11 @@ export function useBottomInset(heightOf: (name: string) => number) {
 
   const closePanel = useCallback(() => {
     setActivePanel(null);
+    void liftDock(0, true);
     panel.set(withTiming(0, PANEL_TIMING, (finished) => {
       if (finished) runOnJS(onPanelClosed)();
     }));
-  }, [panel, onPanelClosed]);
+  }, [panel, onPanelClosed, liftDock]);
 
   const focusInput = useCallback(() => {
     const input = inputRef.current;
@@ -120,11 +133,13 @@ export function useBottomInset(heightOf: (name: string) => number) {
     if (keyboardShown.get()) {
       const current = keyboard.get();
       panel.set(panelHeight > current ? withSequence(withTiming(current, { duration: 0 }), withTiming(panelHeight, PANEL_TIMING)) : panelHeight);
-      void KeyboardController.dismiss();
+      // 底坞先托到面板高度再收键盘，否则坞会先随键盘落下再升回来
+      void liftDock(panelHeight, panelHeight > current).then(() => KeyboardController.dismiss());
     } else {
+      void liftDock(panelHeight, true);
       panel.set(withTiming(panelHeight, PANEL_TIMING));
     }
-  }, [activePanel, heightOf, focusInput, keyboardShown, keyboard, panel]);
+  }, [activePanel, heightOf, focusInput, keyboardShown, keyboard, panel, liftDock]);
 
   const dismiss = useCallback(() => {
     if (keyboardShown.get()) {

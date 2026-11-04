@@ -4,6 +4,7 @@ import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { runOnJS, useSharedValue } from 'react-native-reanimated';
 
+import { measureInWindow } from '../../../packages/chat-ui/src';
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
@@ -113,9 +114,8 @@ export function useMsgSelection(onEnter: () => void) {
     const state = { anchor, base, adding: !base.includes(anchor), rects: [] as RowRect[], y: null as number | null };
     drag.current = state;
     scrollLock.set(true);
-    Promise.all([...rows.current].map(([id, view]) => new Promise<RowRect>((resolve) => {
-      view.measureInWindow((_x, top, _width, height) => resolve({ id, top, bottom: top + height }));
-    }))).then((rects) => {
+    const measure = ([id, view]: [number, ViewRef]) => measureInWindow(view).then(({ y, height }): RowRect => ({ id, top: y, bottom: y + height }));
+    Promise.all([...rows.current].map(measure)).then((rects) => {
       state.rects = rects.sort((a, b) => a.top - b.top);
       applyDrag();
     }).catch(() => {});

@@ -9,6 +9,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
+import { measureInWindow } from '../../../../packages/chat-ui/src';
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
@@ -348,7 +349,7 @@ function Target({ icon, label, tone, active, colors, onPress, onMeasure }: {
       ref={ref}
       disabled={!onPress}
       onPress={onPress}
-      onLayout={onMeasure && (() => ref.current?.measureInWindow((x, y, width, height) => onMeasure({ x, y, width, height })))}
+      onLayout={onMeasure && (() => ref.current && measureInWindow(ref.current).then(onMeasure))}
       accessibilityLabel={label}
       style={({ pressed: down }) => [styles.target, { backgroundColor: background }, down && { opacity: pressed.iconOpacity }]}
     >

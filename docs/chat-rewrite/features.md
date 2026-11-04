@@ -284,6 +284,8 @@ M 节改动在 iPhone 上复验后提的问题与建议。
 | P28 | 任务卡片上下内边距偏大、离下方内容太近 | ✅ | 首行去掉上内边距、末行去掉下内边距（上下留白 12，与左右一致）；卡片上下各加 4 外边距 |
 | P29 | 待办面板看不出设了提醒时间 | ✅ | 内容下方加闹钟图标 + 时间（今天 / 明天 / M月D日 HH:mm）；还没到用警示色，已过变灰。网页把 remind_at 传给原生（WebTodo.remindAt） |
 | P30 | 深色模式下原生页前进/返回时屏幕边缘闪白 | ✅ | iOS 切页时页面带圆角并错开，露出原生栈容器底色；它取导航主题的 background，没提供主题时是默认浅灰 rgb(242,242,242)。根布局按 App 主题提供导航主题，background 用主题底色 |
+| P31 | 键盘弹着时右滑返回，输入栏落到键盘后面被盖住 | ✅ | iOS 侧滑返回在手势判定开始（gestureRecognizerShouldBegin）就收起键盘，切页还没开始，键盘正常下落；keyboard-controller 会把 resignFirstResponder 推迟一帧（输入框挂着它的 InvisibleInputAccessoryView 时），推迟后落在切页开始之后就收不下去，表现为时好时坏，补丁给它加了立即收起的入口供侧滑调用；中途取消不再弹回。react-native-screens 补丁，开关沿用 keyboardHandlingEnabled（原生只在 viewWillDisappear 收，交互式切页中收不下去）。原生改动，需重新出包 |
+| P32 | iOS 点输入框弹键盘，头几帧键盘先盖住输入栏再一起上移（第三方输入法明显） | ✅ | 原先按键盘事件逐帧平移列表和输入栏，主线程一忙就比键盘慢一拍。参照 Happy Next 改为原生底部坞（modules/keyboard-dock）：坞底边用约束钉在 keyboardLayoutGuide 上，由 UIKit 在键盘同一个动画里摆位置；只跟随坞内输入框弹出的键盘，补回 keyboard-controller 隐形 inputAccessoryView 的高度；面板托起也走原生。坞内视图（长按菜单、多选拖动、发送菜单、语音手势区等）改用原生测窗口位置。Android 不变。原生改动，需重新出包 |
 
 ## 不做
 

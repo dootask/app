@@ -6,6 +6,7 @@ import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue, withTiming
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatViewContext, INPUT_NATIVE_ID, type ChatContextValue } from './context';
+import { KeyboardDock, type KeyboardDockHandle } from './KeyboardDock';
 import { MessageList, type MessageListHandle } from './MessageList';
 import type { ChatViewHandle, ChatViewProps } from './types';
 import { useBottomInset } from './useBottomInset';
@@ -16,8 +17,9 @@ const PANEL_PRELOAD_DELAY = 1000;
 /**
  * 会话主视图。布局（自上而下）：导航栏（浮在最上层）、消息列表、输入栏；面板贴底，藏在屏幕外。
  *
- * 键盘或面板弹出时，列表与输入栏作为一个整体上移（只改 transform，不触发布局），
- * 位移逐帧跟随底部占用；列表内容区不因键盘改变尺寸，所以弹键盘不会造成列表重排。
+ * 键盘或面板弹出时，列表与输入栏作为一个整体上移，列表内容区不因键盘改变尺寸，所以弹键盘不会造成列表重排。
+ * - iOS：整体放在原生底坞（KeyboardDock）里，由 UIKit 按 keyboardLayoutGuide 与键盘同一个动画托起，面板贴在坞下方一起走
+ * - Android：transform 逐帧跟随底部占用，面板单独从底部滑出
  */
 function ChatViewInner<T>(props: ChatViewProps<T>, ref: React.Ref<ChatViewHandle>) {
   const {
@@ -28,8 +30,11 @@ function ChatViewInner<T>(props: ChatViewProps<T>, ref: React.Ref<ChatViewHandle
   const heightOf = useCallback((name: string) => panelHeights?.[name] ?? panelHeight, [panelHeights, panelHeight]);
   // 面板容器按最高的面板摆放，露出多少由 panel 决定；各面板内容只占自己的高度
   const panelTotal = Math.max(panelHeight, ...Object.values(panelHeights ?? {})) + safeBottom;
+  const dockRef = useRef<KeyboardDockHandle>(null);
+  const liftDock = useCallback((height: number, animated: boolean) => dockRef.current?.setLift(height, animated).catch(() => {}) ?? Promise.resolve(), []);
   const { keyboard, keyboardProgress, keyboardDragging, panel, shownPanel, settledBottom, attachInput, controller } = useBottomInset(
     useCallback((name: string) => heightOf(name) + safeBottom, [heightOf, safeBottom]),
+    liftDock,
   );
   // 键盘或面板弹出的进度（0 收起 ~ 1 弹出）：键盘与面板交接时面板先就位，进度保持 1，不在中途回落
   const panelMin = Math.min(panelHeight, ...Object.values(panelHeights ?? {})) + safeBottom;
@@ -112,6 +117,71 @@ function ChatViewInner<T>(props: ChatViewProps<T>, ref: React.Ref<ChatViewHandle
     return () => clearTimeout(timer);
   }, [panelNames]);
 
+  const body = (
+    <>
+      <View style={styles.fill}>
+        <GestureDetector gesture={tap}>
+          <Animated.View style={[styles.fill, listStyle]} pointerEvents={listHidden ? 'none' : 'auto'} collapsable={false}>
+            <MessageList
+              ref={listRef}
+              messages={messages}
+              currentUserId={props.currentUserId}
+              renderMessage={props.renderMessage}
+              renderDay={props.renderDay}
+              highlightColor={props.highlightColor}
+              loadingIndicator={props.loadingIndicator}
+              topInset={Math.max(0, settledBottom - safeBottom)}
+              hasEarlier={props.hasEarlier}
+              loadingEarlier={props.loadingEarlier}
+              onLoadEarlier={props.onLoadEarlier}
+              hasNewer={hasNewer}
+              loadingNewer={props.loadingNewer}
+              onLoadNewer={props.onLoadNewer}
+              scrollLocked={scrollLocked}
+              onAtBottomChange={onAtBottomChange}
+              onVisibleChange={props.onVisibleChange}
+            />
+          </Animated.View>
+        </GestureDetector>
+        {listHidden && <View style={styles.listLoading} pointerEvents="none">{props.loadingIndicator}</View>}
+        <View style={styles.floating} pointerEvents="box-none">
+          {floating}
+          {showScrollToBottom && (
+            <Pressable onPress={() => void scrollToBottom()}>
+              {renderScrollToBottom({ newCount })}
+            </Pressable>
+          )}
+        </View>
+        {accessory != null && <View style={styles.accessory}>{accessory}</View>}
+      </View>
+      <View style={{ paddingBottom: safeBottom, backgroundColor: bottomColor }}>
+        {composer}
+      </View>
+    </>
+  );
+  // iOS 面板贴在坞内输入栏下方（盖住输入栏的安全区留白），随坞托起露出；Android 从底部平移滑出
+  const panelArea = (
+    <Animated.View
+      pointerEvents={shownPanel ? 'auto' : 'none'}
+      style={[styles.panel, { height: panelTotal, paddingBottom: safeBottom, backgroundColor: bottomColor }, KeyboardDock ? { bottom: safeBottom - panelTotal } : panelStyle]}
+    >
+      {mountedPanels.map((name) => {
+        const shown = name === shownPanel;
+        return (
+          <View
+            key={name}
+            pointerEvents={shown ? 'auto' : 'none'}
+            importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}
+            accessibilityElementsHidden={!shown}
+            style={[styles.panelContent, { height: heightOf(name), opacity: shown ? 1 : 0 }]}
+          >
+            {panels?.[name]}
+          </View>
+        );
+      })}
+    </Animated.View>
+  );
+
   return (
     <ChatViewContext.Provider value={context}>
       {/* 下拉收键盘的手势区必须包在 GestureHandlerRootView 外面：列表是 RNGH 的滚动视图，
@@ -123,65 +193,17 @@ function ChatViewInner<T>(props: ChatViewProps<T>, ref: React.Ref<ChatViewHandle
         textInputNativeID={INPUT_NATIVE_ID}
       >
         <GestureHandlerRootView style={styles.fill}>
-          <Animated.View style={[styles.body, { top: headerHeight }, bodyStyle]}>
-            <View style={styles.fill}>
-              <GestureDetector gesture={tap}>
-                <Animated.View style={[styles.fill, listStyle]} pointerEvents={listHidden ? 'none' : 'auto'} collapsable={false}>
-                  <MessageList
-                    ref={listRef}
-                    messages={messages}
-                    currentUserId={props.currentUserId}
-                    renderMessage={props.renderMessage}
-                    renderDay={props.renderDay}
-                    highlightColor={props.highlightColor}
-                    loadingIndicator={props.loadingIndicator}
-                    topInset={Math.max(0, settledBottom - safeBottom)}
-                    hasEarlier={props.hasEarlier}
-                    loadingEarlier={props.loadingEarlier}
-                    onLoadEarlier={props.onLoadEarlier}
-                    hasNewer={hasNewer}
-                    loadingNewer={props.loadingNewer}
-                    onLoadNewer={props.onLoadNewer}
-                    scrollLocked={scrollLocked}
-                    onAtBottomChange={onAtBottomChange}
-                    onVisibleChange={props.onVisibleChange}
-                  />
-                </Animated.View>
-              </GestureDetector>
-              {listHidden && <View style={styles.listLoading} pointerEvents="none">{props.loadingIndicator}</View>}
-              <View style={styles.floating} pointerEvents="box-none">
-                {floating}
-                {showScrollToBottom && (
-                  <Pressable onPress={() => void scrollToBottom()}>
-                    {renderScrollToBottom({ newCount })}
-                  </Pressable>
-                )}
-              </View>
-              {accessory != null && <View style={styles.accessory}>{accessory}</View>}
-            </View>
-            <View style={{ paddingBottom: safeBottom, backgroundColor: bottomColor }}>
-              {composer}
-            </View>
-          </Animated.View>
-          <Animated.View
-            pointerEvents={shownPanel ? 'auto' : 'none'}
-            style={[styles.panel, { height: panelTotal, paddingBottom: safeBottom, backgroundColor: bottomColor }, panelStyle]}
-          >
-            {mountedPanels.map((name) => {
-              const shown = name === shownPanel;
-              return (
-                <View
-                  key={name}
-                  pointerEvents={shown ? 'auto' : 'none'}
-                  importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}
-                  accessibilityElementsHidden={!shown}
-                  style={[styles.panelContent, { height: heightOf(name), opacity: shown ? 1 : 0 }]}
-                >
-                  {panels?.[name]}
-                </View>
-              );
-            })}
-          </Animated.View>
+          {KeyboardDock ? (
+            <KeyboardDock ref={dockRef} keyboardOffset={safeBottom} style={[styles.body, { top: headerHeight }]}>
+              {body}
+              {panelArea}
+            </KeyboardDock>
+          ) : (
+            <>
+              <Animated.View style={[styles.body, { top: headerHeight }, bodyStyle]}>{body}</Animated.View>
+              {panelArea}
+            </>
+          )}
           {header != null && (
             <View onLayout={onHeaderLayout} style={styles.header}>
               {header}

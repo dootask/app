@@ -3,6 +3,7 @@ import { CircleCheck, Circle, ClockFading, MessageCirclePlus } from 'lucide-reac
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert } from 'react-native';
 
+import { measureInWindow } from '../../../../packages/chat-ui/src';
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { t } from '../../../ui/i18n';
 import { spacing, type Colors } from '../../../ui/tokens';
@@ -21,12 +22,6 @@ export const DIALOG_AI_TEXTS = [
 
 function failed(error: unknown) {
   showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
-}
-
-function measure(view: ViewRef): Promise<MenuRequest['anchor']> {
-  return new Promise((resolve) => {
-    view.measureInWindow((x, y, width, height) => resolve({ x, y, width, height }));
-  });
 }
 
 /** 输入区 AI 生成要用的输入栏内容，生成结果替换输入栏 */
@@ -101,7 +96,7 @@ export function useDialogAi({ session, dialog, colors, openMenu, onReset }: {
       taskApi.open(taskId).catch(failed);
     },
     taskStatus: (taskId, view) => {
-      Promise.all([taskApi.statusMenu(taskId), measure(view)]).then(([menu, anchor]) => {
+      Promise.all([taskApi.statusMenu(taskId), measureInWindow(view)]).then(([menu, anchor]) => {
         const items: MenuItem[] = 'flow' in menu
           ? menu.flow.map((item: FlowItem) => ({
             key: String(item.id),
@@ -128,7 +123,7 @@ export function useDialogAi({ session, dialog, colors, openMenu, onReset }: {
   const onPressModel = useMemo(() => {
     if (!models || models.list.length === 0) return undefined;
     return (view: ViewRef) => {
-      measure(view).then((anchor) => {
+      measureInWindow(view).then((anchor) => {
         anchorMenu(anchor, models.list.map((item) => ({
           key: item.value,
           label: item.label,

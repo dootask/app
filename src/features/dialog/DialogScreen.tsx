@@ -9,7 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ActionSheetIOS, Alert, Linking, Platform, Pressable, Text, View } from 'react-native';
 import { KeyboardController } from 'react-native-keyboard-controller';
 
-import { ChatView, type ChatViewHandle, type MessageRenderInfo, type ScrollToBottomInfo } from '../../../packages/chat-ui/src';
+import { ChatView, measureInWindow, type ChatViewHandle, type MessageRenderInfo, type ScrollToBottomInfo } from '../../../packages/chat-ui/src';
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
 import { t, useTranslations } from '../../ui/i18n';
 import { spacing, typography, useColors } from '../../ui/tokens';
@@ -405,7 +405,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       }
       return [main, manage, extra].filter((group) => group.length > 0);
     };
-    row.measureInWindow((x, y, width, height) => {
+    measureInWindow(row).then(({ x, y, width, height }) => {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       const request: MenuRequest = {
         anchor: { x, y, width, height },
