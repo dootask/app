@@ -24,6 +24,9 @@ const ICONS: Partial<Record<PickerChar, LucideIcon>> = { '#': ListTodo, '~': Fil
 /** / 菜单里换成另一种候选的项，图标同那种候选 */
 const SLASH_ICONS: Record<string, LucideIcon> = { '@': AtSign, '#': ListTodo, '~': FileText, '%': ClipboardList };
 
+/** 机器人命令只在 / 写在内容开头、内容不长时出（与网页一致） */
+export const BOT_COMMAND_MAX_TEXT = 100;
+
 /** / 菜单：换成另一种候选（tip 为符号），或填入机器人命令（tip 为命令） */
 const SLASH_PICKERS: { label: string; tip: MentionChar }[] = [
   { label: '提及', tip: '@' }, { label: '任务', tip: '#' }, { label: '文件', tip: '~' }, { label: '工作报告', tip: '%' },
@@ -53,6 +56,11 @@ export function slashSections({ keyword, chars, botCommands }: {
   if (pickers.length > 0) sections.push({ label: commands.length > 0 ? t('快捷菜单') : '', items: pickers });
   if (commands.length > 0) sections.push({ label: t('机器人命令'), items: commands });
   return sections;
+}
+
+/** / 菜单选中项要换掉「/关键词」的文字：另一种候选换成它的符号（接着弹它的候选），命令填入命令加空格 */
+export function slashReplacement(item: WebMentionItem) {
+  return item.tip && item.tip.length === 1 ? item.tip : `${item.tip ?? ''} `;
 }
 
 /** 在线的人在前，机器人在最后 */
@@ -131,17 +139,20 @@ export function MentionPicker({ sections, loading, char, colors, onPick }: {
     <Animated.View
       entering={FadeIn.duration(120)}
       exiting={FadeOut.duration(100)}
-      style={[styles.card, { backgroundColor: colors.surface, maxHeight: ROW * MAX_ROWS }]}
+      style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.separator }]}
     >
-      <FlatList
-        data={rows}
-        keyExtractor={(row) => ('item' in row ? `i${row.item.id}${row.item.tip ?? ''}` : `l${row.label}`)}
-        keyboardShouldPersistTaps="always"
-        ListFooterComponent={loading ? <ActivityIndicator style={rows.length > 0 ? styles.moreLoading : styles.loading} color={colors.text3} /> : undefined}
-        renderItem={({ item: row }) => ('item' in row
-          ? <CandidateRow item={row.item} char={char} colors={colors} onPress={() => onPick(char, row.item)} />
-          : <Text style={[typography.footnote, styles.label, { color: colors.text3 }]} numberOfLines={1}>{row.label}</Text>)}
-      />
+      {/* 裁切放在里层：iOS 上 overflow: hidden 会连阴影一起裁掉，卡片放在同色背景上（全屏编辑）就看不出边界 */}
+      <View style={styles.clip}>
+        <FlatList
+          data={rows}
+          keyExtractor={(row) => ('item' in row ? `i${row.item.id}${row.item.tip ?? ''}` : `l${row.label}`)}
+          keyboardShouldPersistTaps="always"
+          ListFooterComponent={loading ? <ActivityIndicator style={rows.length > 0 ? styles.moreLoading : styles.loading} color={colors.text3} /> : undefined}
+          renderItem={({ item: row }) => ('item' in row
+            ? <CandidateRow item={row.item} char={char} colors={colors} onPress={() => onPick(char, row.item)} />
+            : <Text style={[typography.footnote, styles.label, { color: colors.text3 }]} numberOfLines={1}>{row.label}</Text>)}
+        />
+      </View>
     </Animated.View>
   );
 }
@@ -169,9 +180,10 @@ function CandidateRow({ item, char, colors, onPress }: { item: WebMentionItem; c
 
 const styles = StyleSheet.create({
   card: {
-    marginHorizontal: spacing.sm, marginBottom: spacing.sm, borderRadius: radius.card, overflow: 'hidden',
+    marginHorizontal: spacing.sm, marginBottom: spacing.sm, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth,
     shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 2 }, elevation: 6,
   },
+  clip: { maxHeight: ROW * MAX_ROWS, borderRadius: radius.card, overflow: 'hidden' },
   label: { height: LABEL, lineHeight: LABEL, paddingHorizontal: spacing.lg },
   row: { height: ROW, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg },
   name: { flex: 1 },

@@ -14,8 +14,8 @@ import { t } from '../../../ui/i18n';
 import { type Colors, inputTypography, radius, size, spacing, typography } from '../../../ui/tokens';
 import { shellRequest } from '../../shared-webview/shellRpc';
 import type { WebMember, WebMentionSection } from '../message/types';
-import { EMPTY_COMPOSE, type ComposeValue, type Mention, type MentionChar } from './compose';
-import { MentionPicker, useMentionSections } from './MentionPicker';
+import { EMPTY_COMPOSE, type ComposeValue, type Mention, type MentionChar, type PickerChar } from './compose';
+import { BOT_COMMAND_MAX_TEXT, MentionPicker, slashReplacement, slashSections, useMentionSections } from './MentionPicker';
 
 export const FULL_EDITOR_TEXTS = ['收起', '发送', '完成', '加载失败', '输入消息...', '插入链接', '请输入完整的链接地址'] as const;
 
@@ -40,7 +40,8 @@ type PageMessage =
   | { type: 'ready' }
   | { type: 'change'; html: string; text: string; mentions: Mention[]; plain: boolean }
   | { type: 'state'; formats: Formats }
-  | { type: 'query'; query: { char: MentionChar; text: string } | null };
+  /** atStart：符号前面没有内容（机器人命令只在开头出） */
+  | { type: 'query'; query: { char: PickerChar; text: string; atStart: boolean } | null };
 
 function isActive(formats: Formats, tool: (typeof TOOLS)[number]) {
   const current = formats[tool.name];
@@ -53,12 +54,14 @@ function isActive(formats: Formats, tool: (typeof TOOLS)[number]) {
  * 全屏编辑（带格式工具栏）：第二个 WebView 里运行与网页输入框相同的 Quill，发出的 HTML 与网页一致
  * 收起时把内容交回输入栏：没有格式时变回纯文本，有格式时输入栏以富文本草稿显示
  */
-export function FullEditor({ value, append, chars, title, edit, colors, userId, loadMembers, mentionSource, onClose, onSend }: {
+export function FullEditor({ value, append, chars, botCommands, title, edit, colors, userId, loadMembers, mentionSource, onClose, onSend }: {
   value: ComposeValue;
   /** 进入时追加在末尾的文字 */
   append?: string;
   /** 可用的候选符号（单聊没有 @） */
   chars: readonly MentionChar[];
+  /** / 菜单里的机器人命令（机器人会话） */
+  botCommands: 'manager' | 'own' | null;
   /** 回复、编辑时的标题 */
   title: string;
   /** 编辑消息：发送键显示「完成」 */
@@ -81,9 +84,15 @@ export function FullEditor({ value, append, chars, title, edit, colors, userId, 
   const content = useRef(value);
   const [canSend, setCanSend] = useState(value.text.trim().length > 0);
   const [formats, setFormats] = useState<Formats>({});
-  const [query, setQuery] = useState<{ char: MentionChar; query: string } | null>(null);
+  const [query, setQuery] = useState<{ char: PickerChar; query: string; atStart: boolean; textLength: number } | null>(null);
   const [linking, setLinking] = useState(false);
-  const { sections, loading } = useMentionSections({ query, userId, loadMembers, mentionSource });
+  // / 菜单在本地列出；其余候选与输入栏一样取
+  const slash = query?.char === '/' ? query : null;
+  const remote = useMentionSections({ query: query && !slash ? { char: query.char as MentionChar, query: query.query } : null, userId, loadMembers, mentionSource });
+  const sections = slash
+    ? slashSections({ keyword: slash.query, chars, botCommands: slash.atStart && slash.textLength <= BOT_COMMAND_MAX_TEXT ? botCommands : null })
+    : remote.sections;
+  const loading = !slash && remote.loading;
 
   // 进入时取一次页面与初始内容
   const [initial] = useState(() => ({ value, append }));
@@ -108,7 +117,7 @@ export function FullEditor({ value, append, chars, title, edit, colors, userId, 
     switch (message.type) {
       case 'boot':
         booted.current = true;
-        call('init', { html: page?.html ?? '', append: initial.append, placeholder: t('输入消息...'), colors: theme, chars });
+        call('init', { html: page?.html ?? '', append: initial.append, placeholder: t('输入消息...'), colors: theme, chars: [...chars, '/'] });
         break;
       case 'ready':
         // Android 的 requestFocus 同时弹出键盘（patches/react-native-webview），页面里程序聚焦本身不弹
@@ -124,7 +133,7 @@ export function FullEditor({ value, append, chars, title, edit, colors, userId, 
         setFormats(message.formats);
         break;
       case 'query':
-        setQuery(message.query && { char: message.query.char, query: message.query.text });
+        setQuery(message.query && { char: message.query.char, query: message.query.text, atStart: message.query.atStart, textLength: content.current.text.length });
         break;
     }
   };
@@ -173,7 +182,13 @@ export function FullEditor({ value, append, chars, title, edit, colors, userId, 
           {failed && <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>}
           {query && (sections.length > 0 || loading) && (
             <View style={styles.picker}>
-              <MentionPicker sections={sections} loading={loading} char={query.char} colors={colors} onPick={(char, item) => call('mention', { char, id: item.id, name: item.name })} />
+              <MentionPicker
+                sections={sections}
+                loading={loading}
+                char={query.char}
+                colors={colors}
+                onPick={(char, item) => (char === '/' ? call('replaceQuery', slashReplacement(item)) : call('mention', { char, id: item.id, name: item.name }))}
+              />
             </View>
           )}
         </View>

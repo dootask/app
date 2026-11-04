@@ -128,8 +128,8 @@
 
 `dialog.editorPage` 给的页面在原生全屏编辑页的 WebView 里运行（`utils/sharedWebViewEditorPage.js`），只负责编辑，工具栏、候选、链接输入由原生提供。
 
-- 页面 → 原生（`postMessage`，JSON）：`{type: 'boot'}` 脚本就绪；`{type: 'ready'}` 初始化完成且页面里已聚焦，原生让 WebView 获得焦点（Android 同时弹出键盘）；`{type: 'change', html, text, mentions, plain}` 内容变化，`plain` 为没有格式；`{type: 'state', formats}` 光标处的格式；`{type: 'query', query: {char, text} | null}` 光标前正在输入的候选查询
-- 原生 → 页面（`window.editor.xxx`）：`init({html, append, placeholder, colors, chars})`、`theme(colors)`、`toggle(name, value)`、`link(url)`、`unlink()`、`mention({char, id, name})`、`focus()`；颜色经 CSS 变量传入，随主题切换
+- 页面 → 原生（`postMessage`，JSON）：`{type: 'boot'}` 脚本就绪；`{type: 'ready'}` 初始化完成且页面里已聚焦，原生让 WebView 获得焦点（Android 同时弹出键盘）；`{type: 'change', html, text, mentions, plain}` 内容变化，`plain` 为没有格式；`{type: 'state', formats}` 光标处的格式；`{type: 'query', query: {char, text, atStart} | null}` 光标前正在输入的候选查询（`@ # ~ %` 与 `/` 菜单），`atStart` 为符号前没有内容（机器人命令只在开头出）
+- 原生 → 页面（`window.editor.xxx`）：`init({html, append, placeholder, colors, chars})`、`theme(colors)`、`toggle(name, value)`、`link(url)`、`unlink()`、`mention({char, id, name})`、`replaceQuery(text)`（`/` 菜单选中项：把「/关键词」换成另一种候选的符号或机器人命令）、`focus()`；颜色经 CSS 变量传入，随主题切换
 - 收起时没有格式的内容回到输入框（`{text, mentions}`），有格式的带着 `html` 留作输入栏的只读预览
 
 ### 数据结构

@@ -25,7 +25,7 @@ import {
 import { FULL_EDITOR_TEXTS, FullEditor } from './FullEditor';
 import { EMOJI_TEXTS, EmojiPanel, QuickEmoticons, StickerSearchSheet, useQuickEmoticons } from './EmojiPanel';
 import type { Emoticon } from './emojiData';
-import { MENTION_TEXTS, MentionPicker, slashSections, useMentionSections } from './MentionPicker';
+import { BOT_COMMAND_MAX_TEXT, MENTION_TEXTS, MentionPicker, slashReplacement, slashSections, useMentionSections } from './MentionPicker';
 import { MORE_TEXTS, MorePanel, morePanelHeight, type MoreExtra } from './MorePanel';
 import { VOTE_SHEET_TEXTS, VoteSheet } from './VoteSheet';
 import { WORD_CHAIN_TEXTS, WordChainSheet } from './WordChainSheet';
@@ -48,8 +48,6 @@ type Mode =
 const LAST_CHAR = /(?:[\u{1F1E6}-\u{1F1FF}]{2}|\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}]|\u200D\p{Extended_Pictographic})*|[\s\S])$/u;
 const MENTION_CHARS: readonly MentionChar[] = ['#', '~', '%'];
 const GROUP_MENTION_CHARS: readonly MentionChar[] = ['@', ...MENTION_CHARS];
-/** 机器人命令只在 / 写在内容开头、内容不长时出（与网页一致） */
-const BOT_COMMAND_MAX_TEXT = 100;
 
 /** 回复条里显示的原消息摘要 */
 export function replyInfo(msg: WebMsg): ReplyInfo {
@@ -162,8 +160,7 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
       update(result.value, result.cursor, true);
       return;
     }
-    // 选了另一种候选：把 /关键词 换成那个符号，接着弹它的候选；选了命令：填入命令加空格
-    const piece = item.tip && item.tip.length === 1 ? item.tip : `${item.tip ?? ''} `;
+    const piece = slashReplacement(item);
     const result = applyTextChange(value, value.text.slice(0, start) + piece + value.text.slice(cursor));
     update(result.value, start + piece.length, true);
   }, [store, update]);
@@ -454,6 +451,7 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
           value={editor.value}
           append={editor.append}
           chars={group ? GROUP_MENTION_CHARS : MENTION_CHARS}
+          botCommands={botCommands}
           title={modeTitle}
           edit={mode?.kind === 'edit'}
           colors={colors}
