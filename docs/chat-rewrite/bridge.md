@@ -66,7 +66,9 @@
 | `msg.download` | `{session, id}` | `{url, name}`：文件消息的下载地址（带身份）与文件名，原生下载到缓存后交给系统分享 |
 | `msg.newTask` | `{session, id}` | `{leave}`：用文本消息新建任务，网页弹出新建任务窗口；`leave` 为真时原生页退到下面的 H5 层 |
 | `msg.todoOptions` | `{session, id}` | `{quick: number[]}`：设待办时默认列出的人（自己、单聊对方（非机器人）、消息里 @ 到的人） |
-| `msg.todo` | `{session, id, type, userids?, remind?}` | `{msg}`：`type` 为 `all` 所有成员、`user` 指定成员（`userids`）、`cancel` 取消待办；`remind` 为 `1h` / `tonight` / `tomorrow`，或本机选的 `YYYY-MM-DD HH:mm`，空为不提醒；结果与提示消息随推送到达，`msg` 为接口提示 |
+| `msg.todo` | `{session, id, type, userids?, remind?}` | `{msg}`：`type` 为 `all` 所有成员、`user` 指定成员（`userids`）、`cancel` 取消待办；`remind` 为 `1h` / `tonight` / `tomorrow`，或本机选的 `YYYY-MM-DD HH:mm`，空为不提醒，不传则不动已有成员的提醒（编辑成员）；结果与提示消息随推送到达，`msg` 为接口提示 |
+| `msg.todoList` | `{session, id}` | `{undone: TodoUser[], done: TodoUser[]}`：待办名单，`TodoUser` 为 `User` 加 `time`（未完成为提醒时间，已完成为完成时间，毫秒，0 为没有） |
+| `msg.todoRemind` | `{session, id, userid, remind}` | `{msg, time}`：设置或取消（`remind` 为空）某人的提醒，`remind` 同 `msg.todo`；`time` 为新的提醒时间 |
 | `msg.readList` | `{session, id}` | `{read: User[], unread: User[]}`：自己消息的已读、未读名单（不含自己） |
 | `msg.reactionUsers` | `{session, id, symbol}` | `User[]`：回应了该表情的人 |
 | `msg.vote` | `{session, id, type, vote?}` | `{update}`：投票、再次发起、结束 |
@@ -134,14 +136,14 @@
   - `id`、`userid`（`-1` 为 AI 助手，此时带 `senderName`）、`type`（网页消息类型）
   - `createdAt`：毫秒时间戳，已换算服务器时区
   - `prevId` / `nextId`：分页边界上才有，指向更早 / 更新的相邻消息；指向的消息没取回时两者之间有缺口。原生按缺口把消息切成连续的段，列表只显示一段（默认最新的，跳转后为目标所在的），非最新段时 `hasNewer`
-  - `read`：自己是否已读（收到的消息）；`readPercent`：自己发的消息的已读百分比（单聊 100 即对方已读）
+  - `read`：自己是否已读（收到的消息）；`readPercent`：自己发的消息的已读百分比（单聊 100 即对方已读）；`readCount` / `unreadCount`：自己发的消息的已读、未读人数
   - `text`：纯文本摘要（复制、引用预览用）：文本去 HTML（Markdown 先渲染再去），表情为 `[名称]`，图片为 `[图片]`；其他类型取网页的消息摘要
   - `body`：消息体，见下节
   - `reply`：引用的原消息 `{id, userid, name, text, thumb?}`，`name` 只在原消息是 AI 助手时有值，`thumb` 为图片缩略图
   - `forward`：转发来源 `{userid}`
   - `reactions`：表情回应 `[{symbol, count, mine}]`
   - `unplayed`：收到的语音还没播放（红点）
-  - `replyNum`（回复数）、`tag`（已标注）、`todo`（`'todo'` / `'done'` / `''`）、`modified`（已编辑）
+  - `replyNum`（回复数）、`tag`（已标注）、`todo`（`'todo'` / `'done'` / `''`）、`todoCount`（待办消息的 `[未完成, 已完成]` 人数）、`modified`（已编辑）
 - `Dialog`：`{id, name, type: 'user' | 'group', groupType, avatar, bot, people}`
   - `avatar`：群头像，单聊为对方头像（以用户缓存为准）；`bot`：与机器人的单聊
   - `canCall`：单聊真人（非机器人、非自己）显示电话按钮；`peerId`：单聊对方 userid，群聊为 0；`mentionIds`：@我 的消息 id

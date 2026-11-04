@@ -1,5 +1,5 @@
 import { AlarmClock, ArrowUpRight, ChevronRight, CircleCheck, ListTodo, Pin, X } from 'lucide-react-native';
-import { startTransition, useEffect, useRef, useState } from 'react';
+import { startTransition, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition, useAnimatedStyle, ZoomIn } from 'react-native-reanimated';
 
@@ -16,7 +16,7 @@ import { formatDay, formatTime } from './parts';
 
 export const BARS_TEXTS = [
   '置顶人员', '你确定取消置顶吗？', '取消', '确定', '(*)条待办', '待办', '已读详情', '已读', '未读', '回应详情', '暂无', '加载失败',
-  '消息', '标注', '事项', '图片', '文件', '链接', '打开项目', '打开任务', '打开OKR', '完成',
+  '消息', '标注', '事项', '图片', '文件', '链接', '打开项目', '打开任务', '打开OKR', '完成', '关闭',
 ] as const;
 
 /** 待办点了打钩后，等这么久没确认就退回打钩 */
@@ -33,6 +33,10 @@ const LINKED_LABELS: Record<string, string> = { project: '打开项目', task: '
 
 /** 名单、待办弹窗的列表最高多少（超出滚动） */
 const LIST_MAX_HEIGHT = 420;
+/** 名单一行的高度与头像大小；骨架行数画到填满列表最高高度为止 */
+const ROW_HEIGHT = 52;
+const AVATAR_SIZE = 32;
+const SKELETON_ROWS = Math.ceil(LIST_MAX_HEIGHT / ROW_HEIGHT);
 
 type UserMap = Record<number, WebUser>;
 
@@ -219,7 +223,7 @@ export function TodoSheet({ todos, colors, onDone, onJump, onClose }: {
               style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
             >
               <Icon icon={ListTodo} color={colors.warning} size={18} />
-              <View style={styles.barText}>
+              <View style={[styles.barText, styles.todoText]}>
                 <Text style={[typography.body, { color: colors.text }]} numberOfLines={2}>{item.text}</Text>
                 {item.remindAt > 0 && <RemindTime at={item.remindAt} colors={colors} />}
               </View>
@@ -258,7 +262,8 @@ export function TodoSheet({ todos, colors, onDone, onJump, onClose }: {
 }
 
 /** 待办的提醒时间：还没到用警示色，已过（已提醒）变灰；以弹窗打开时为准 */
-function RemindTime({ at, colors }: { at: number; colors: Colors }) {
+/** 提醒时间：还没到的醒目一些 */
+export function RemindTime({ at, colors }: { at: number; colors: Colors }) {
   const [now] = useState(Date.now);
   const color = at > now ? colors.warning : colors.text3;
   return (
@@ -270,31 +275,43 @@ function RemindTime({ at, colors }: { at: number; colors: Colors }) {
 }
 
 /**
- * 人员名单弹窗。多组时顶部分段切换（已读 / 未读），标签带人数
+ * 人员名单弹窗。多组时顶部分段切换（已读 / 未读），标签带人数。
+ * 打开时先按消息上已知的人数画骨架行，名单回来前弹窗已接近最终高度，不会在弹出途中长高
  */
-export function UserListSheet({ title, load, colors, onPressUser, onClose }: {
-  title: string; load: () => Promise<{ label: string; users: WebUser[] }[]>; colors: Colors;
-  onPressUser: (userid: number) => void; onClose: () => void;
+export function UserListSheet<T extends WebUser>({ title, groups, load, colors, right, trailing, onPressUser, onClose }: {
+  /** 各组的标签与已知人数；inert 的组点了没反应 */
+  title: string; groups: { label: string; count: number; inert?: boolean }[];
+  /** 各组的名单，与 groups 同序 */
+  load: () => Promise<T[][]>; colors: Colors;
+  /** 右上角的操作（如编辑），有它时左上为「关闭」 */
+  right?: ReactNode;
+  /** 行尾内容（如待办的提醒时间）；group 为所在分组 */
+  trailing?: (user: T, group: number) => ReactNode;
+  /** 点了某人；close 关闭弹窗（如去看资料），不调用则停在名单上 */
+  onPressUser: (user: T, group: number, close: () => void) => void; onClose: () => void;
 }) {
-  const [groups, setGroups] = useState<{ label: string; users: WebUser[] }[] | null>(null);
+  const [lists, setLists] = useState<T[][] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [active, setActive] = useState(0);
+  // 停在第一个有人的分段（如还没人读时直接看未读）
+  const firstWithUsers = (counts: number[]) => Math.max(0, counts.findIndex((count) => count > 0));
+  const [active, setActive] = useState(() => firstWithUsers(groups.map((group) => group.count)));
   const loadRef = useRef(load);
 
   useEffect(() => {
     loadRef.current().then((result) => {
-      setGroups(result);
-      // 停在第一个有人的分段（如还没人读时直接看未读）
-      setActive(Math.max(0, result.findIndex((group) => group.users.length > 0)));
+      setLists(result);
+      setActive(firstWithUsers(result.map((users) => users.length)));
     }).catch(() => setFailed(true));
   }, []);
 
-  const list = groups?.[active]?.users;
+  const counts = lists ? lists.map((users) => users.length) : groups.map((group) => group.count);
+  const list = lists?.[active];
+  const skeletons = !lists && !failed ? Math.min(counts[active] ?? 0, SKELETON_ROWS) : 0;
   return (
-    <BottomSheet title={title} onClose={onClose}>
+    <BottomSheet title={title} cancelText={t('关闭')} right={right} onClose={onClose}>
       {({ close }) => (
         <View style={styles.sheetBody}>
-          {!!groups && groups.length > 1 && (
+          {groups.length > 1 && (
             <View style={[styles.segments, { backgroundColor: colors.fill }]}>
               {groups.map((group, index) => (
                 <Pressable
@@ -302,27 +319,35 @@ export function UserListSheet({ title, load, colors, onPressUser, onClose }: {
                   onPress={() => setActive(index)}
                   style={[styles.segment, index === active && { backgroundColor: colors.surface }]}
                 >
-                  <Text style={[typography.footnote, { color: index === active ? colors.text : colors.text3 }]}>{group.label} ({group.users.length})</Text>
+                  <Text style={[typography.footnote, { color: index === active ? colors.text : colors.text3 }]}>{group.label} ({counts[index]})</Text>
                 </Pressable>
               ))}
             </View>
           )}
-          {!groups && !failed && <ActivityIndicator style={styles.placeholder} color={colors.text3} />}
           {failed && <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>}
-          {list?.length === 0 && <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('暂无')}</Text>}
+          {!failed && counts[active] === 0 && <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('暂无')}</Text>}
+          {skeletons > 0 && (
+            <View style={styles.list} pointerEvents="none">
+              {Array.from({ length: skeletons }, (_, i) => (
+                <View key={i} style={styles.row}>
+                  <View style={[styles.skeletonAvatar, { backgroundColor: colors.fill }]} />
+                  <View style={[styles.skeletonName, { backgroundColor: colors.fill }]} />
+                </View>
+              ))}
+            </View>
+          )}
           {!!list?.length && (
             <ScrollView style={styles.list}>
               {list.map((user) => (
                 <Pressable
                   key={user.userid}
-                  onPress={() => {
-                    close();
-                    onPressUser(user.userid);
-                  }}
+                  disabled={groups[active]?.inert}
+                  onPress={() => onPressUser(user, active, close)}
                   style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
                 >
-                  <UserAvatar userid={user.userid} uri={user.userimg} name={user.nickname} bot={user.bot} size={32} />
+                  <UserAvatar userid={user.userid} uri={user.userimg} name={user.nickname} bot={user.bot} size={AVATAR_SIZE} />
                   <Text style={[typography.body, styles.barText, { color: colors.text }]} numberOfLines={1}>{user.nickname}</Text>
+                  {trailing?.(user, active)}
                 </Pressable>
               ))}
             </ScrollView>
@@ -344,14 +369,17 @@ const styles = StyleSheet.create({
   quickWrap: { overflow: 'hidden', justifyContent: 'flex-end' },
   quicks: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.sm },
   quick: { height: QUICK_CHIP, paddingHorizontal: spacing.md, borderRadius: radius.pill, justifyContent: 'center' },
-  list: { maxHeight: LIST_MAX_HEIGHT },
+  list: { maxHeight: LIST_MAX_HEIGHT, overflow: 'hidden' },
   sheetBody: { gap: spacing.sm },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52, paddingHorizontal: spacing.page, paddingVertical: spacing.sm },
-  remind: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: ROW_HEIGHT, paddingHorizontal: spacing.page, paddingVertical: spacing.sm },
+  todoText: { gap: 2 },
+  remind: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   doneSlot: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   doneConfirm: { height: 32, paddingHorizontal: spacing.md, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   doneConfirmText: { color: '#FFFFFF', fontWeight: '600' },
   segments: { flexDirection: 'row', marginHorizontal: spacing.page, padding: 2, borderRadius: radius.block },
   segment: { flex: 1, height: 32, borderRadius: radius.block - 2, alignItems: 'center', justifyContent: 'center' },
+  skeletonAvatar: { width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: AVATAR_SIZE / 2 },
+  skeletonName: { width: 96, height: 12, borderRadius: 6 },
   placeholder: { paddingVertical: spacing.xxl, textAlign: 'center', alignSelf: 'center' },
 });

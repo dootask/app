@@ -203,11 +203,16 @@ export interface WebMsg {
   replyNum: number;
   tag: boolean;
   todo: '' | 'todo' | 'done';
+  /** 待办消息的未完成、已完成人数（打开待办详情时先按它画骨架） */
+  todoCount?: [number, number];
   modified: boolean;
   /** AI 助手的名字 */
   senderName?: string;
   /** 自己发的消息的已读百分比 */
   readPercent?: number;
+  /** 自己发的消息的已读、未读人数（打开已读详情时先按它画骨架） */
+  readCount?: number;
+  unreadCount?: number;
   /** 收到的语音还没播放（红点） */
   unplayed?: boolean;
   /** 自己发的文本消息能否在原生输入栏编辑 */
@@ -304,6 +309,11 @@ export interface WebUser {
   nickname: string;
   userimg: string;
   bot: boolean;
+}
+
+/** 待办名单里的人：未完成的 time 为提醒时间，已完成的为完成时间（毫秒，0 为没有） */
+export interface TodoUser extends WebUser {
+  time: number;
 }
 
 /** 输入栏候选的一项（@ 成员、# 任务、~ 文件、% 报告） */

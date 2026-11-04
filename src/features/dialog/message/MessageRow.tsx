@@ -1,5 +1,4 @@
 import { Image } from 'expo-image';
-import type { LucideIcon } from 'lucide-react-native';
 import { Bookmark, Check, CheckCheck, ChevronDown, CircleAlert, Forward, ListChecks, ListTodo, MessageSquareText, Pencil } from 'lucide-react-native';
 import { memo, type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -39,6 +38,8 @@ export interface RowContext {
   onLongPress?: (info: MessageRenderInfo<MsgData>, row: ViewRef) => void;
   /** 点自己消息上的已读圆环（群聊） */
   onReadList?: (msg: WebMsg) => void;
+  /** 点消息上的待办图标 */
+  onTodoList?: (msg: WebMsg) => void;
   /** 长按表情回应 */
   onReactionUsers?: (msg: WebMsg, symbol: string) => void;
   /** 点图片、视频、文件、语音消息 */
@@ -101,7 +102,7 @@ function PendingRow({ info, local, reply, failed, ctx }: {
   const localId = info.message.id;
   const onDiscard = () => ctx.onDiscard(localId);
   const media = local.kind === 'file' && !!local.file.media;
-  const time = <Text style={[typography.caption2, { color: colors.bubbleOutMeta }]}>{formatTime(info.message.createdAt)}</Text>;
+  const metaColor = tone.muted;
   let content: ReactNode;
   if (local.kind === 'text') content = <Text style={[typography.body, { color: colors.bubbleOutText }]}>{local.text}</Text>;
   else if (local.kind === 'record') content = <RecordBody url={local.record.uri} duration={local.record.duration} text="" tone={tone} />;
@@ -113,7 +114,15 @@ function PendingRow({ info, local, reply, failed, ctx }: {
       <BubbleFrame info={info} colors={colors} styles={styles} variant={media ? (reply ? 'media' : 'bare') : undefined}>
         {reply && <View style={[rowStyles.header, media && rowStyles.mediaPad]}><ReplyQuote reply={reply} tone={tone} ctx={ctx} /></View>}
         {content}
-        {!media && <View style={rowStyles.meta}>{time}</View>}
+        {!media && (
+          <View style={rowStyles.meta}>
+            <View style={rowStyles.metaTime}>
+              <Text style={[typography.caption2, { color: metaColor }]} allowFontScaling={false}>{formatTime(info.message.createdAt)}</Text>
+              {/* 发送中先按未读占位（单聊一个勾、群聊空圆环），发出后时间行宽度不跳 */}
+              <ReadMark group={ctx.group} percent={0} color={metaColor} />
+            </View>
+          </View>
+        )}
       </BubbleFrame>
       {failed && (
         <TapPressable onPress={() => ctx.onFailed(localId)} style={styles.failedRow} hitSlop={8}>
@@ -153,6 +162,12 @@ const RING_SIZE = 12;
 const RING_STROKE = 2;
 
 /** 群聊已读比例的小圆环，全部已读时换成双勾 */
+/** 自己消息的已读标记：单聊未读一个勾、已读两个勾；群聊为已读进度圆环 */
+function ReadMark({ group, percent, color }: { group: boolean; percent: number; color: string }) {
+  if (!group) return <Icon icon={percent > 0 ? CheckCheck : Check} color={color} size={READ_ICON_SIZE} />;
+  return <ReadRing percent={percent} color={color} />;
+}
+
 function ReadRing({ percent, color }: { percent: number; color: string }) {
   if (percent >= 100) return <Icon icon={CheckCheck} color={color} size={READ_ICON_SIZE} />;
   const center = RING_SIZE / 2;
@@ -334,31 +349,35 @@ function Translation({ translation, tone, ctx, onPress }: {
   );
 }
 
-/** 时间行：转文字或翻译中、已编辑、标注、待办、时间、已读状态；onMedia 时为图片上的浮层样式 */
+/** 时间行（与网页同序）：转文字或翻译中、标注、待办、已编辑、时间、已读状态；onMedia 时为图片上的浮层样式 */
 function Meta({ msg, own, busy, tone, ctx, onMedia }: {
   msg: WebMsg; own: boolean; busy: boolean; tone: BubbleTone; ctx: RowContext; onMedia: boolean;
 }) {
   const { rowStyles } = ctx;
   const color = onMedia ? '#FFFFFF' : tone.muted;
-  const icons: LucideIcon[] = [];
-  if (msg.modified) icons.push(Pencil);
-  if (msg.tag) icons.push(Bookmark);
-  if (msg.todo) icons.push(msg.todo === 'done' ? ListChecks : ListTodo);
   let read: ReactNode = null;
-  if (own && !ctx.group) read = <Icon icon={(msg.readPercent ?? 0) > 0 ? CheckCheck : Check} color={color} size={14} />;
+  if (own && !ctx.group) read = <ReadMark group={false} percent={msg.readPercent ?? 0} color={color} />;
   if (own && ctx.group) {
     read = (
       <TapPressable disabled={!ctx.onReadList} hitSlop={READ_HIT_SLOP} onPress={() => ctx.onReadList?.(msg)}>
-        <ReadRing percent={msg.readPercent ?? 0} color={color} />
+        <ReadMark group percent={msg.readPercent ?? 0} color={color} />
       </TapPressable>
     );
   }
   return (
     <View style={[rowStyles.meta, onMedia && [rowStyles.metaOnMedia, { backgroundColor: tone.scrim }]]}>
       {busy && <ActivityIndicator size="small" color={color} style={rowStyles.busy} />}
-      {icons.map((icon, index) => <Icon key={index} icon={icon} color={color} size={12} />)}
-      <Text style={[typography.caption2, { color }]} allowFontScaling={false}>{formatTime(msg.createdAt)}</Text>
-      {read}
+      {msg.tag && <Icon icon={Bookmark} color={color} size={12} />}
+      {!!msg.todo && (
+        <TapPressable disabled={!ctx.onTodoList} hitSlop={READ_HIT_SLOP} onPress={() => ctx.onTodoList?.(msg)}>
+          <Icon icon={msg.todo === 'done' ? ListChecks : ListTodo} color={color} size={12} />
+        </TapPressable>
+      )}
+      {msg.modified && <Icon icon={Pencil} color={color} size={12} />}
+      <View style={rowStyles.metaTime}>
+        <Text style={[typography.caption2, { color }]} allowFontScaling={false}>{formatTime(msg.createdAt)}</Text>
+        {read}
+      </View>
     </View>
   );
 }
@@ -388,7 +407,9 @@ export function createRowStyles() {
     translation: { gap: spacing.xs, marginTop: spacing.sm },
     translationLabel: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     translationLine: { flex: 1, minWidth: spacing.md, height: StyleSheet.hairlineWidth, opacity: 0.5 },
-    meta: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', gap: 3, marginTop: 2 },
+    meta: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', gap: 6, marginTop: 2 },
+    /** 时间与已读状态贴近一些，算一组 */
+    metaTime: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     metaOnMedia: { borderRadius: radius.pill, paddingHorizontal: 6, paddingVertical: 2, marginTop: 0 },
     mediaMeta: { position: 'absolute', right: spacing.sm, bottom: spacing.sm },
     stickerMeta: { marginTop: spacing.xs },

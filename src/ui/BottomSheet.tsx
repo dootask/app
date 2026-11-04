@@ -27,14 +27,16 @@ export interface SheetControl {
 
 /**
  * 底部弹窗（docs/native-ui-spec.md §5）：拖拽条、居中标题，下拉或点遮罩、系统返回键关闭
- * 顶栏：有确认操作（right）时左上「取消」、右上确认；只是查看或选一下就关的弹窗右上角为圆形 ×
+ * 顶栏：有确认操作（right）时左上「取消」（cancelText 可换）、右上确认；只是查看或选一下就关的弹窗右上角为圆形 ×
  * 盖在页面之上的浮层（不是新页面），由使用方按条件渲染；键盘弹出时整体抬到键盘上方
  * children 可以是函数，拿到 close 在操作完成后关闭
  */
-export function BottomSheet({ title, left, right, onClose, children, fill }: {
+export function BottomSheet({ title, left, cancelText, right, onClose, children, fill }: {
   title: string;
   /** 标题左侧的操作，替换默认的「取消」（如二级页的返回） */
   left?: ReactNode;
+  /** 默认左上按钮的文字，不传为「取消」（只是查看的弹窗用「关闭」） */
+  cancelText?: string;
   /** 右上角的确认操作（如「发送」「完成」），有它时不显示 ×；函数形式拿到 close，操作完成后关闭 */
   right?: ReactNode | ((control: SheetControl) => ReactNode);
   onClose: () => void;
@@ -126,7 +128,7 @@ export function BottomSheet({ title, left, right, onClose, children, fill }: {
               <View style={styles.side}>
                 {left ?? (!!right && (
                   <Pressable onPress={close} hitSlop={8} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
-                    <Text style={[typography.callout, { color: colors.text2 }]}>{t('取消')}</Text>
+                    <Text style={[typography.callout, { color: colors.text2 }]}>{cancelText ?? t('取消')}</Text>
                   </Pressable>
                 ))}
               </View>

@@ -30,10 +30,11 @@ import { bubbleTones, createRowStyles, MessageRow, ROW_TEXTS, type RowContext } 
 import { galleryItems } from './message/gallery';
 import { openLocation } from './message/openLocation';
 import type { RichHandlers } from './message/RichText';
-import type { Block, WebMsg } from './message/types';
+import type { Block, WebMsg, WebUser } from './message/types';
 import { useRunPress } from './message/useRunPress';
 import { stopVoice, toggleVoice } from './message/voice';
 import { MEETING_SHEET_TEXTS, MeetingSheet } from './MeetingSheet';
+import { TODO_DETAIL_TEXTS, TodoDetailSheet } from './TodoDetailSheet';
 import { TODO_SET_TEXTS, TodoSetSheet } from './TodoSetSheet';
 import { FORWARD_TEXTS, ForwardPicker } from './ForwardPicker';
 import { SELECTION_TEXTS, SelectFrame, SelectionBar, useMsgSelection } from './MessageSelection';
@@ -42,13 +43,13 @@ import { TRANSLATE_TEXTS, TranslateSheet } from './TranslateSheet';
 import { useDialogSession, type MsgData } from './useDialogSession';
 
 /** 当前打开的名单弹窗 */
-type Sheet = { kind: 'meeting'; join?: { id: number; name: string } | 'byId' } | { kind: 'todos' } | { kind: 'setTodo'; id: number } | { kind: 'read'; id: number } | { kind: 'reaction'; id: number; symbol: string } | { kind: 'translate'; id: number } | { kind: 'text'; text: string } | { kind: 'forward'; ids: number[]; merge: boolean };
+type Sheet = { kind: 'meeting'; join?: { id: number; name: string } | 'byId' } | { kind: 'todos' } | { kind: 'setTodo'; id: number } | { kind: 'todo'; id: number; counts: [number, number] } | { kind: 'read'; id: number; counts: number[] } | { kind: 'reaction'; id: number; symbol: string; count: number } | { kind: 'translate'; id: number } | { kind: 'text'; text: string } | { kind: 'forward'; ids: number[]; merge: boolean };
 
 const TEXTS = [
   '禁言发言', '此账号已停用', '是否拨打电话给 (*)？', '拨打电话', '取消',
-  ...PARTS_TEXTS, ...BARS_TEXTS, ...ROW_TEXTS, ...COMPOSER_TEXTS, ...DIALOG_AI_TEXTS, ...FILE_ACTION_TEXTS, ...TODO_SET_TEXTS, ...MEETING_SHEET_TEXTS, ...TRANSLATE_TEXTS, ...TEXT_READER_TEXTS, ...FORWARD_TEXTS, ...SELECTION_TEXTS, '多选',
+  ...PARTS_TEXTS, ...BARS_TEXTS, ...ROW_TEXTS, ...COMPOSER_TEXTS, ...DIALOG_AI_TEXTS, ...FILE_ACTION_TEXTS, ...TODO_SET_TEXTS, ...TODO_DETAIL_TEXTS, ...MEETING_SHEET_TEXTS, ...TRANSLATE_TEXTS, ...TEXT_READER_TEXTS, ...FORWARD_TEXTS, ...SELECTION_TEXTS, '多选',
   '群成员 ((*)人)', '加载失败', '修改备注', '回复', '回复消息', '编辑', '复制', '复制成功', '打开失败', '操作失败', '定位失败', '转文字', '翻译', '隐藏翻译', '标注', '取消标注',
-  '收藏', '取消收藏', '撤回', '确定撤回此信息吗？', '取消', '确定', '在线预览', '置顶', '取消置顶', '设待办', '取消待办', '你确定取消待办吗？', '新任务', '重新发送', '删除', '消息没有发出，可以重新发送或删除', '完整对话',
+  '收藏', '取消收藏', '撤回', '确定撤回此信息吗？', '取消', '确定', '在线预览', '置顶', '取消置顶', '设待办', '待办详情', '取消待办', '你确定取消待办吗？', '新任务', '重新发送', '删除', '消息没有发出，可以重新发送或删除', '完整对话',
 ] as const;
 
 /** 第一条未读上方留几条上文 */
@@ -117,7 +118,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     opened, userId, dialog, users, error, messages, hasEarlier, loadingEarlier, loadEarlier, resend, discard, language, openFile, played,
     hasNewer, loadingNewer, loadNewer, jumpTo, jumpToLatest, synced, unreadOne, lastPosition, onVisibleChange, startReading, mentionIds, passMentions,
     emojis, react, voice2text, translate, translateLanguages, forwardTargets, forward, hideTranslation, tag, favorited, favorite, favoriteRemark, withdraw,
-    toggleTop, todoDone, readList, reactionUsers, openUser, sendQuick, fileUrl, newTask, todoQuick, setTodo, loadMembers, vote, checkTodo, meetingJoin, meetingJoinById, meetingStart,
+    toggleTop, todoDone, readList, reactionUsers, openUser, sendQuick, fileUrl, newTask, todoQuick, setTodo, todoList, todoRemind, loadMembers, vote, checkTodo, meetingJoin, meetingJoinById, meetingStart,
     filter, filtering, setFilter,
   } = session;
   const chatRef = useRef<ChatViewHandle>(null);
@@ -281,6 +282,10 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     }).catch(failed);
   }, [jumpTo]);
 
+  const openTodoList = useCallback((msg: WebMsg) => {
+    setSheet({ kind: 'todo', id: msg.id, counts: msg.todoCount ?? [0, 0] });
+  }, []);
+
   const onReact = useCallback((msg: WebMsg, symbol: string) => {
     react(msg.id, symbol).catch(failed);
   }, [react]);
@@ -359,17 +364,20 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       manage.push(
         { key: 'top', label: t(topped ? '取消置顶' : '置顶'), icon: topped ? PinOff : Pin, onPress: () => toggleTop(msg.id).catch(failed) },
         { key: 'tag', label: t(msg.tag ? '取消标注' : '标注'), icon: msg.tag ? FlagOff : Flag, onPress: () => tag(msg.id).catch(failed) },
-        msg.todo
-          ? {
-            key: 'todo',
-            label: t('取消待办'),
-            icon: ListX,
-            onPress: () => Alert.alert(t('你确定取消待办吗？'), undefined, [
-              { text: t('取消'), style: 'cancel' },
-              { text: t('确定'), onPress: () => setTodo(msg.id, { type: 'cancel' }).then((res) => showToast({ message: res.msg, type: 'success' })).catch(failed) },
-            ]),
-          }
-          : { key: 'todo', label: t('设待办'), icon: ListTodo, onPress: () => setSheet({ kind: 'setTodo', id: msg.id }) },
+        ...(msg.todo
+          ? [
+            { key: 'todoList', label: t('待办详情'), icon: ListChecks, onPress: () => openTodoList(msg) },
+            {
+              key: 'todo',
+              label: t('取消待办'),
+              icon: ListX,
+              onPress: () => Alert.alert(t('你确定取消待办吗？'), undefined, [
+                { text: t('取消'), style: 'cancel' },
+                { text: t('确定'), onPress: () => setTodo(msg.id, { type: 'cancel' }).then((res) => showToast({ message: res.msg, type: 'success' })).catch(failed) },
+              ]),
+            },
+          ]
+          : [{ key: 'todo', label: t('设待办'), icon: ListTodo, onPress: () => setSheet({ kind: 'setTodo', id: msg.id }) }]),
         {
           key: 'favorite',
           label: t(isFavorited ? '取消收藏' : '收藏'),
@@ -427,7 +435,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       }).catch(() => {});
     });
   }, [
-    thread, filter, setFilter, onQuote, inputBlocked, isGroup, enterSelection, dialog?.top?.id, previewContext, emojis, startReply, startEdit, openFile, fileUrl, toggleTop, setTodo, newTask,
+    thread, filter, setFilter, onQuote, inputBlocked, isGroup, enterSelection, dialog?.top?.id, previewContext, emojis, startReply, startEdit, openFile, fileUrl, toggleTop, setTodo, openTodoList, newTask,
     voice2text, translate, hideTranslation, tag, favorited, favorite, favoriteRemark, withdraw, onReact, backToWeb,
   ]);
 
@@ -505,12 +513,13 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       onSwipeReply: thread || inputBlocked ? undefined : startReply,
       onReplies: thread ? undefined : openThread,
       onTranslation: (msg: WebMsg) => setSheet({ kind: 'translate', id: msg.id }),
-      onReadList: (msg: WebMsg) => setSheet({ kind: 'read', id: msg.id }),
-      onReactionUsers: (msg: WebMsg, symbol: string) => setSheet({ kind: 'reaction', id: msg.id, symbol }),
+      onReadList: (msg: WebMsg) => setSheet({ kind: 'read', id: msg.id, counts: [msg.readCount ?? 0, msg.unreadCount ?? 0] }),
+      onTodoList: openTodoList,
+      onReactionUsers: (msg: WebMsg, symbol: string) => setSheet({ kind: 'reaction', id: msg.id, symbol, count: msg.reactions.find((item) => item.symbol === symbol)?.count ?? 0 }),
       onAvatar: openProfile,
       ai: ai.actions,
     }),
-    [thread, inputBlocked, previewContext, onLongPress, onOpen, onVote, onToggleCheck, openWordChain, onReact, onQuote, reEdit, startReply, openThread, ai.actions],
+    [thread, inputBlocked, previewContext, onLongPress, onOpen, onVote, onToggleCheck, openWordChain, onReact, onQuote, reEdit, startReply, openThread, openTodoList, ai.actions],
   );
   const renderMessage = useCallback(
     (info: MessageRenderInfo<MsgData>) => (
@@ -547,9 +556,10 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     }).catch(failed);
   }, [sendQuick]);
 
-  // 名单里点人：打开与对方的单聊，点自己不动
-  const onPressUser = useCallback((userid: number) => {
-    if (userid !== userId) openUser(userid).catch(failed);
+  // 已读、回应名单里点人：关掉名单，打开与对方的单聊，点自己只关名单
+  const onPressUser = useCallback((user: WebUser, _group: number, close: () => void) => {
+    close();
+    if (user.userid !== userId) openUser(user.userid).catch(failed);
   }, [userId, openUser]);
 
   const openInfo = () => router.push({ pathname: '/dialog-info', params: { dialogId } });
@@ -740,8 +750,31 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
           quick={todoQuick(sheet.id)}
           users={users}
           loadMembers={loadMembers}
+          language={language}
           colors={colors}
           onSubmit={(setting) => setTodo(sheet.id, setting).then((res) => showToast({ message: res.msg, type: 'success' }), (error: unknown) => {
+            failed(error);
+            throw error;
+          })}
+          onClose={closeSheet}
+        />
+      )}
+      {sheet?.kind === 'todo' && (
+        <TodoDetailSheet
+          key={sheet.id}
+          counts={sheet.counts}
+          load={() => todoList(sheet.id)}
+          loadMembers={loadMembers}
+          language={language}
+          colors={colors}
+          onRemind={(userid, remind) => todoRemind(sheet.id, userid, remind).then((res) => {
+            showToast({ message: res.msg, type: 'success' });
+            return res.time;
+          }, (error: unknown) => {
+            failed(error);
+            throw error;
+          })}
+          onMembers={(userids) => setTodo(sheet.id, { type: 'user', userids }).then((res) => showToast({ message: res.msg, type: 'success' }), (error: unknown) => {
             failed(error);
             throw error;
           })}
@@ -752,10 +785,8 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
         <UserListSheet
           key={sheet.id}
           title={t('已读详情')}
-          load={() => readList(sheet.id).then(({ read, unread }) => [
-            { label: t('已读'), users: read },
-            { label: t('未读'), users: unread },
-          ])}
+          groups={[{ label: t('已读'), count: sheet.counts[0] }, { label: t('未读'), count: sheet.counts[1] }]}
+          load={() => readList(sheet.id).then(({ read, unread }) => [read, unread])}
           colors={colors}
           onPressUser={onPressUser}
           onClose={closeSheet}
@@ -765,7 +796,8 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
         <UserListSheet
           key={sheet.id}
           title={`${sheet.symbol} ${t('回应详情')}`}
-          load={() => reactionUsers(sheet.id, sheet.symbol).then((list) => [{ label: '', users: list }])}
+          groups={[{ label: '', count: sheet.count }]}
+          load={() => reactionUsers(sheet.id, sheet.symbol).then((list) => [list])}
           colors={colors}
           onPressUser={onPressUser}
           onClose={closeSheet}

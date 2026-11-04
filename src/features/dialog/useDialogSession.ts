@@ -8,7 +8,7 @@ import { onShellBoot, onShellEvent, shellRequest } from '../shared-webview/shell
 import { sameCompose, type ComposeValue } from './composer/compose';
 import type { Emoticon } from './composer/emojiData';
 import { deleteRecord, recordBase64, type LocalRecord } from './record';
-import type { MsgFilter, ReplyInfo, WebDialog, WebMember, WebMentionSection, WebMsg, WebUser, WordChainEntry } from './message/types';
+import type { MsgFilter, ReplyInfo, TodoUser, WebDialog, WebMember, WebMentionSection, WebMsg, WebUser, WordChainEntry } from './message/types';
 import { enqueue, inOutbox, isOffline, removeFromOutbox, retryOutbox, useOutbox } from './outbox';
 import { cancelUpload, uploadFile, UploadCancelled, type LocalFile, type UploadTarget } from './upload';
 import type { MeetingStart } from './MeetingSheet';
@@ -719,6 +719,16 @@ export function useDialogSession(dialogId: number, thread = 0) {
     ),
     [session],
   );
+  /** 待办名单：未完成的带提醒时间，已完成的带完成时间 */
+  const todoList = useCallback(
+    (id: number) => shellRequest<{ undone: TodoUser[]; done: TodoUser[] }>('msg.todoList', { session, id }),
+    [session],
+  );
+  /** 设置或取消（remind 为空）某人的待办提醒，resolve 提示语与新的提醒时间；remind 见 bridge.md */
+  const todoRemind = useCallback(
+    (id: number, userid: number, remind: string) => shellRequest<{ msg: string; time: number }>('msg.todoRemind', { session, id, userid, remind }),
+    [session],
+  );
 
   /** 输入栏候选：@ 只取群外成员（exclude 为群内成员），其余取任务、文件、报告 */
   const mentionSource = useCallback((char: string, query: string, exclude: number[]) => (
@@ -799,6 +809,8 @@ export function useDialogSession(dialogId: number, thread = 0) {
     newTask,
     todoQuick,
     setTodo,
+    todoList,
+    todoRemind,
     loadMembers,
     mentionSource,
     sendEmoticon,

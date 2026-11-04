@@ -2,7 +2,7 @@ import type { LucideIcon } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { AtSign, ChevronDown, ChevronLeft, Keyboard, Maximize2, Reply, Send, Smile } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type TextInputProps } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type TextInputProps } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -34,7 +34,57 @@ export type ChatStyles = ReturnType<typeof createChatStyles>;
 const COMPOSER_BUTTON_WIDTH = 36;
 const COMPOSER_BUTTON_SLOP = { left: (size.touch - COMPOSER_BUTTON_WIDTH) / 2, right: (size.touch - COMPOSER_BUTTON_WIDTH) / 2 };
 
-/** compact：输入栏里的按钮（窄一些） */
+/** 换内容时新的缩放淡入、旧的在原位缩小淡出（输入栏按钮换图标、发送与 trailing 互换） */
+const SWAP_IN = { duration: 180, easing: Easing.bezier(0.2, 0.8, 0.2, 1) };
+const SWAP_OUT = { duration: 120 };
+
+interface SwapItem { key: string; node: ReactNode }
+
+/**
+ * 按 swapKey 交叉切换内容。不用 Reanimated 的进出场动画：它靠拦截挂载与卸载，
+ * 输入栏在原生底部坞里、点表情时坞与键盘同时在动，换图标会卡在旧图标上；这里新旧两层都由 React 正常挂着，共享值驱动
+ */
+function Swap({ swapKey, children }: { swapKey: string; children: ReactNode }) {
+  // 离场层显示切到那个 key 时的内容（离场只有一小会儿）
+  const [state, setState] = useState({ current: { key: swapKey, node: children } as SwapItem, leaving: [] as SwapItem[], swapped: false });
+  if (state.current.key !== swapKey) {
+    const prev = state.current;
+    setState({ current: { key: swapKey, node: children }, leaving: [...state.leaving.filter((item) => item.key !== prev.key && item.key !== swapKey), prev], swapped: true });
+  }
+  const remove = useCallback((key: string) => setState((s) => ({ ...s, leaving: s.leaving.filter((item) => item.key !== key) })), []);
+  return (
+    <View>
+      {state.leaving.map((item) => (
+        <SwapLayer key={item.key} leaving onLeft={() => remove(item.key)}>{item.node}</SwapLayer>
+      ))}
+      {/* 刚挂上不播进场 */}
+      <SwapLayer key={swapKey} animate={state.swapped}>{children}</SwapLayer>
+    </View>
+  );
+}
+
+function SwapLayer({ leaving, animate, onLeft, children }: { leaving?: boolean; animate?: boolean; onLeft?: () => void; children: ReactNode }) {
+  const progress = useSharedValue(animate ? 0 : 1);
+  // 挂上时进场；切走时沿用同一个实例（同 key）离场，按钮不重新挂载、ref 不丢。onLeft 每次渲染都是新的，不作依赖
+  useEffect(() => {
+    if (leaving) {
+      progress.set(withTiming(0, SWAP_OUT, (finished) => {
+        if (finished && onLeft) runOnJS(onLeft)();
+      }));
+    } else if (animate) {
+      progress.set(withTiming(1, SWAP_IN));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leaving]);
+  const style = useAnimatedStyle(() => ({ opacity: progress.get(), transform: [{ scale: 0.5 + 0.5 * progress.get() }] }));
+  return (
+    <Animated.View pointerEvents={leaving ? 'none' : 'auto'} style={[leaving && StyleSheet.absoluteFill, style]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/** compact：输入栏里的按钮（窄一些，换图标时交叉缩放） */
 export function IconButton({ icon, color, size: iconSize = 26, compact, onPress, onLongPress, disabled, ref }: {
   icon: LucideIcon; color: string; size?: number; compact?: boolean; onPress: () => void; onLongPress?: () => void; disabled?: boolean; ref?: Ref<ViewRef>;
 }) {
@@ -49,7 +99,9 @@ export function IconButton({ icon, color, size: iconSize = 26, compact, onPress,
     >
       {({ pressed: down }) => (
         <View style={{ opacity: down ? pressed.iconOpacity : 1 }}>
-          <Icon icon={icon} color={color} size={iconSize} />
+          {compact
+            ? <Swap swapKey={icon.displayName ?? ''}><Icon icon={icon} color={color} size={iconSize} /></Swap>
+            : <Icon icon={icon} color={color} size={iconSize} />}
         </View>
       )}
     </Pressable>
@@ -380,6 +432,11 @@ const MULTILINE_HEIGHT = 40;
 /** 输入框最高多少，超出后框内滚动 */
 const INPUT_MAX_HEIGHT = 120;
 const INPUT_PADDING_Y = 7;
+/**
+ * iOS 输入框按行高排字时，行高比字体多出的空白（22 - 16 号字的 19.1）全加在文字上方，
+ * 输入框不像 Text 那样补基线，文字和占位文字都偏下半个差值；输入框（不含只读预览的 Text）上下内边距错开这么多抵掉
+ */
+const INPUT_TEXT_SHIFT = Platform.OS === 'ios' ? 1.5 : 0;
 /** 单行输入栏的高度（输入框一行 + 上下内边距），下拉收键盘从这里开始带动键盘 */
 export const COMPOSER_ROW_HEIGHT = size.touch + spacing.xs * 2;
 
@@ -426,7 +483,7 @@ export function Composer({
             )
             : (
               <ChatInput
-                style={inputStyle}
+                style={[inputStyle, styles.inputTextShift]}
                 value={inputContent ? undefined : text}
                 onChangeText={onChangeText}
                 onSelectionChange={onSelectionChange}
@@ -462,19 +519,21 @@ export function Composer({
             />
           </View>
         )}
-        {canSend || !trailing
-          ? (
-            <IconButton
-              compact
-              ref={sendRef}
-              icon={sendIcon}
-              color={canSend ? colors.primaryText : colors.text4}
-              disabled={!canSend}
-              onPress={onSend}
-              onLongPress={onLongPressSend}
-            />
-          )
-          : trailing}
+        <Swap swapKey={canSend || !trailing ? 'send' : 'trailing'}>
+          {canSend || !trailing
+            ? (
+              <IconButton
+                compact
+                ref={sendRef}
+                icon={sendIcon}
+                color={canSend ? colors.primaryText : colors.text4}
+                disabled={!canSend}
+                onPress={onSend}
+                onLongPress={onLongPressSend}
+              />
+            )
+            : trailing}
+        </Swap>
       </View>
     </View>
   );
@@ -560,6 +619,7 @@ export function createChatStyles(c: Colors) {
     /** 左侧没有按钮时（编辑消息），与左边留出间距 */
     inputBoxRich: { marginLeft: spacing.sm },
     inputInBox: { flex: 0 },
+    inputTextShift: { paddingTop: INPUT_PADDING_Y - INPUT_TEXT_SHIFT, paddingBottom: INPUT_PADDING_Y + INPUT_TEXT_SHIFT },
     /** 没有文字时固定一行高 */
     inputEmpty: { height: 36 },
     /** 语音模式下输入框不卸载，保留文字、@ 与输入框引用 */

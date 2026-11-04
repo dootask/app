@@ -1,20 +1,23 @@
 import { Check, ChevronLeft, ChevronRight, Search } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { UserAvatar } from '../../ui/Avatar';
 import { BottomSheet } from '../../ui/BottomSheet';
+import { DateTimePicker } from '../../ui/DateTimePicker';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
 import { type Colors, inputTypography, pressed, radius, spacing, typography } from '../../ui/tokens';
 import type { WebMember, WebUser } from './message/types';
+import { formatDay, formatTime } from './parts';
 
 export const TODO_SET_TEXTS = [
   '设置待办', '确定', '所有成员', '指定成员', '自己', '选择成员', '搜索成员', '完成', '提醒时间', '不提醒', '1 小时后', '今晚 20:00', '明早 9:00', '自定义',
-  '今天', '明天', '后天', '(*)月(*)日', '加载失败', '暂无',
+  '加载失败', '暂无',
 ] as const;
 
-type Remind = 'none' | '1h' | 'tonight' | 'tomorrow' | 'custom';
+/** current：已有的提醒时间（与预设都对不上时单独一项） */
+export type Remind = 'none' | '1h' | 'tonight' | 'tomorrow' | 'current' | 'custom';
 const REMINDS: { key: Remind; label: string }[] = [
   { key: 'none', label: '不提醒' },
   { key: '1h', label: '1 小时后' },
@@ -23,13 +26,9 @@ const REMINDS: { key: Remind; label: string }[] = [
   { key: 'custom', label: '自定义' },
 ];
 
-/** 自定义提醒可选多少天、每天按多少分钟一档 */
-const CUSTOM_DAYS = 14;
-const SLOT_MINUTES = 30;
-const SLOTS = (24 * 60) / SLOT_MINUTES;
-/** 时间档宽度与间距（滚到选中档用） */
-const SLOT_WIDTH = 64;
-const SLOT_GAP = spacing.sm;
+/** 自定义时间的默认值离现在至少多久，取整到多少分钟 */
+const CUSTOM_LEAD_MS = 30 * 60 * 1000;
+const CUSTOM_STEP_MS = 30 * 60 * 1000;
 
 export interface TodoSetting {
   type: 'all' | 'user';
@@ -40,50 +39,51 @@ export interface TodoSetting {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-function dayDate(day: number): Date {
-  const date = new Date();
-  date.setHours(0, 0, 0, 0);
-  date.setDate(date.getDate() + day);
-  return date;
+/** 默认的自定义时间：半小时后的下一个整点或半点 */
+export function defaultCustom(): Date {
+  return new Date(Math.ceil((Date.now() + CUSTOM_LEAD_MS) / CUSTOM_STEP_MS) * CUSTOM_STEP_MS);
 }
 
-function dayLabel(day: number): string {
-  if (day < 3) return t(['今天', '明天', '后天'][day]);
-  const date = dayDate(day);
-  return t('(*)月(*)日', date.getMonth() + 1, date.getDate());
+/** 已有提醒时间作为自定义时间的初值；已过去时用默认值 */
+export function customOf(at: number): Date {
+  return at > Date.now() ? new Date(at) : defaultCustom();
 }
 
-/** 今天已过去的时间档（含当前档）不能选 */
-function firstOpenSlot(): number {
+/** 预设「今晚 20:00」「明早 9:00」此刻对应的时间，与网页 remindAt 的算法一致 */
+function presetTime(remind: 'tonight' | 'tomorrow'): number {
   const now = new Date();
-  return Math.floor((now.getHours() * 60 + now.getMinutes()) / SLOT_MINUTES) + 1;
+  if (remind === 'tomorrow') return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9).getTime();
+  const tonight = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 20);
+  return tonight < now ? tonight.getTime() + 86400000 : tonight.getTime();
 }
 
-function slotLabel(slot: number): string {
-  const minutes = slot * SLOT_MINUTES;
-  return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+/** 已有提醒时间对应的选项：正好是某个预设就选它，否则为 current；没有或已过去的为 1 小时后 */
+export function remindOf(at: number): Remind {
+  if (at <= Date.now()) return '1h';
+  return (['tonight', 'tomorrow'] as const).find((remind) => presetTime(remind) === at) ?? 'current';
 }
 
-/** 时间档行滚到让该档露在左侧第二个位置 */
-function slotOffset(slot: number) {
-  return { x: Math.max(0, (slot - 1) * (SLOT_WIDTH + SLOT_GAP)), y: 0 };
-}
+const stamp = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 
-/** 默认的自定义时间：今天下一档，今天已没有可选档时明早 9:00 */
-function defaultCustom(): { day: number; slot: number } {
-  const slot = firstOpenSlot();
-  return slot < SLOTS ? { day: 0, slot } : { day: 1, slot: (9 * 60) / SLOT_MINUTES };
+/** 交给网页的提醒值：预设原样，已有时间与自定义为「年-月-日 时:分」，不提醒为空 */
+export function remindValue(remind: Remind, custom: Date, current = 0): string {
+  if (remind === 'none') return '';
+  if (remind === 'current') return stamp(new Date(current));
+  if (remind === 'custom') return stamp(custom);
+  return remind;
 }
 
 /**
  * 设置待办弹窗：所有成员或指定成员（会话里的人、消息 @ 到的人可一键勾选）+ 可选提醒时间
  */
-export function TodoSetSheet({ userId, quick, users, loadMembers, colors, onSubmit, onClose }: {
+export function TodoSetSheet({ userId, quick, users, loadMembers, language, colors, onSubmit, onClose }: {
   userId: number;
   /** 一键勾选的人：自己、单聊对方、消息 @ 到的人 */
   quick: Promise<number[]>;
   users: Record<number, WebUser>;
   loadMembers: () => Promise<WebMember[]>;
+  /** 网页的当前语言（日历用） */
+  language: string;
   colors: Colors;
   /** 提交成功 resolve 后关闭；失败由调用方提示 */
   onSubmit: (setting: TodoSetting) => Promise<unknown>;
@@ -113,16 +113,8 @@ export function TodoSetSheet({ userId, quick, users, loadMembers, colors, onSubm
 
   const canSubmit = !submitting && (type === 'all' || selected.length > 0);
   const submit = (close: () => void) => {
-    const remindValue = remind === 'none'
-      ? ''
-      : remind === 'custom'
-        ? (() => {
-          const date = dayDate(custom.day);
-          return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${slotLabel(custom.slot)}`;
-        })()
-        : remind;
     setSubmitting(true);
-    onSubmit({ type, userids: type === 'user' ? selected : [], remind: remindValue })
+    onSubmit({ type, userids: type === 'user' ? selected : [], remind: remindValue(remind, custom) })
       .then(close)
       .catch(() => {})
       .finally(() => setSubmitting(false));
@@ -195,14 +187,42 @@ export function TodoSetSheet({ userId, quick, users, loadMembers, colors, onSubm
         )}
 
         <Text style={[typography.footnote, styles.label, { color: colors.text3 }]}>{t('提醒时间')}</Text>
-        <View style={styles.chips}>
-          {REMINDS.map((item) => (
-            <Chip key={item.key} label={t(item.label)} active={remind === item.key} colors={colors} onPress={() => setRemind(item.key)} />
-          ))}
-        </View>
-        {remind === 'custom' && <CustomTime value={custom} colors={colors} onChange={setCustom} />}
+        <RemindOptions remind={remind} custom={custom} language={language} colors={colors} onRemind={setRemind} onCustom={setCustom} />
       </ScrollView>
     </BottomSheet>
+  );
+}
+
+/**
+ * 提醒时间的选项：预设一行，选「自定义」时下面展开日历与时间；withNone 时带「不提醒」，
+ * current 为与预设都对不上的已有提醒时间，排在「自定义」前单独一项
+ */
+export function RemindOptions({ remind, custom, current = 0, withNone = true, language, colors, onRemind, onCustom }: {
+  remind: Remind; custom: Date; current?: number; withNone?: boolean; language: string; colors: Colors;
+  onRemind: (remind: Remind) => void; onCustom: (custom: Date) => void;
+}) {
+  // 日历里今天之前的日子不能选
+  const [minDate] = useState(() => new Date());
+  // 时间滚轮能滚到今天已过去的时刻，选到了就换成默认值
+  const pickCustom = (date: Date) => onCustom(date.getTime() > Date.now() ? date : defaultCustom());
+  return (
+    <>
+      <View style={styles.chips}>
+        {REMINDS.filter((item) => withNone || item.key !== 'none').map((item) => (
+          <Fragment key={item.key}>
+            {item.key === 'custom' && current > 0 && (
+              <Chip label={`${formatDay(current)} ${formatTime(current)}`} active={remind === 'current'} colors={colors} onPress={() => onRemind('current')} />
+            )}
+            <Chip label={t(item.label)} active={remind === item.key} colors={colors} onPress={() => onRemind(item.key)} />
+          </Fragment>
+        ))}
+      </View>
+      {remind === 'custom' && (
+        <View style={styles.picker}>
+          <DateTimePicker date={custom} minDate={minDate} language={language} colors={colors} onChange={pickCustom} />
+        </View>
+      )}
+    </>
   );
 }
 
@@ -214,83 +234,28 @@ function CheckMark({ checked, colors }: { checked: boolean; colors: Colors }) {
   );
 }
 
-function Chip({ label, active, disabled, width, colors, onPress }: {
-  label: string; active: boolean; disabled?: boolean; width?: number; colors: Colors; onPress: () => void;
+function Chip({ label, active, colors, onPress }: {
+  label: string; active: boolean; colors: Colors; onPress: () => void;
 }) {
   return (
     <Pressable
-      disabled={disabled}
       onPress={onPress}
       style={({ pressed: down }) => [
         styles.chip,
-        width !== undefined && { width },
         { backgroundColor: active ? colors.primarySoft : colors.fill, borderColor: active ? colors.primary : 'transparent' },
         down && { opacity: pressed.iconOpacity },
       ]}
     >
-      <Text style={[typography.subhead, { color: disabled ? colors.text4 : active ? colors.primaryText : colors.text }]}>{label}</Text>
+      <Text style={[typography.subhead, { color: active ? colors.primaryText : colors.text }]}>{label}</Text>
     </Pressable>
   );
 }
 
 /**
- * 自定义提醒时间：日期一行、时间一行，左右滑动选择；今天已过去的时间不能选
+ * 从会话成员里勾选指定成员（可搜索）；右上角默认「完成」即返回，right 可换成提交操作
  */
-function CustomTime({ value, colors, onChange }: {
-  value: { day: number; slot: number }; colors: Colors; onChange: (value: { day: number; slot: number }) => void;
-}) {
-  const openSlot = value.day === 0 ? firstOpenSlot() : 0;
-  const slotsRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  // 打开时停在选中的时间档
-  const [initialOffset] = useState(() => slotOffset(value.slot));
-  // 换日期时把选中的时间滚到可见处（今天会跳过已过去的时间档）
-  const pickDay = (day: number) => {
-    const slot = day === 0 ? Math.max(value.slot, firstOpenSlot()) : value.slot;
-    onChange({ day, slot });
-    slotsRef.current?.scrollTo({ ...slotOffset(slot), animated: true });
-  };
-
-  return (
-    <View style={styles.custom}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
-        {Array.from({ length: CUSTOM_DAYS }, (_, day) => (
-          <Chip
-            key={day}
-            label={dayLabel(day)}
-            active={value.day === day}
-            colors={colors}
-            onPress={() => pickDay(day)}
-          />
-        ))}
-      </ScrollView>
-      <ScrollView
-        ref={slotsRef}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentOffset={initialOffset}
-        contentContainerStyle={styles.strip}
-      >
-        {Array.from({ length: SLOTS }, (_, slot) => (
-          <Chip
-            key={slot}
-            label={slotLabel(slot)}
-            width={SLOT_WIDTH}
-            active={value.slot === slot}
-            disabled={slot < openSlot}
-            colors={colors}
-            onPress={() => onChange({ day: value.day, slot })}
-          />
-        ))}
-      </ScrollView>
-    </View>
-  );
-}
-
-/**
- * 从会话成员里勾选指定成员（可搜索）
- */
-export function MemberPicker({ members, failed, selected, colors, onToggle, onBack }: {
-  members: WebMember[] | null; failed: boolean; selected: number[]; colors: Colors;
+export function MemberPicker({ members, failed, selected, colors, right, onToggle, onBack }: {
+  members: WebMember[] | null; failed: boolean; selected: number[]; colors: Colors; right?: ReactNode;
   onToggle: (userid: number) => void; onBack: () => void;
 }) {
   const [keyword, setKeyword] = useState('');
@@ -309,7 +274,7 @@ export function MemberPicker({ members, failed, selected, colors, onToggle, onBa
           <Icon icon={ChevronLeft} color={colors.text2} size={24} />
         </Pressable>
       )}
-      right={(
+      right={right ?? (
         <Pressable onPress={onBack} hitSlop={8}>
           <Text style={[typography.callout, styles.action, { color: colors.primaryText }]}>{t('完成')}</Text>
         </Pressable>
@@ -365,8 +330,7 @@ const styles = StyleSheet.create({
   label: { marginHorizontal: spacing.page, marginTop: spacing.xs },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.page },
   chip: { height: 36, paddingHorizontal: spacing.md, borderRadius: radius.pill, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  custom: { gap: spacing.sm },
-  strip: { gap: SLOT_GAP, paddingHorizontal: spacing.page },
+  picker: { paddingHorizontal: spacing.page },
   pickBody: { flex: 1, gap: spacing.sm },
   search: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, height: 36, marginHorizontal: spacing.page, paddingHorizontal: spacing.md, borderRadius: radius.block },
   searchInput: { flex: 1, paddingVertical: 0 },

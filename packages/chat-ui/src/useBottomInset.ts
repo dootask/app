@@ -46,6 +46,10 @@ export function useBottomInset(heightOf: (name: string) => number, liftDock: (he
   const inputTag = useSharedValue(-1);
   // 当前键盘是否由本输入框弹出
   const owned = useSharedValue(false);
+  // 要显示面板：键盘弹着时点面板，收键盘前还会来一次同高度的弹出事件（撤掉 keyboard-controller 的隐形附件视图引起），
+  // 键盘弹着且要显示面板时的弹出事件都忽略，不当成键盘弹出撤面板。打开面板时写入，收键盘在其后（等底坞托起），写入总能先到；
+  // 键盘真正弹出（从收起状态）时清除
+  const panelWanted = useSharedValue(false);
   // activePanel 是目标状态（按钮图标立即跟着变）；shownPanel 是正在显示的面板，切到键盘时等键盘到位才撤
   const [activePanel, setActivePanel] = useState<string | null>(null);
   const [shownPanel, setShownPanel] = useState<string | null>(null);
@@ -64,8 +68,12 @@ export function useBottomInset(heightOf: (name: string) => number, liftDock: (he
       'worklet';
       if (e.height > 0) owned.value = e.target === inputTag.value;
       if (!owned.value) return;
+      if (e.height > 0) {
+        if (keyboardShown.value && panelWanted.value) return;
+        panelWanted.value = false;
+        runOnJS(setActivePanel)(null);
+      }
       keyboardShown.value = e.height > 0;
-      if (e.height > 0) runOnJS(setActivePanel)(null);
     },
     onMove: (e) => {
       'worklet';
@@ -83,6 +91,7 @@ export function useBottomInset(heightOf: (name: string) => number, liftDock: (he
     onEnd: (e) => {
       'worklet';
       if (!owned.value) return;
+      if (e.height > 0 && panelWanted.value) return;
       keyboardDragging.value = false;
       keyboard.value = e.height;
       keyboardProgress.value = e.progress;
@@ -107,12 +116,13 @@ export function useBottomInset(heightOf: (name: string) => number, liftDock: (he
   }, [inputTag]);
 
   const closePanel = useCallback(() => {
+    panelWanted.set(false);
     setActivePanel(null);
     void liftDock(0, true);
     panel.set(withTiming(0, PANEL_TIMING, (finished) => {
       if (finished) runOnJS(onPanelClosed)();
     }));
-  }, [panel, onPanelClosed, liftDock]);
+  }, [panel, panelWanted, onPanelClosed, liftDock]);
 
   const focusInput = useCallback(() => {
     const input = inputRef.current;
@@ -127,6 +137,7 @@ export function useBottomInset(heightOf: (name: string) => number, liftDock: (he
       return;
     }
     const panelHeight = heightOf(name);
+    panelWanted.set(true);
     setActivePanel(name);
     setShownPanel(name);
     setSettledBottom(panelHeight);
@@ -139,19 +150,16 @@ export function useBottomInset(heightOf: (name: string) => number, liftDock: (he
       void liftDock(panelHeight, true);
       panel.set(withTiming(panelHeight, PANEL_TIMING));
     }
-  }, [activePanel, heightOf, focusInput, keyboardShown, keyboard, panel, liftDock]);
+  }, [activePanel, heightOf, focusInput, keyboardShown, keyboard, panel, panelWanted, liftDock]);
 
+  /** 键盘与面板一起收起 */
   const dismiss = useCallback(() => {
-    if (keyboardShown.get()) {
-      void KeyboardController.dismiss();
-      return true;
-    }
-    if (activePanel) {
-      closePanel();
-      return true;
-    }
-    return false;
-  }, [keyboardShown, activePanel, closePanel]);
+    const keyboardUp = keyboardShown.get();
+    const panelUp = !!activePanel || !!shownPanel;
+    if (keyboardUp) void KeyboardController.dismiss();
+    if (panelUp) closePanel();
+    return keyboardUp || panelUp;
+  }, [keyboardShown, activePanel, shownPanel, closePanel]);
 
   const controller = useMemo<ChatController>(
     () => ({ activePanel, togglePanel, closePanel, focusInput, dismiss }),

@@ -55,6 +55,11 @@ function ChatViewInner<T>(props: ChatViewProps<T>, ref: React.Ref<ChatViewHandle
   const panelStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: panelTotal - panel.value }],
   }));
+  // iOS 面板贴在坞里：收起后上沿仍留在安全区那一条里，键盘弹着时在半透明的键盘后面。
+  // 这两种时候内容在 UI 线程上直接藏起来（随键盘进度淡出），不等 React 撤掉面板
+  const panelContentStyle = useAnimatedStyle(() => ({
+    opacity: panel.value <= safeBottom ? 0 : 1 - keyboardProgress.value,
+  }));
 
   // 离开底部时记下当时最新的一条，之后排在它前面的都算新消息
   const [anchorId, setAnchorId] = useState<string | null>(null);
@@ -165,20 +170,22 @@ function ChatViewInner<T>(props: ChatViewProps<T>, ref: React.Ref<ChatViewHandle
       pointerEvents={shownPanel ? 'auto' : 'none'}
       style={[styles.panel, { height: panelTotal, paddingBottom: safeBottom, backgroundColor: bottomColor }, KeyboardDock ? { bottom: safeBottom - panelTotal } : panelStyle]}
     >
-      {mountedPanels.map((name) => {
-        const shown = name === shownPanel;
-        return (
-          <View
-            key={name}
-            pointerEvents={shown ? 'auto' : 'none'}
-            importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}
-            accessibilityElementsHidden={!shown}
-            style={[styles.panelContent, { height: heightOf(name), opacity: shown ? 1 : 0 }]}
-          >
-            {panels?.[name]}
-          </View>
-        );
-      })}
+      <Animated.View style={[StyleSheet.absoluteFill, KeyboardDock && panelContentStyle]} pointerEvents="box-none">
+        {mountedPanels.map((name) => {
+          const shown = name === shownPanel;
+          return (
+            <View
+              key={name}
+              pointerEvents={shown ? 'auto' : 'none'}
+              importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}
+              accessibilityElementsHidden={!shown}
+              style={[styles.panelContent, { height: heightOf(name), opacity: shown ? 1 : 0 }]}
+            >
+              {panels?.[name]}
+            </View>
+          );
+        })}
+      </Animated.View>
     </Animated.View>
   );
 
