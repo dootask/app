@@ -26,7 +26,7 @@ import { cancelDownload, FILE_ACTION_TEXTS, isAbort, openWithSystem, saveToAlbum
 import {
   ChatHeader, COMPOSER_ROW_HEIGHT, createChatStyles, DayLabel, HeaderAvatar, IconButton, InputBlockBar, LoadingSpinner, MentionJump, NewMsgDivider, PARTS_TEXTS, rowSpacing, ScrollToBottom, type ViewRef,
 } from './parts';
-import { bubbleTones, createRowStyles, MessageRow, ROW_TEXTS, type RowContext } from './message/MessageRow';
+import { bubbleTones, createRowStyles, MessageRow, MyTodosContext, ROW_TEXTS, type RowContext } from './message/MessageRow';
 import { galleryItems } from './message/gallery';
 import { openLocation } from './message/openLocation';
 import type { RichHandlers } from './message/RichText';
@@ -144,28 +144,47 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     }).catch(failed);
   }, [jumpTo]);
 
+  // 回调从 ref 读筛选：换筛选时长按菜单、输入面板都不必跟着换、整页重画
+  const filterRef = useRef(filter);
+  useEffect(() => { filterRef.current = filter; }, [filter]);
+  // 筛选时发出消息：回到全部消息（与网页一致）
+  const onSent = useCallback(() => {
+    if (filterRef.current) void setFilter('');
+    chatRef.current?.scrollToBottom();
+  }, [setFilter]);
+  const extras = useMemo(() => [
+    ...(ai.openCompose ? ['ai' as const] : []),
+    // 回复线程里只发回复，AI 会话没有这些入口
+    ...(!thread && isGroup ? ['vote' as const, 'wordChain' as const] : []),
+    ...(!thread && !dialog?.ai ? ['meeting' as const] : []),
+    ...(!thread && dialog?.canCall ? ['call' as const, 'anon' as const] : []),
+  ], [ai.openCompose, thread, isGroup, dialog?.ai, dialog?.canCall]);
+  const callPeer = useCallback(() => {
+    Alert.alert(t('是否拨打电话给 (*)？', dialog?.name ?? ''), undefined, [
+      { text: t('取消'), style: 'cancel' },
+      {
+        text: t('拨打电话'),
+        onPress: () => {
+          dialogInfoApi.tel(dialogId).then(({ tel }) => Linking.openURL(`tel:${tel}`)).catch((error: unknown) => {
+            showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
+          });
+        },
+      },
+    ], { cancelable: true });
+  }, [dialog?.name, dialogId]);
+  const openMeeting = useCallback(() => setSheet({ kind: 'meeting' }), []);
   const { composer, accessory, panel, emojiPanel, panelHeights, sheet: composerSheet, openWordChain, startReply, startEdit, reEdit, replaceText, fillText, getDraft, replyId, quoting } = useDialogComposer({
     session,
     group: isGroup,
     colors,
     styles,
     openMenu: setMenu,
-    // 筛选时发出消息：回到全部消息（与网页一致）
-    onSent: () => {
-      if (filter) void setFilter('');
-      chatRef.current?.scrollToBottom();
-    },
+    onSent,
     onCompose: ai.openCompose,
     onLocate: onQuote,
-    extras: [
-      ...(ai.openCompose ? ['ai' as const] : []),
-      // 回复线程里只发回复，AI 会话没有这些入口
-      ...(!thread && isGroup ? ['vote' as const, 'wordChain' as const] : []),
-      ...(!thread && !dialog?.ai ? ['meeting' as const] : []),
-      ...(!thread && dialog?.canCall ? ['call' as const, 'anon' as const] : []),
-    ],
-    onCall: () => callPeer(),
-    onMeeting: () => setSheet({ kind: 'meeting' }),
+    extras,
+    onCall: callPeer,
+    onMeeting: openMeeting,
     peerId: dialog?.peerId ?? 0,
     enterSend: !!dialog?.enterSend,
     botCommands: dialog?.botCommands ?? null,
@@ -290,8 +309,10 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
   }, [dialogId]);
 
   // 筛选待办时标出哪些是我还没完成的
+  // 按消息 id 串比较：会话每次推送都是新数组，名单没变时不换 Set，免得每行消息跟着重画
   const todos = dialog?.todos;
-  const myTodos = useMemo(() => (filter === 'todo' && todos?.length ? new Set(todos.map((item) => item.msgId)) : undefined), [filter, todos]);
+  const myTodoKey = filter === 'todo' && todos ? todos.map((item) => item.msgId).join(',') : '';
+  const myTodos = useMemo(() => (myTodoKey ? new Set(myTodoKey.split(',').map(Number)) : undefined), [myTodoKey]);
   // 待办详情里自己那条可直接完成
   const mineTodo = sheet?.kind === 'todo' ? todos?.find((item) => item.msgId === sheet.id) : undefined;
 
@@ -318,12 +339,11 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       onTranslation: (msg: WebMsg) => setSheet({ kind: 'translate', id: msg.id }),
       onReadList: (msg: WebMsg) => setSheet({ kind: 'read', id: msg.id, counts: [msg.readCount ?? 0, msg.unreadCount ?? 0] }),
       onTodoList: openTodoList,
-      myTodos,
       onReactionUsers: (msg: WebMsg, symbol: string) => setSheet({ kind: 'reaction', id: msg.id, symbol, count: msg.reactions.find((item) => item.symbol === symbol)?.count ?? 0 }),
       onAvatar: openProfile,
       ai: ai.actions,
     }),
-    [colors, styles, isGroup, users, handlers, onFailed, discard, thread, inputBlocked, onOpen, onVote, onToggleCheck, openWordChain, onReact, onQuote, reEdit, openThread, openTodoList, myTodos, ai.actions],
+    [colors, styles, isGroup, users, handlers, onFailed, discard, thread, inputBlocked, onOpen, onVote, onToggleCheck, openWordChain, onReact, onQuote, reEdit, openThread, openTodoList, ai.actions],
   );
 
   const onLongPress = useCallback((info: MessageRenderInfo<MsgData>, row: ViewRef) => {
@@ -342,7 +362,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       // 线程里发的都是回复，不用再选
       const main: MenuItem[] = thread || inputBlocked ? [] : [{ key: 'reply', label: t('回复'), icon: Reply, onPress: () => startReply(msg) }];
       // 筛选时看这条在完整对话里的上下文
-      if (filter) main.unshift({ key: 'context', label: t('完整对话'), icon: MessagesSquare, onPress: () => void setFilter('').then(() => onQuote(msg.id)) });
+      if (filterRef.current) main.unshift({ key: 'context', label: t('完整对话'), icon: MessagesSquare, onPress: () => void setFilter('').then(() => onQuote(msg.id)) });
       if (msg.forwardable) {
         main.push({ key: 'forward', label: t('转发'), icon: Forward, onPress: () => setSheet({ kind: 'forward', ids: [msg.id], merge: false }) });
       }
@@ -471,7 +491,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       }).catch(() => {});
     });
   }, [
-    thread, filter, setFilter, onQuote, inputBlocked, isGroup, enterSelection, dialog?.top?.id, previewContext, emojis, startReply, startEdit, openFile, fileUrl, toggleTop, setTodo, openTodoList, newTask,
+    thread, setFilter, onQuote, inputBlocked, isGroup, enterSelection, dialog?.top?.id, previewContext, emojis, startReply, startEdit, openFile, fileUrl, toggleTop, setTodo, openTodoList, newTask,
     voice2text, translate, hideTranslation, tag, favorited, favorite, favoriteRemark, withdraw, onReact, backToWeb,
   ]);
 
@@ -590,19 +610,6 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       selection.exit();
     }).catch(failed);
   };
-  const callPeer = () => {
-    Alert.alert(t('是否拨打电话给 (*)？', dialog?.name ?? ''), undefined, [
-      { text: t('取消'), style: 'cancel' },
-      {
-        text: t('拨打电话'),
-        onPress: () => {
-          dialogInfoApi.tel(dialogId).then(({ tel }) => Linking.openURL(`tel:${tel}`)).catch((error: unknown) => {
-            showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
-          });
-        },
-      },
-    ], { cancelable: true });
-  };
 
   const header = selected ? (
     <ChatHeader
@@ -660,59 +667,61 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     <View style={styles.root}>
       {/* 长按菜单模糊的就是它（Android 的模糊须指定目标） */}
       <BlurTargetView ref={blurTargetRef} style={styles.root}>
-        <ChatView
-          ref={chatRef}
-          messages={messages}
-          currentUserId={String(userId)}
-          renderMessage={renderMessage}
-          renderDay={renderDay}
-          header={header}
-          bottomColor={colors.surface}
-          composer={(
-            <View style={styles.composerArea}>
-              {!!selected && (
-                <SelectionBar
-                  count={selected.length}
-                  canNewTask={selectedOnly?.type === 'text'}
-                  colors={colors}
-                  onForward={() => setSheet({ kind: 'forward', ids: sortedSelection, merge: false })}
-                  onMerge={() => setSheet({ kind: 'forward', ids: sortedSelection, merge: true })}
-                  onFavorite={favoriteSelected}
-                  onNewTask={() => newTask(sortedSelection[0]).then(({ leave }) => leave && backToWeb()).catch(failed)}
-                />
-              )}
-              {/* 多选时只藏不卸，输入框里没发的内容还在 */}
-              <View style={selected ? { display: 'none' } : undefined}>
-                {dialog?.inputBlock
-                  ? <InputBlockBar text={t(dialog.inputBlock === 'mute' ? '禁言发言' : '此账号已停用')} colors={colors} styles={styles} />
-                  : (
-                    <>
-                      {!thread && !quoting && !!dialog?.quicks.length && <QuickBar quicks={dialog.quicks} colors={colors} onPress={pressQuick} />}
-                      {composer}
-                    </>
-                  )}
+        <MyTodosContext.Provider value={myTodos}>
+          <ChatView
+            ref={chatRef}
+            messages={messages}
+            currentUserId={String(userId)}
+            renderMessage={renderMessage}
+            renderDay={renderDay}
+            header={header}
+            bottomColor={colors.surface}
+            composer={(
+              <View style={styles.composerArea}>
+                {!!selected && (
+                  <SelectionBar
+                    count={selected.length}
+                    canNewTask={selectedOnly?.type === 'text'}
+                    colors={colors}
+                    onForward={() => setSheet({ kind: 'forward', ids: sortedSelection, merge: false })}
+                    onMerge={() => setSheet({ kind: 'forward', ids: sortedSelection, merge: true })}
+                    onFavorite={favoriteSelected}
+                    onNewTask={() => newTask(sortedSelection[0]).then(({ leave }) => leave && backToWeb()).catch(failed)}
+                  />
+                )}
+                {/* 多选时只藏不卸，输入框里没发的内容还在 */}
+                <View style={selected ? { display: 'none' } : undefined}>
+                  {dialog?.inputBlock
+                    ? <InputBlockBar text={t(dialog.inputBlock === 'mute' ? '禁言发言' : '此账号已停用')} colors={colors} styles={styles} />
+                    : (
+                      <>
+                        {!thread && !quoting && !!dialog?.quicks.length && <QuickBar quicks={dialog.quicks} colors={colors} onPress={pressQuick} />}
+                        {composer}
+                      </>
+                    )}
+                </View>
               </View>
-            </View>
-          )}
-          scrollLock={selection.scrollLock}
-          accessory={accessory}
-          panels={{ emoji: emojiPanel, more: panel }}
-          panelHeights={panelHeights}
-          keyboardDragOffset={COMPOSER_ROW_HEIGHT}
-          renderScrollToBottom={renderScrollToBottom}
-          floating={mentionIds.length > 0 ? <MentionJump count={mentionIds.length} colors={colors} styles={styles} onPress={jumpToMention} /> : undefined}
-          onVisibleChange={onVisibleChange}
-          highlightColor={colors.rowHighlight}
-          loadingIndicator={loadingIndicator}
-          listHidden={listHidden}
-          hasEarlier={hasEarlier || filtering}
-          loadingEarlier={loadingEarlier || filtering}
-          onLoadEarlier={loadEarlier}
-          hasNewer={hasNewer}
-          loadingNewer={loadingNewer}
-          onLoadNewer={loadNewer}
-          onJumpToLatest={jumpToLatest}
-        />
+            )}
+            scrollLock={selection.scrollLock}
+            accessory={accessory}
+            panels={{ emoji: emojiPanel, more: panel }}
+            panelHeights={panelHeights}
+            keyboardDragOffset={COMPOSER_ROW_HEIGHT}
+            renderScrollToBottom={renderScrollToBottom}
+            floating={mentionIds.length > 0 ? <MentionJump count={mentionIds.length} colors={colors} styles={styles} onPress={jumpToMention} /> : undefined}
+            onVisibleChange={onVisibleChange}
+            highlightColor={colors.rowHighlight}
+            loadingIndicator={loadingIndicator}
+            listHidden={listHidden}
+            hasEarlier={hasEarlier || filtering}
+            loadingEarlier={loadingEarlier || filtering}
+            onLoadEarlier={loadEarlier}
+            hasNewer={hasNewer}
+            loadingNewer={loadingNewer}
+            onLoadNewer={loadNewer}
+            onJumpToLatest={jumpToLatest}
+          />
+        </MyTodosContext.Provider>
       </BlurTargetView>
       {ai.renderSheet({ getDraft, replyId, apply: replaceText })}
       {sheet?.kind === 'todos' && !!dialog && (

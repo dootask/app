@@ -420,7 +420,11 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
     setChainMsg(null);
   }, []);
 
-  const emojiPanel = <EmojiPanel colors={colors} onInsert={insertText} onDelete={backspace} onSend={(item) => pickEmoticon(item, false)} onSearch={() => setStickerSearch(true)} />;
+  // 两个面板收起时也挂着，元素缓存住：会话页因新消息、换筛选重画时不必跟着重画
+  const emojiPanel = useMemo(
+    () => <EmojiPanel colors={colors} onInsert={insertText} onDelete={backspace} onSend={(item) => pickEmoticon(item, false)} onSearch={() => setStickerSearch(true)} />,
+    [colors, insertText, backspace, pickEmoticon],
+  );
   const sheet = (
     <>
       {stickerSearch && <StickerSearchSheet colors={colors} onPick={(item) => pickEmoticon(item, false)} onClose={() => setStickerSearch(false)} />}
@@ -475,7 +479,7 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
     </>
   );
 
-  const panel = (
+  const panel = useMemo(() => (
     <MorePanel
       colors={colors}
       styles={styles}
@@ -496,7 +500,7 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
       onPreviewPhotos={(files, original) => setPreview({ files, original })}
       onSendPhotos={(files, original) => void sendPhotos(files, original)}
     />
-  );
+  ), [colors, styles, extras, onCompose, onCall, onMeeting, pick, sendPhotos]);
 
   const panelHeights = useMemo(() => ({ more: morePanelHeight(extras.length) }), [extras.length]);
 

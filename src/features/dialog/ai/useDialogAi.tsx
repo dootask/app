@@ -161,6 +161,8 @@ export function useDialogAi({ session, dialog, colors, openMenu, onReset }: {
     return null;
   };
 
+  const openCompose = useMemo(() => (dialog?.aiCompose ? () => setSheet('compose') : undefined), [dialog?.aiCompose]);
+
   return {
     actions,
     /** 顶栏副标题：当前模型（点开切换） */
@@ -168,7 +170,7 @@ export function useDialogAi({ session, dialog, colors, openMenu, onReset }: {
     onPressModel,
     headerRight,
     /** 输入区 AI 生成；不可用时为 undefined */
-    openCompose: dialog?.aiCompose ? () => setSheet('compose') : undefined,
+    openCompose,
     renderSheet,
   };
 }

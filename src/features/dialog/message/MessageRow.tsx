@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { Bookmark, Check, CheckCheck, ChevronDown, CircleAlert, Forward, ListChecks, ListTodo, MessageSquareText, Pencil } from 'lucide-react-native';
-import { memo, type ReactNode } from 'react';
+import { createContext, memo, useContext, type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { RowHighlight, type ChatMessage, type MessageRenderInfo } from '../../../../packages/chat-ui/src';
@@ -40,8 +40,6 @@ export interface RowContext {
   onReadList?: (msg: WebMsg) => void;
   /** 点消息上的待办图标 */
   onTodoList?: (msg: WebMsg) => void;
-  /** 我还没完成的待办消息 id：这些消息的待办图标改用醒目色（只在筛选待办时传） */
-  myTodos?: ReadonlySet<number>;
   /** 长按表情回应 */
   onReactionUsers?: (msg: WebMsg, symbol: string) => void;
   /** 点图片、视频、文件、语音消息 */
@@ -105,6 +103,16 @@ function endsWithBlock(msg: WebMsg, ctx: RowContext): boolean {
 /** 消息行与上一条的间距（含在行的顶部） */
 function rowGap(message: ChatMessage<MsgData>, older?: ChatMessage<MsgData>): number {
   return message.data.msg?.body.kind === 'system' ? SYSTEM_GAP : rowSpacing(message, older);
+}
+
+/**
+ * 筛选待办时我还没完成的消息 id。单独走 context：换筛选时只有待办图标跟着重画，不必整行重画
+ */
+export const MyTodosContext = createContext<ReadonlySet<number> | undefined>(undefined);
+
+function TodoMark({ id, done, color, mineColor }: { id: number; done: boolean; color: string; mineColor: string }) {
+  const mine = useContext(MyTodosContext)?.has(id);
+  return <Icon icon={done ? ListChecks : ListTodo} color={mine ? mineColor : color} size={12} />;
 }
 
 export const MessageRow = memo(function MessageRow({ info, ctx }: { info: MessageRenderInfo<MsgData>; ctx: RowContext }) {
@@ -416,7 +424,7 @@ function Meta({ msg, own, busy, tone, ctx, onMedia, spaced }: {
       {msg.tag && <Icon icon={Bookmark} color={color} size={12} />}
       {!!msg.todo && (
         <TapPressable disabled={!ctx.onTodoList} hitSlop={READ_HIT_SLOP} onPress={() => ctx.onTodoList?.(msg)}>
-          <Icon icon={msg.todo === 'done' ? ListChecks : ListTodo} color={ctx.myTodos?.has(msg.id) ? ctx.colors.warning : color} size={12} />
+          <TodoMark id={msg.id} done={msg.todo === 'done'} color={color} mineColor={ctx.colors.warning} />
         </TapPressable>
       )}
       {msg.modified && <Icon icon={Pencil} color={color} size={12} />}

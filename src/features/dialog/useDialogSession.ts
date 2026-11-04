@@ -29,6 +29,8 @@ interface DialogUpdate {
   synced?: boolean;
   /** 随 synced：打开时的第一条未读 */
   unreadOne?: number;
+  /** 换了筛选：随这批已缓存的同类消息到达 */
+  filter?: MsgFilter;
   error?: string;
 }
 
@@ -225,6 +227,27 @@ export function useDialogSession(dialogId: number, thread = 0) {
   /** 按消息类型筛选（标题下的类型条），空为全部；filtering 为第一页取回前 */
   const [filter, setFilterValue] = useState<MsgFilter>('');
   const [filtering, setFiltering] = useState(false);
+  /** 最后一次要换的筛选（网页还没推来时界面仍是旧的） */
+  const requested = useRef<MsgFilter>('');
+  const applied = useRef<MsgFilter>('');
+
+  // 换段（跳转、回到最新）时作废还在路上的分页：它们的结果照常进缓存，只是不再管加载状态
+  const generation = useRef(0);
+  const loading = useRef({ earlier: false, newer: false });
+  const resetLoading = useCallback(() => {
+    generation.current += 1;
+    loading.current = { earlier: false, newer: false };
+    setLoadingEarlier(false);
+    setLoadingNewer(false);
+  }, []);
+  /** 换到网页已推来的筛选（换筛选也是换段） */
+  const applyFilter = useCallback((type: MsgFilter) => {
+    applied.current = type;
+    resetLoading();
+    setFocus(null);
+    setFilterValue(type);
+    setFiltering(!!type);
+  }, [resetLoading]);
 
   // 草稿：停止输入后保存，离开页面时立即保存未保存的
   const draftRef = useRef<{ saved: ComposeValue | null; next: ComposeValue | null; timer?: ReturnType<typeof setTimeout> }>({ saved: null, next: null });
@@ -252,8 +275,11 @@ export function useDialogSession(dialogId: number, thread = 0) {
         .then((result) => alive && dispatch({ type: 'open', result }))
         .catch((error: Error) => alive && dispatch({ type: 'error', message: error.message }));
     };
-    const offUpdate = onShellEvent<DialogUpdate>('dialog.update', ({ session: target, ...update }) => {
-      if (alive && target === session) dispatch({ type: 'update', update });
+    const offUpdate = onShellEvent<DialogUpdate>('dialog.update', ({ session: target, filter: type, ...update }) => {
+      if (!alive || target !== session) return;
+      // 换筛选和这批消息同一次提交，免得先拿旧消息按新筛选画一遍；连点时只认最后一次
+      if (type !== undefined && type === requested.current) applyFilter(type);
+      dispatch({ type: 'update', update });
     });
     // 网页在后台做完的操作（如定位签到）出错时的提示
     const offNotice = onShellEvent<{ session: string; message: string }>('dialog.notice', ({ session: target, message }) => {
@@ -261,6 +287,8 @@ export function useDialogSession(dialogId: number, thread = 0) {
     });
     // 网页重新加载后会话订阅已丢失，重新打开（筛选随之失效）
     const offBoot = onShellBoot(() => {
+      requested.current = '';
+      applied.current = '';
       setFilterValue('');
       open();
     });
@@ -273,7 +301,7 @@ export function useDialogSession(dialogId: number, thread = 0) {
       flushDraft();
       shellRequest('dialog.close', { session }).catch(() => {});
     };
-  }, [session, dialogId, thread, flushDraft]);
+  }, [session, dialogId, thread, flushDraft, applyFilter]);
 
   // 列表只显示一段连续的消息：默认最新的段，跳转后为目标所在的段（目标被删除时回到最新）
   const segments = useMemo(() => segmentsOf(state.msgs), [state.msgs]);
@@ -320,15 +348,6 @@ export function useDialogSession(dialogId: number, thread = 0) {
   const hasEarlier = state.synced && !!oldest && oldest.prevId > 0;
   const hasNewer = !latest;
 
-  // 换段（跳转、回到最新）时作废还在路上的分页：它们的结果照常进缓存，只是不再管加载状态
-  const generation = useRef(0);
-  const loading = useRef({ earlier: false, newer: false });
-  const resetLoading = useCallback(() => {
-    generation.current += 1;
-    loading.current = { earlier: false, newer: false };
-    setLoadingEarlier(false);
-    setLoadingNewer(false);
-  }, []);
   const page = useCallback((edge: 'earlier' | 'newer', method: string, params: Record<string, number>) => {
     if (loading.current[edge]) return;
     const gen = generation.current;
@@ -359,23 +378,20 @@ export function useDialogSession(dialogId: number, thread = 0) {
     return true;
   }, [state.msgs, session, resetLoading]);
 
-  const filterSeq = useRef(0);
-  /** 换筛选，取回第一页后 resolve */
+  /** 换筛选，取回第一页后 resolve；界面上的筛选等网页推来同类消息时再换 */
   const setFilter = useCallback(async (type: MsgFilter) => {
-    if (type === filter) return;
-    const seq = ++filterSeq.current;
-    resetLoading();
-    setFocus(null);
-    setFilterValue(type);
-    setFiltering(!!type);
+    if (type === requested.current) return;
+    requested.current = type;
     try {
       await shellRequest('dialog.filter', { session, type });
     } catch (error) {
-      if (seq === filterSeq.current) showToast({ message: (error as Error).message, type: 'error' });
+      if (type !== requested.current) return;
+      requested.current = applied.current;
+      showToast({ message: (error as Error).message, type: 'error' });
     } finally {
-      if (seq === filterSeq.current) setFiltering(false);
+      if (type === requested.current) setFiltering(false);
     }
-  }, [filter, session, resetLoading]);
+  }, [session]);
 
   // 回到最新：换成最新的段，提交后 resolve，列表再滚到底
   const latestResolver = useRef<(() => void) | null>(null);

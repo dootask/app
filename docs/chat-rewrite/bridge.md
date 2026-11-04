@@ -34,7 +34,7 @@
 | `dialog.loadEarlier` | `{session, prevId}` | —（数据经 `dialog.update` 到达，应答在其后） |
 | `dialog.loadNewer` | `{session, nextId}` | 同上，取更新的一页（看跳转后的历史段时） |
 | `dialog.loadAround` | `{session, id}` | `boolean` 是否取到目标（已删除的取不到）；目标前后的一页，数据同上 |
-| `dialog.filter` | `{session, type}` | —：按消息类型筛选（`tag` / `todo` / `image` / `file` / `link`，空为全部），取回第一页后应答；可选的类型见会话信息的 `msgTypes`（有该类消息才列出）。回复线程里不能筛选 |
+| `dialog.filter` | `{session, type}` | —：按消息类型筛选（`tag` / `todo` / `image` / `file` / `link`，空为全部），先推送已缓存的同类消息（带 `filter`），取回第一页后再推送并应答；可选的类型见会话信息的 `msgTypes`（有该类消息才列出）。回复线程里不能筛选 |
 | `dialog.read` | `{session, ids}` | — |
 | `dialog.members` | `{session}` | `Member[]`：会话成员（@ 候选），顺带更新会话人数 |
 | `dialog.mentionSource` | `{session, char, query, exclude}` | `{label, items}[]`：`#` 任务、`~` 文件、`%` 报告候选；`@` 只返回群外成员（`exclude` 为群内成员，仅群主可见） |
@@ -99,12 +99,13 @@
 ### 事件 `dialog.update`
 
 ```
-{session, upsert?: Msg[], remove?: number[], users?: User[], dialog?: Dialog, synced?: true, unreadOne?: number, error?: string}
+{session, upsert?: Msg[], remove?: number[], users?: User[], dialog?: Dialog, synced?: true, unreadOne?: number, filter?: string, error?: string}
 ```
 
 - 差量按消息内容签名比较，只推有变化的消息
 - 缺的成员资料由网页端补取，取回后随 `users` 推送
 - `synced`：打开后的最新一页已取回，此后原生端才判断"还有更早消息"（当前段最早一条的 `prevId > 0`）
+- `filter`：`dialog.filter` 换了筛选，随这批已缓存的同类消息推送（没有变化的消息也会推，好让原生端同一次更新里换筛选）
 
 ### 事件 `net.online`
 

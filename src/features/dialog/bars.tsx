@@ -1,5 +1,5 @@
 import { AlarmClock, ArrowUpRight, ChevronRight, CircleCheck, ListTodo, X } from 'lucide-react-native';
-import { startTransition, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition, useAnimatedStyle, ZoomIn } from 'react-native-reanimated';
 
@@ -100,7 +100,7 @@ function TypeBar({ dialog, filter, colors, onFilter, onOpenLinked }: {
   const types: MsgFilter[] = ['', ...TYPE_ORDER.filter((type) => dialog.msgTypes.includes(type) || type === filter || (type === 'todo' && dialog.todos.length > 0))];
   const linked = LINKED_LABELS[dialog.groupType];
   const linkedIcon = LINKED_ICONS[dialog.groupType as keyof typeof LINKED_ICONS];
-  // 高亮先切过去，换筛选（整页连同消息列表重画）放到随后的过渡更新里；
+  // 高亮先单独提交（只重画类型条）；整页等网页推来同类消息时连同列表一起换，
   // 否则松手后要等整页画完才提交，期间旧标签高亮、新标签还留着按下底色，像两个同时选中
   const [selected, setSelected] = useState(filter);
   const [prevFilter, setPrevFilter] = useState(filter);
@@ -121,7 +121,7 @@ function TypeBar({ dialog, filter, colors, onFilter, onOpenLinked }: {
             onLayout={itemLayout(type)}
             onPress={() => {
               setSelected(type);
-              startTransition(() => onFilter(type));
+              onFilter(type);
             }}
             style={({ pressed: down }) => [styles.type, (active || down) && { backgroundColor: colors.primarySoft }]}
           >
