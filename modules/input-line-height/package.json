@@ -1,0 +1,7 @@
+{
+  "name": "dootask-input-line-height",
+  "version": "1.0.0",
+  "description": "DooTask 输入框设了行高时：iOS 光标只跟字一样高；空输入框打的字也带上行高",
+  "private": true,
+  "license": "MIT"
+}

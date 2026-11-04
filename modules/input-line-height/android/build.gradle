@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+dependencies {
+  // ReactEditText / TextAttributes 由宿主 App 的 react-android 提供
+  implementation 'com.facebook.react:react-android'
+}
+
+group = 'expo.modules.inputlineheight'
+version = '1.0.0'
+
+android {
+  namespace 'expo.modules.inputlineheight'
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
