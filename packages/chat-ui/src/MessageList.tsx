@@ -1,8 +1,8 @@
-import { MessagesContainer, defaultLightTheme, ChatContext, type IChatContext, type IMessage, type MessageProps, type DayProps } from '@kesha-antonov/react-native-chat';
+import { MessagesContainer, defaultLightTheme, ChatContext, type IChatContext, type IMessage, type MessageProps } from '@kesha-antonov/react-native-chat';
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import type { FlatList } from 'react-native-gesture-handler';
-import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, type SharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, useAnimatedProps, useAnimatedStyle, useSharedValue, type SharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 
 import { createStore, useStore, type Store } from './store';
 import type { ChatMessage, MessageRenderInfo, ScrollToMessageOptions } from './types';
@@ -17,6 +17,8 @@ import type { ChatMessage, MessageRenderInfo, ScrollToMessageOptions } from './t
 
 interface Row<T> extends IMessage {
   chat: ChatMessage<T>;
+  /** 挂载时从底部顶上来 */
+  enter?: boolean;
 }
 
 // 离底部多远以内算「在底部」：新消息自动跟随、隐藏回到底部按钮
@@ -30,6 +32,17 @@ const VIEWABILITY = { itemVisiblePercentThreshold: 20 };
 /** 目标行还没测量过时，隔多久重试、最多几次（开发包渲染慢，一屏十几行要好几百毫秒） */
 const LOCATE_RETRY_DELAY = 150;
 const LOCATE_RETRIES = 12;
+/** 一次最多几条新消息一起顶上来，再多就是一页新数据，直接出现 */
+const ENTER_MAX = 3;
+const ENTER_TIMING = { duration: 280, easing: Easing.out(Easing.cubic) };
+const NONE: ReadonlySet<string> = new Set();
+
+/** 底部新到的几条：只在原来最新那条前面多出几条时算，发送成功换成正式消息（id 变了、没有多出）不算 */
+function newAtBottom<T>(prev: readonly ChatMessage<T>[], next: readonly ChatMessage<T>[]): ReadonlySet<string> {
+  if (prev.length === 0) return NONE;
+  const count = next.findIndex((message) => message.id === prev[0].id);
+  return count > 0 && count <= ENTER_MAX ? new Set(next.slice(0, count).map((message) => message.id)) : NONE;
+}
 
 // kesha 内部组件从 ChatContext 取主题，只需要把列表底色置为透明，背景由使用方决定
 const theme = { ...defaultLightTheme, colors: { ...defaultLightTheme.colors, background: 'transparent' } };
@@ -41,8 +54,18 @@ const chatContext: IChatContext = {
   getTheme: () => theme,
 };
 
+// 日期分隔由 renderRow 自己画
+const renderNothing = () => null;
+
 const rowCache = new WeakMap<ChatMessage<unknown>, Row<unknown>>();
-function toRow<T>(message: ChatMessage<T>): Row<T> {
+/** 两个时间是否同一天（本机时区） */
+function sameDay(a: number, b: number) {
+  return new Date(a).toDateString() === new Date(b).toDateString();
+}
+
+function toRow<T>(message: ChatMessage<T>, enter: boolean): Row<T> {
+  // 只有新到的那一次带 enter，之后换回缓存的行（行框只看挂载时，不会重挂）
+  if (enter) return { _id: message.id, text: '', createdAt: message.createdAt, user: { _id: message.authorId }, chat: message, enter };
   let row = rowCache.get(message) as Row<T> | undefined;
   if (!row) {
     row = { _id: message.id, text: '', createdAt: message.createdAt, user: { _id: message.authorId }, chat: message };
@@ -103,11 +126,6 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
     edges.set({ topInset, loadingEarlier: !!(hasEarlier && loadingEarlier), loadingNewer: !!(hasNewer && loadingNewer) });
   }, [edges, topInset, hasEarlier, loadingEarlier, hasNewer, loadingNewer]);
 
-  const rows = useMemo(() => messages.map(toRow), [messages]);
-  const rowsRef = useRef(rows);
-  useLayoutEffect(() => {
-    rowsRef.current = rows;
-  }, [rows]);
   const atBottom = useRef(true);
   // 在底部时关掉 maintainVisibleContentPosition：新消息插在偏移 0 处自然出现在底部。
   // 不用系统的 autoscrollToTopThreshold：Android 上它先平移保持位置再平滑滚回 0，平滑滚动会被紧接着的挂载打断而停在半路
@@ -116,6 +134,19 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
   // 正是新一页插在下标 0（如跳转后补齐了中间的缺口），此时仍要保持，否则目标被顶出可视区
   const [holdPosition, setHoldPosition] = useState(!!hasNewer);
   if (hasNewer && !holdPosition) setHoldPosition(true);
+
+  // 停在底部时新到的消息从底部顶上来；首屏、翻页、跳转、离开底部时都直接出现
+  const [shown, setShown] = useState({ messages, entering: NONE });
+  if (shown.messages !== messages) {
+    setShown({ messages, entering: following && !holdPosition && !hasNewer ? newAtBottom(shown.messages, messages) : NONE });
+  }
+  const { entering } = shown;
+  const rows = useMemo(() => messages.map((message) => toRow(message, entering.has(message.id))), [messages, entering]);
+  const rowsRef = useRef(rows);
+  useLayoutEffect(() => {
+    rowsRef.current = rows;
+  }, [rows]);
+
   // 离开底部时调用过 scrollToBottom（如发送）：内容变化后再直接跳到底，因为滚动途中的挂载会打断平滑滚动
   const followNext = useRef(false);
 
@@ -279,22 +310,21 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
 
   const renderRow = useCallback((p: MessageProps<Row<T>>) => {
     const { currentMessage, previousMessage, nextMessage } = p;
+    // 没有上一条时引擎给的是空对象
+    const older = previousMessage?.chat as ChatMessage<T> | undefined;
     return (
-      <HighlightRow store={highlight} id={currentMessage.chat.id} color={highlightColor}>
+      <RowFrame store={highlight} id={currentMessage.chat.id} color={highlightColor} enter={!!currentMessage.enter}>
+        {/* 日期分隔画在行框里，跟着新消息一起顶上来 */}
+        {renderDay && (!older || !sameDay(older.createdAt, currentMessage.chat.createdAt)) && renderDay(currentMessage.chat.createdAt)}
         {renderMessage({
           message: currentMessage.chat,
-          older: previousMessage?.chat,
+          older,
           newer: nextMessage?.chat,
           isOwn: currentMessage.chat.authorId === currentUserId,
         })}
-      </HighlightRow>
+      </RowFrame>
     );
-  }, [highlight, highlightColor, renderMessage, currentUserId]);
-
-  const renderDayRow = useMemo(
-    () => renderDay && ((p: DayProps) => renderDay(typeof p.createdAt === 'number' ? p.createdAt : p.createdAt.getTime())),
-    [renderDay],
-  );
+  }, [highlight, highlightColor, renderMessage, renderDay, currentUserId]);
 
   return (
     <ChatContext.Provider value={chatContext}>
@@ -306,7 +336,7 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
         isDayAnimationEnabled={false}
         isScrollToBottomEnabled={false}
         renderMessage={renderRow}
-        renderDay={renderDayRow}
+        renderDay={renderNothing}
         listProps={listProps}
       />
     </ChatContext.Provider>
@@ -329,8 +359,11 @@ function BottomEdge({ store, indicator }: { store: Store<Edges>; indicator: Reac
   return loading ? <>{indicator}</> : null;
 }
 
-/** 跳转定位后目标行闪两下再淡出 */
-function HighlightRow({ store, id, color, children }: { store: Store<string | null>; id: string; color: string; children: ReactNode }) {
+/**
+ * 每一行的外框：跳转定位后目标行闪两下再淡出；enter 的行（只看挂载时）从底部顶上来——
+ * 外框高度从 0 长到实际高度，倒置列表底部不动，上面的消息被平滑推上去，像滚到底一样
+ */
+function RowFrame({ store, id, color, enter, children }: { store: Store<string | null>; id: string; color: string; enter: boolean; children: ReactNode }) {
   const active = useStore(store, (s) => s === id);
   const opacity = useSharedValue(0);
 
@@ -348,15 +381,40 @@ function HighlightRow({ store, id, color, children }: { store: Store<string | nu
 
   const overlayStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
 
-  return (
+  // 行在结构上始终是同一棵树：只按挂载时决定要不要外框，之后 enter 变了也不换，免得整行重挂
+  const [framed] = useState(enter);
+  // 长高期间内容浮在外框里（不撑开它）；长完改回正常排版，外框改回自适应高度，之后内容变高变矮照常
+  const [grown, setGrown] = useState(!enter);
+  // -1：自适应高度
+  const height = useSharedValue(0);
+  // 长高途中内容又变高（如流式回复）就改朝新高度长
+  const onLayout = useCallback((e: LayoutChangeEvent) => {
+    height.set(withTiming(e.nativeEvent.layout.height, ENTER_TIMING, (finished) => {
+      if (finished) runOnJS(setGrown)(true);
+    }));
+  }, [height]);
+  // 内容已回到正常排版再放开高度，否则放开的那一帧内容还浮着、外框会塌成 0
+  useEffect(() => {
+    if (framed && grown) height.set(-1);
+  }, [framed, grown, height]);
+  const frameStyle = useAnimatedStyle(() => ({ height: height.value < 0 ? 'auto' : height.value }));
+
+  const content = (
     <View>
       {active && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: color }, overlayStyle]} />}
       {children}
     </View>
+  );
+  if (!framed) return content;
+  return (
+    <Animated.View style={frameStyle}>
+      <View onLayout={grown ? undefined : onLayout} style={grown ? undefined : styles.floating}>{content}</View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   // 倒置列表：paddingTop 在视觉底端，最新一条与输入栏之间多留一点
   content: { paddingTop: 16, paddingBottom: 8 },
+  floating: { position: 'absolute', top: 0, left: 0, right: 0 },
 });
