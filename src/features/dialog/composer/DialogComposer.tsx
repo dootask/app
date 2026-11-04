@@ -11,8 +11,11 @@ import { t } from '../../../ui/i18n';
 import { pressed, radius, spacing, typography, type Colors } from '../../../ui/tokens';
 import type { MenuRequest } from '../ActionMenu';
 import { formatBytes } from '../message/MessageBody';
-import type { ReplyInfo, WebMember, WebMentionItem, WebMentionSection, WebMsg } from '../message/types';
+import { bubbleTones } from '../message/MessageRow';
+import { RichBlocks } from '../message/RichText';
+import type { Block, ReplyInfo, WebMember, WebMentionItem, WebMentionSection, WebMsg } from '../message/types';
 import { Composer, IconButton, type ChatStyles, type ViewRef } from '../parts';
+import { shellRequest } from '../../shared-webview/shellRpc';
 import { useComposeState, useComposeStore, type ComposeStore } from './composeStore';
 import type { LocalFile } from '../upload';
 import type { DialogSession, SendOptions } from '../useDialogSession';
@@ -196,11 +199,10 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
 
   const startEdit = useCallback((msg: WebMsg) => {
     editContent(msg.id).then(({ md, ...content }) => {
-      setMode((current) => ({
-        kind: 'edit', id: msg.id, md, text: msg.text, original: content,
-        // 已在编辑别的消息时，留着最初的草稿
-        stash: current?.kind === 'edit' ? current.stash : store.get().value,
-      }));
+      // 编辑前的草稿要在换成消息内容之前取（setMode 的更新函数晚于下面的 store.set 执行）；已在编辑别的消息时，留着最初的草稿
+      const { mode: current } = latest.current;
+      const stash = current?.kind === 'edit' ? current.stash : store.get().value;
+      setMode({ kind: 'edit', id: msg.id, md, text: msg.text, original: content, stash });
       store.set({ value: content, cursor: content.text.length, selection: { start: content.text.length, end: content.text.length } });
       setFocusToken((n) => n + 1);
     }).catch((error: Error) => showToast({ message: error.message || t('该消息不支持编辑'), type: 'error' }));
@@ -389,7 +391,7 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
       trailing={mode?.kind === 'edit' ? undefined : <MoreButton voiceMode={voiceMode} colors={colors} />}
       voiceBar={voiceMode ? voice.bar : undefined}
       onLeaveVoice={() => setVoiceAt(null)}
-      top={<><Collapse>{modeBar}</Collapse><FocusInput token={focusToken} /></>}
+      top={<><Collapse>{modeBar}</Collapse><FocusInput token={focusToken} store={store} /></>}
       editing={mode?.kind === 'edit'}
       sendRef={sendRef}
       onSendMenu={openSendMenu}
@@ -536,6 +538,12 @@ function ComposerInput({ store, editing, onSend, onSendMenu, onExpand, ...props 
   const { value, selection } = useComposeState(store);
   // 全屏编辑器写的带格式内容：输入栏只读预览，改动都回到全屏编辑
   const rich = !!value.html;
+  const blocks = useRichBlocks(value.html);
+  const tone = useMemo(() => bubbleTones(props.colors).peer, [props.colors]);
+  // 块结构还没从网页回来时先显示纯文字
+  const richPreview = !rich ? undefined : blocks
+    ? <RichBlocks blocks={blocks} tone={tone} compact />
+    : <Text style={props.styles.inputText}>{value.text}</Text>;
   // 提及片段标成 link：原生模块 modules/mention-input 据此在退格删到提及时整段删除
   const inputContent = value.mentions.length > 0
     ? composeSegments(value).map((segment, index) => (segment.mention
@@ -551,10 +559,24 @@ function ComposerInput({ store, editing, onSend, onSendMenu, onExpand, ...props 
       onSend={() => onSend()}
       sendIcon={editing ? Check : undefined}
       onLongPressSend={editing || rich ? undefined : onSendMenu}
-      rich={rich}
+      richPreview={richPreview}
       onExpand={() => onExpand()}
     />
   );
+}
+
+/** 带格式草稿的块结构：由网页按消息气泡同一套规则解析，html 变了重新取 */
+function useRichBlocks(html?: string) {
+  const [result, setResult] = useState<{ html: string; blocks: Block[] } | null>(null);
+  useEffect(() => {
+    if (!html) return;
+    let live = true;
+    shellRequest<Block[]>('dialog.richPreview', { html }).then((blocks) => {
+      if (live) setResult({ html, blocks });
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [html]);
+  return html && result?.html === html ? result.blocks : null;
 }
 
 /** 输入栏上方的浮层：@ 等候选、/ 菜单，或按输入文字匹配的快捷表情 */
@@ -652,12 +674,16 @@ function VoiceToggle({ on, colors, onEnter, onExit }: { on: boolean; colors: Col
   );
 }
 
-/** token 变化时让输入框获得焦点（进入回复、编辑时） */
-function FocusInput({ token }: { token: number }) {
-  const { focusInput } = useChat();
+/** token 变化时让输入框获得焦点（进入回复、编辑时）；带格式的内容只能全屏编辑，不弹键盘，已弹着的收起 */
+function FocusInput({ token, store }: { token: number; store: ComposeStore }) {
+  const { focusInput, dismiss } = useChat();
   useEffect(() => {
-    if (token > 0) focusInput();
-  }, [token, focusInput]);
+    if (token === 0) return;
+    if (store.get().value.html) dismiss();
+    else focusInput();
+    // 只在 token 变化时执行，dismiss 随面板状态变化不应重新触发
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, focusInput, store]);
   return null;
 }
 

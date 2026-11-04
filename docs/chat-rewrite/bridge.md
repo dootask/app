@@ -42,10 +42,11 @@
 | `dialog.emoticons` | `{}` | `{name, icon, items: {name, keys, asset, src}[]}[]`：表情包 |
 | `dialog.stickerSearch` | `{key}` | `{name, src, asset}[]`：贴纸搜索结果 |
 | `dialog.editorPage` | `{text, mentions, html?}` | `{page, html}`：全屏编辑页（第二个 WebView 加载的完整 HTML，内含与网页输入框同一个 Quill）与转成编辑器格式的初始内容，见下节 |
+| `dialog.richPreview` | `{html}` | `Block[]`：带格式草稿（`Compose.html`）在输入栏里的只读预览，与消息气泡同一套块结构 |
 | `dialog.saveDraft` | `{session, text, mentions, html?}` | —：存为网页草稿（与网页输入框共用），空文本即清空 |
 | `msg.sendText` | `{session, text, mentions, html?, emoticon?, format?, silence?, replyId?, updateId?}`（`emoticon` 为 `{asset, name, src}` 时发表情，忽略 `text`）| `{update, id}`：发送或编辑成功后的差量与这条消息的 id |
 | `msg.sendQueued` | `{dialogId, text, mentions, html?, format?, silence?, replyId?}` | `true`：补发断网时排队的文本，不需要会话开着；存入缓存并做发送后的处理，同 `msg.sendText`，正开着的会话经 `dialog.update` 收到 |
-| `msg.editContent` | `{session, id}` | `{text, mentions, md}`：编辑时放进输入栏的内容；不能无损转换时报错「该消息不支持编辑」 |
+| `msg.editContent` | `{session, id}` | `{text, mentions, html?, md}`：编辑时放进输入栏的内容；带格式时另有 `html`，输入栏按富文本草稿处理 |
 | `msg.withdrawnContent` | `{session, id}` | `{text, mentions, md}`：撤回占位"重新编辑"放回输入栏的原文；占位已过期（网页保留 5 分钟）报错「记录不存在」 |
 | `msg.openFile` | `{session, id}` | —：打开文件消息的详情页（在线预览、下载），与网页点文件消息一样 |
 | `msg.uploadTarget` | `{session}` | `{url, headers, fields, maxSize, chunked}`：原生上传文件消息的请求（`dialog/msg/sendfile` 地址、身份与语言等请求头（值均为字符串）、表单字段 `dialog_id`）；`maxSize` 为大小上限（字节，取系统设置）；`chunked` 为大文件的分片接口 `{threshold, baseUrl, sceneParams}`（不小于 `threshold` 字节走分片，`baseUrl` 后接 `init`、`chunk`、`merge`、`cancel`，`sceneParams` 为 `dialog_file` 场景参数） |
@@ -162,10 +163,10 @@
 - `Member`：`User` 加 `bot`、`online`、`key`（搜索用的拼音等关键词）
 - `Compose`：原生输入栏内容 `{text, mentions: [{char: '@' | '#', id, name}]}`
   - mention 在 `text` 里是「符号 + 名称」，`mentions` 按出现顺序排列；网页依次在文本里认领后转成编辑器的 mention 标签，认领不到的忽略（`utils/sharedWebViewCompose.js`）
-  - 带格式时另有 `html`（网页编辑器格式，全屏编辑写的或网页草稿、撤回原文带格式），此时 `text` 只是它的纯文本（预览、判空用），网页发送、存草稿直接用 `html`。`dialog.open` 的 `draft`、`msg.withdrawnContent` 转纯文本会丢东西时带上 `html`；`msg.editContent` 仍只给无损的
+  - 带格式时另有 `html`（网页编辑器格式，全屏编辑写的或网页草稿、撤回原文带格式），此时 `text` 只是它的纯文本（预览、判空用），网页发送、存草稿直接用 `html`。`dialog.open` 的 `draft`、`msg.withdrawnContent`、`msg.editContent` 转纯文本会丢东西时带上 `html`
   - `@` 的 `id` 为 0 即 @所有人
 - `Msg.translation`：译文 `{label, text}`，`label` 为目标语言名称，`text` 为纯文本（Markdown 先渲染再去 HTML）；没有译文时不带
-- `Msg.editable`：自己发的文本消息能在原生输入栏编辑——Markdown 消息，或 HTML 只含段落、换行、文字、@成员、#任务、文字与地址相同的链接（转换不丢东西）
+- `Msg.editable`：自己发的文本消息能编辑（与网页一致）；带格式的放进输入栏为富文本草稿，在全屏编辑器里改
 - `Msg.reEdit`：自己刚撤回的文本消息占位（`type: withdraw`，系统消息样式），可以"重新编辑"，原文经 `msg.withdrawnContent` 取
 
 ### 消息体 `body`

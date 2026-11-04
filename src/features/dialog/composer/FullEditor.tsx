@@ -2,9 +2,9 @@ import {
   Bold, ChevronDown, Italic, Link, List, ListOrdered, ListTodo, Strikethrough, TextQuote, Underline, type LucideIcon,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import {
-  ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
@@ -49,20 +49,6 @@ function isActive(formats: Formats, tool: (typeof TOOLS)[number]) {
   return current === tool.value;
 }
 
-/** 键盘收起时底部让出系统导航条 */
-function useKeyboardShown() {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', () => setShown(true));
-    const hide = Keyboard.addListener('keyboardDidHide', () => setShown(false));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
-  return shown;
-}
-
 /**
  * 全屏编辑（带格式工具栏）：第二个 WebView 里运行与网页输入框相同的 Quill，发出的 HTML 与网页一致
  * 收起时把内容交回输入栏：没有格式时变回纯文本，有格式时输入栏以富文本草稿显示
@@ -85,7 +71,9 @@ export function FullEditor({ value, append, chars, title, edit, colors, userId, 
   onSend: (value: ComposeValue) => void;
 }) {
   const insets = useSafeAreaInsets();
-  const keyboardShown = useKeyboardShown();
+  // 底部让出键盘与安全区中高的那个，随键盘动画逐帧变化：工具栏贴着键盘升降，键盘收到安全区以下时停在安全区上方
+  const keyboard = useReanimatedKeyboardAnimation();
+  const pageStyle = useAnimatedStyle(() => ({ paddingBottom: Math.max(insets.bottom, -keyboard.height.get()) }));
   const webRef = useRef<ComponentRef<typeof WebView>>(null);
   const [page, setPage] = useState<{ page: string; html: string } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -155,10 +143,7 @@ export function FullEditor({ value, append, chars, title, edit, colors, userId, 
 
   return (
     <Modal visible animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={[styles.page, { backgroundColor: colors.surface, paddingTop: insets.top }]}
-      >
+      <Animated.View style={[styles.page, { backgroundColor: colors.surface, paddingTop: insets.top }, pageStyle]}>
         <View style={[styles.bar, { borderBottomColor: colors.separator }]}>
           <Pressable hitSlop={8} onPress={close} accessibilityLabel={t('收起')} style={styles.barButton}>
             {({ pressed: down }) => <Icon icon={ChevronDown} color={down ? colors.text3 : colors.text} size={26} />}
@@ -192,7 +177,7 @@ export function FullEditor({ value, append, chars, title, edit, colors, userId, 
             </View>
           )}
         </View>
-        <View style={[styles.tools, { borderTopColor: colors.separator, paddingBottom: keyboardShown ? 0 : insets.bottom }]}>
+        <View style={[styles.tools, { borderTopColor: colors.separator }]}>
           <View style={styles.toolsRow}>
             {TOOLS.map((tool) => {
               const active = isActive(formats, tool);
@@ -219,7 +204,7 @@ export function FullEditor({ value, append, chars, title, edit, colors, userId, 
             }}
           />
         )}
-      </KeyboardAvoidingView>
+      </Animated.View>
     </Modal>
   );
 }

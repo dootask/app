@@ -447,13 +447,13 @@ const INPUT_RESIZE_TIMING = { duration: 280, easing: Easing.out(Easing.cubic) };
 export const COMPOSER_ROW_HEIGHT = size.touch + spacing.xs * 2;
 
 export function Composer({
-  text, onChangeText, onSelectionChange, selection, onSend, trailing, top, inputContent, sendIcon = Send, sendRef, onLongPressSend, enterSend, rich, onExpand, leading, voiceBar, onLeaveVoice, colors, styles,
+  text, onChangeText, onSelectionChange, selection, onSend, trailing, top, inputContent, sendIcon = Send, sendRef, onLongPressSend, enterSend, richPreview, onExpand, leading, voiceBar, onLeaveVoice, colors, styles,
 }: {
   text: string; onChangeText: (text: string) => void; onSend: () => void; trailing?: ReactNode;
   onSelectionChange?: TextInputProps['onSelectionChange']; selection?: TextInputProps['selection'];
   top?: ReactNode; inputContent?: ReactNode; sendIcon?: LucideIcon; sendRef?: Ref<ViewRef>; onLongPressSend?: () => void; enterSend?: boolean;
-  /** 内容带格式（全屏编辑器写的）：输入框换成只读预览，点按回到全屏编辑 */
-  rich?: boolean;
+  /** 内容带格式（全屏编辑器写的）时的只读预览：代替输入框显示，点按回到全屏编辑 */
+  richPreview?: ReactNode;
   /** 展开到全屏编辑 */
   onExpand?: () => void;
   /** 输入框左侧（语音 / 键盘切换） */
@@ -492,6 +492,7 @@ export function Composer({
     </Animated.View>
   );
   const withExpand = (node: ReactNode) => <View style={styles.composerSide}>{node}{expandButton}</View>;
+  const rich = richPreview !== undefined;
   const side = leading ? 'leading' : rich ? 'send' : 'emoji';
   const emojiButton = !rich && (
     <View style={styles.emojiButton}>
@@ -534,7 +535,8 @@ export function Composer({
             {rich
               ? (
                 <Pressable onPress={onExpand} style={inputStyle} onLayout={(event) => onInputLayout(event.nativeEvent.layout.height)}>
-                  <Text style={styles.inputText} numberOfLines={INPUT_MAX_LINES} onLayout={(event) => setMeasuredHeight(event.nativeEvent.layout.height + INPUT_PADDING_Y * 2)}>{text}</Text>
+                  {/* 超出最大高度的部分由外框裁掉；预览里的链接、图片不单独响应，点哪里都是回到全屏编辑 */}
+                  <View pointerEvents="none" onLayout={(event) => setMeasuredHeight(event.nativeEvent.layout.height + INPUT_PADDING_Y * 2)}>{richPreview}</View>
                 </Pressable>
               )
               : (
