@@ -183,12 +183,25 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
     if (p.hasEarlier && !p.loadingEarlier && content - viewport - offset < viewport * EDGE_THRESHOLD) p.onLoadEarlier?.();
   }, []);
 
+  // 各行的高度，定位时按露出的部分摆放要用
+  const rowHeights = useMemo(() => new Map<string, number>(), []);
+  // 键盘、面板弹起时列表整体上移、尺寸不变，视觉顶端 topInset 这一截藏在导航栏后面，
+  // 按露出的部分摆放（居中即露出部分的中间，贴顶即贴露出部分的顶）。
+  // 不用 viewOffset：列表先把偏移截到不小于 0 再减它，靠底的消息会被推出可视区
+  const placement = useCallback((index: number, viewPosition: number) => {
+    const hidden = latest.current.topInset;
+    const { viewport } = metrics.current;
+    const height = rowHeights.get(rowsRef.current[index]?._id as string) ?? 0;
+    if (!hidden || height >= viewport) return viewPosition;
+    return Math.max(0, (viewPosition * (viewport - hidden - height)) / (viewport - height));
+  }, [rowHeights]);
+
   const scrollToIndex = useCallback((index: number) => {
     locatingUntil.current = Date.now() + LOCATE_SETTLE;
     clearTimeout(settleTimer.current);
     settleTimer.current = setTimeout(checkEdges, LOCATE_SETTLE + 50);
     const failures = retries.current;
-    listRef.current?.scrollToIndex({ index, ...attempt.current });
+    listRef.current?.scrollToIndex({ index, ...attempt.current, viewPosition: placement(index, attempt.current.viewPosition) });
     // 失败回调是同步的：次数没增加即这次滚成了。重试过的话用到的高度含估算值，等中间的行渲染完再校正一次
     if (retries.current !== failures) return;
     if (failures === 0) {
@@ -198,10 +211,10 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
     retries.current = 0;
     clearTimeout(correctTimer.current);
     correctTimer.current = setTimeout(() => {
-      listRef.current?.scrollToIndex({ index, ...attempt.current, animated: false });
+      listRef.current?.scrollToIndex({ index, ...attempt.current, viewPosition: placement(index, attempt.current.viewPosition), animated: false });
       requestAnimationFrame(finishLocate);
     }, LOCATE_RETRY_DELAY * 2);
-  }, [checkEdges, finishLocate]);
+  }, [checkEdges, finishLocate, placement]);
 
   const tryPendingTarget = useCallback(() => {
     if (!pendingTarget.current) return;
@@ -313,7 +326,7 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
     // 没有上一条时引擎给的是空对象
     const older = previousMessage?.chat as ChatMessage<T> | undefined;
     return (
-      <RowFrame store={highlight} id={currentMessage.chat.id} color={highlightColor} enter={!!currentMessage.enter}>
+      <RowFrame store={highlight} heights={rowHeights} id={currentMessage.chat.id} color={highlightColor} enter={!!currentMessage.enter}>
         {/* 日期分隔画在行框里，跟着新消息一起顶上来 */}
         {renderDay && (!older || !sameDay(older.createdAt, currentMessage.chat.createdAt)) && renderDay(currentMessage.chat.createdAt)}
         {renderMessage({
@@ -324,7 +337,7 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
         })}
       </RowFrame>
     );
-  }, [highlight, highlightColor, renderMessage, renderDay, currentUserId]);
+  }, [highlight, rowHeights, highlightColor, renderMessage, renderDay, currentUserId]);
 
   return (
     <ChatContext.Provider value={chatContext}>
@@ -363,8 +376,17 @@ function BottomEdge({ store, indicator }: { store: Store<Edges>; indicator: Reac
  * 每一行的外框：跳转定位后目标行闪两下再淡出；enter 的行（只看挂载时）从底部顶上来——
  * 外框高度从 0 长到实际高度，倒置列表底部不动，上面的消息被平滑推上去，像滚到底一样
  */
-function RowFrame({ store, id, color, enter, children }: { store: Store<string | null>; id: string; color: string; enter: boolean; children: ReactNode }) {
+function RowFrame({ store, heights, id, color, enter, children }: {
+  store: Store<string | null>;
+  /** 挂着的行在这里登记自己的高度 */
+  heights: Map<string, number>;
+  id: string; color: string; enter: boolean; children: ReactNode;
+}) {
   const active = useStore(store, (s) => s === id);
+  useEffect(() => () => {
+    heights.delete(id);
+  }, [heights, id]);
+  const onContentLayout = useCallback((e: LayoutChangeEvent) => heights.set(id, e.nativeEvent.layout.height), [heights, id]);
   const opacity = useSharedValue(0);
 
   useEffect(() => {
@@ -400,7 +422,7 @@ function RowFrame({ store, id, color, enter, children }: { store: Store<string |
   const frameStyle = useAnimatedStyle(() => ({ height: height.value < 0 ? 'auto' : height.value }));
 
   const content = (
-    <View>
+    <View onLayout={onContentLayout}>
       {active && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: color }, overlayStyle]} />}
       {children}
     </View>

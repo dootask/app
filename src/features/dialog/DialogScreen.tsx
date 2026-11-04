@@ -137,6 +137,13 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     chatRef.current?.scrollToBottom();
   }, [jumpToLatest]);
   const ai = useDialogAi({ session: session.session, dialog, colors, openMenu: setMenu, onReset: onAiReset });
+  const onQuote = useCallback((id: number) => {
+    jumpTo(id).then((found) => {
+      if (found) chatRef.current?.scrollToMessage(String(id));
+      else showToast({ message: t('定位失败'), type: 'error' });
+    }).catch(failed);
+  }, [jumpTo]);
+
   const { composer, accessory, panel, emojiPanel, panelHeights, sheet: composerSheet, openWordChain, startReply, startEdit, reEdit, replaceText, fillText, getDraft, replyId, quoting } = useDialogComposer({
     session,
     group: isGroup,
@@ -149,6 +156,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       chatRef.current?.scrollToBottom();
     },
     onCompose: ai.openCompose,
+    onLocate: onQuote,
     extras: [
       ...(ai.openCompose ? ['ai' as const] : []),
       // 回复线程里只发回复，AI 会话没有这些入口
@@ -274,13 +282,6 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     () => ({ colors, styles, rowStyles, tones: bubbleTones(colors), group: isGroup, users, handlers, onFailed, onDiscard: discard }),
     [colors, styles, isGroup, users, handlers, onFailed, discard],
   );
-
-  const onQuote = useCallback((id: number) => {
-    jumpTo(id).then((found) => {
-      if (found) chatRef.current?.scrollToMessage(String(id));
-      else showToast({ message: t('定位失败'), type: 'error' });
-    }).catch(failed);
-  }, [jumpTo]);
 
   const openTodoList = useCallback((msg: WebMsg) => {
     setSheet({ kind: 'todo', id: msg.id, counts: msg.todoCount ?? [0, 0] });

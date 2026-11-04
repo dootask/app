@@ -2,13 +2,13 @@ import { Image } from 'expo-image';
 import { BellOff, Check, CirclePlus, CircleX, Code, Keyboard, Mic, Pencil, Reply, Type, X } from 'lucide-react-native';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Keyboard as SystemKeyboard, Pressable, StyleSheet, Text, View, type EmitterSubscription, type TextInputSelectionChangeEvent } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { measureInWindow, useChat } from '../../../../packages/chat-ui/src';
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
-import { radius, spacing, typography, type Colors } from '../../../ui/tokens';
+import { pressed, radius, spacing, typography, type Colors } from '../../../ui/tokens';
 import type { MenuRequest } from '../ActionMenu';
 import { formatBytes } from '../message/MessageBody';
 import type { ReplyInfo, WebMember, WebMentionItem, WebMentionSection, WebMsg } from '../message/types';
@@ -60,7 +60,7 @@ const PICKERS: Record<'library' | 'camera' | 'file', () => Promise<LocalFile[]>>
  * 会话页输入栏：内容（文字 + @成员）、草稿、@ 候选、回复与编辑、长按发送键的发送方式菜单、加号面板（发送图片视频文件）、按住说话
  * composer 放进 ChatView 的输入栏，accessory 放进紧贴输入栏上方的浮层，panel 为加号面板
  */
-export function useDialogComposer({ session, group, colors, styles, openMenu, onSent, onCompose, extras, onCall, onMeeting, peerId, enterSend, botCommands }: {
+export function useDialogComposer({ session, group, colors, styles, openMenu, onSent, onCompose, onLocate, extras, onCall, onMeeting, peerId, enterSend, botCommands }: {
   session: DialogSession;
   group: boolean;
   colors: Colors;
@@ -69,6 +69,8 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
   onSent: () => void;
   /** 加号面板的 AI 生成 */
   onCompose?: () => void;
+  /** 点回复、编辑条：定位到原消息 */
+  onLocate: (id: number) => void;
   /** 加号面板里按会话类型才有的入口 */
   extras: MoreExtra[];
   onCall: () => void;
@@ -359,24 +361,21 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
     });
   }, [openMenu, submit]);
 
-  let top: ReactNode = null;
-  let modeTitle = '';
-  if (mode) {
-    const title = mode.kind === 'edit'
-      ? t('编辑消息')
-      : t('回复 (*)', mode.reply.userid === -1 ? mode.reply.name || t('AI 助手') : users[mode.reply.userid]?.nickname ?? '');
-    modeTitle = title;
-    top = (
-      <ModeBar
-        icon={mode.kind === 'edit' ? Pencil : Reply}
-        title={title}
-        text={mode.kind === 'edit' ? mode.text : mode.reply.text}
-        thumb={mode.kind === 'reply' ? mode.reply.thumb : undefined}
-        colors={colors}
-        onClose={cancelMode}
-      />
-    );
-  }
+  const modeTitle = !mode ? '' : mode.kind === 'edit'
+    ? t('编辑消息')
+    : t('回复 (*)', mode.reply.userid === -1 ? mode.reply.name || t('AI 助手') : users[mode.reply.userid]?.nickname ?? '');
+  // 只随模式变：收起动画期间留着的是同一个条，输入时不跟着重建
+  const modeBar = useMemo(() => mode && (
+    <ModeBar
+      icon={mode.kind === 'edit' ? Pencil : Reply}
+      title={modeTitle}
+      text={mode.kind === 'edit' ? mode.text : mode.reply.text}
+      thumb={mode.kind === 'reply' ? mode.reply.thumb : undefined}
+      colors={colors}
+      onPress={() => onLocate(mode.kind === 'edit' ? mode.id : mode.reply.id)}
+      onClose={cancelMode}
+    />
+  ), [mode, modeTitle, colors, cancelMode, onLocate]);
 
   const composer = (
     <ComposerInput
@@ -390,7 +389,7 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
       trailing={mode?.kind === 'edit' ? undefined : <MoreButton voiceMode={voiceMode} colors={colors} />}
       voiceBar={voiceMode ? voice.bar : undefined}
       onLeaveVoice={() => setVoiceAt(null)}
-      top={<>{top}<FocusInput token={focusToken} /></>}
+      top={<><Collapse>{modeBar}</Collapse><FocusInput token={focusToken} /></>}
       editing={mode?.kind === 'edit'}
       sendRef={sendRef}
       onSendMenu={openSendMenu}
@@ -622,30 +621,71 @@ function FocusInput({ token }: { token: number }) {
   return null;
 }
 
+const COLLAPSE_TIMING = { duration: 200, easing: Easing.out(Easing.cubic) };
+
 /**
- * 输入栏上方的回复、编辑条。只淡入不淡出：输入栏在它移除的同一帧就变矮，
- * 淡出时它脱离布局留在原处，会叠在输入区背景上闪一下
+ * 输入栏上方的条：出现时高度从 0 长到实际高度、取消时缩回 0（UI 线程，随高度淡入淡出），
+ * 输入栏与上面的列表跟着逐帧变高变矮。收起期间留着收起前的内容，缩完再撤掉
  */
-function ModeBar({ icon, title, text, thumb, colors, onClose }: {
-  icon: typeof Reply; title: string; text: string; thumb?: string; colors: Colors; onClose: () => void;
-}) {
+function Collapse({ children }: { children: ReactNode }) {
+  const [shown, setShown] = useState(children);
+  if (children && children !== shown) setShown(children);
+  const open = !!children;
+  const [contentHeight, setContentHeight] = useState(0);
+  const height = useSharedValue(0);
+
+  useEffect(() => {
+    if (!open) {
+      height.set(withTiming(0, COLLAPSE_TIMING, (done) => {
+        if (done) runOnJS(setShown)(null);
+      }));
+    } else if (contentHeight > 0) {
+      height.set(withTiming(contentHeight, COLLAPSE_TIMING));
+    }
+  }, [open, contentHeight, height]);
+
+  const style = useAnimatedStyle(() => ({
+    height: height.value,
+    opacity: contentHeight > 0 ? Math.min(1, height.value / contentHeight) : 0,
+  }));
+
+  if (!shown) return null;
   return (
-    <Animated.View entering={FadeIn.duration(150)} style={barStyles.bar}>
-      <Icon icon={icon} color={colors.primaryText} size={20} />
-      <View style={[barStyles.text, { borderLeftColor: colors.primary }]}>
-        <Text style={[typography.footnote, barStyles.title, { color: colors.primaryText }]} numberOfLines={1}>{title}</Text>
-        <Text style={[typography.footnote, { color: colors.text2 }]} numberOfLines={1}>{text}</Text>
+    <Animated.View style={[barStyles.collapse, style]}>
+      <View style={barStyles.collapseContent} onLayout={(event) => setContentHeight(event.nativeEvent.layout.height)}>
+        {shown}
       </View>
-      {!!thumb && <Image source={thumb} style={barStyles.thumb} contentFit="cover" recyclingKey={thumb} />}
-      <Pressable onPress={onClose} hitSlop={spacing.sm} style={barStyles.close}>
-        {({ pressed: down }) => <Icon icon={X} color={down ? colors.text4 : colors.text3} size={20} />}
-      </Pressable>
     </Animated.View>
   );
 }
 
+/** 输入栏上方的回复、编辑条：点内容定位到原消息 */
+function ModeBar({ icon, title, text, thumb, colors, onPress, onClose }: {
+  icon: typeof Reply; title: string; text: string; thumb?: string; colors: Colors; onPress: () => void; onClose: () => void;
+}) {
+  return (
+    <View style={barStyles.bar}>
+      <Pressable onPress={onPress} style={({ pressed: down }) => [barStyles.main, down && barStyles.pressed]}>
+        <Icon icon={icon} color={colors.primaryText} size={20} />
+        <View style={[barStyles.text, { borderLeftColor: colors.primary }]}>
+          <Text style={[typography.footnote, barStyles.title, { color: colors.primaryText }]} numberOfLines={1}>{title}</Text>
+          <Text style={[typography.footnote, { color: colors.text2 }]} numberOfLines={1}>{text}</Text>
+        </View>
+        {!!thumb && <Image source={thumb} style={barStyles.thumb} contentFit="cover" recyclingKey={thumb} />}
+      </Pressable>
+      <Pressable onPress={onClose} hitSlop={spacing.sm} style={barStyles.close}>
+        {({ pressed: down }) => <Icon icon={X} color={down ? colors.text4 : colors.text3} size={20} />}
+      </Pressable>
+    </View>
+  );
+}
+
 const barStyles = StyleSheet.create({
+  collapse: { overflow: 'hidden' },
+  collapseContent: { position: 'absolute', left: 0, right: 0, top: 0 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.lg, paddingRight: spacing.md, paddingTop: spacing.sm },
+  main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  pressed: { opacity: pressed.iconOpacity },
   text: { flex: 1, borderLeftWidth: 2, paddingLeft: spacing.sm },
   title: { fontWeight: '600' },
   thumb: { width: 36, height: 36, borderRadius: radius.bubbleTight },
