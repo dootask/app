@@ -4,7 +4,7 @@ import {
   Brain, Check, ChevronDown, ChevronRight, Circle, CircleAlert, CircleCheck, CircleDashed, CircleDot, CircleStop, CircleX, Folder,
   ShieldAlert, Square, SquareCheck, Wrench,
 } from 'lucide-react-native';
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
@@ -173,12 +173,39 @@ function ProcessGroup({ block, ctx }: { block: Extract<AiBlock, { t: 'process' }
         <Text style={[typography.footnote, styles.flex, { color: tone.muted }]} numberOfLines={1}>{title}</Text>
         <Icon icon={open ? ChevronDown : ChevronRight} color={tone.muted} size={16} />
       </Pressable>
-      {open && (
-        <View style={styles.groupRows}>
-          {block.items.map((row) => <ProcessRow key={row.key} row={row} ctx={ctx} />)}
-        </View>
-      )}
+      {open && <ProcessRows items={block.items} live={block.live} ctx={ctx} />}
     </View>
+  );
+}
+
+/** 停在底部的判定余量 */
+const AT_END_SLOP = 8;
+
+/**
+ * 执行过程的各行：超过最大高度时框内滚动（与网页一致）。
+ * 打开时停在最新一行；进行中新增行时，停在底部就跟着到底，往上翻着看时不打扰
+ */
+function ProcessRows({ items, live, ctx }: { items: AiRow[]; live: boolean; ctx: Ctx }) {
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const atEnd = useRef(true);
+  const shown = useRef(false);
+  return (
+    <ScrollView
+      ref={scrollRef}
+      style={styles.groupScroll}
+      contentContainerStyle={styles.groupRows}
+      nestedScrollEnabled
+      scrollEventThrottle={32}
+      onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+        atEnd.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - AT_END_SLOP;
+      }}
+      onContentSizeChange={() => {
+        if (!shown.current || (live && atEnd.current)) scrollRef.current?.scrollToEnd({ animated: false });
+        shown.current = true;
+      }}
+    >
+      {items.map((row) => <ProcessRow key={row.key} row={row} ctx={ctx} />)}
+    </ScrollView>
   );
 }
 
@@ -569,6 +596,7 @@ const styles = StyleSheet.create({
   stop: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, height: 24, borderRadius: radius.pill, paddingHorizontal: spacing.sm },
   group: { borderRadius: radius.block, overflow: 'hidden', minWidth: CARD_MIN_WIDTH },
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 36, paddingHorizontal: spacing.md },
+  groupScroll: { maxHeight: 240 },
   groupRows: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm, gap: 2 },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, paddingVertical: 4 },
   rowDetail: { paddingLeft: 22, paddingBottom: spacing.xs, gap: spacing.xs },
