@@ -4,7 +4,7 @@ import { AtSign, ChevronDown, ChevronLeft, Keyboard, Maximize2, Reply, Send, Smi
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type TextInputProps } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatInput, useChat, type MessageRenderInfo, type ScrollToBottomInfo } from '../../../packages/chat-ui/src';
@@ -427,16 +427,22 @@ export function InputBlockBar({ text, colors, styles }: { text: string; colors: 
  * 输入栏：表情面板开关 + 输入框 + 尾部按钮；有内容时尾部为发送，没有内容时为 trailing（如加号面板），未提供则为禁用的发送
  * top：输入框上方的条（回复、编辑）；inputContent：输入框里的分段文字（高亮 mention），提供时代替 text 显示
  */
-/** 输入框超过一行（内容高度超过单行）时显示展开到全屏编辑的按钮 */
-const MULTILINE_HEIGHT = 40;
-/** 输入框最高多少，超出后框内滚动 */
-const INPUT_MAX_HEIGHT = 120;
 const INPUT_PADDING_Y = 7;
+/** 输入框最多显示几行，超出后框内滚动 */
+const INPUT_MAX_LINES = 8;
+const INPUT_MAX_HEIGHT = INPUT_PADDING_Y * 2 + (typography.body.lineHeight ?? 0) * INPUT_MAX_LINES;
+/**
+ * 内容超过两行（三行起）时显示展开到全屏编辑的按钮：放在输入框外、左列（麦克风）或右列（表情）的上方空处。
+ * 按含上下内边距的高度比（输入框量出的内容高度含内边距）
+ */
+const EXPAND_MIN_HEIGHT = INPUT_PADDING_Y * 2 + (typography.body.lineHeight ?? 0) * 2.5;
 /**
  * iOS 输入框按行高排字时，行高比字体多出的空白（22 - 16 号字的 19.1）全加在文字上方，
  * 输入框不像 Text 那样补基线，文字和占位文字都偏下半个差值；输入框（不含只读预览的 Text）上下内边距错开这么多抵掉
  */
 const INPUT_TEXT_SHIFT = Platform.OS === 'ios' ? 1.5 : 0;
+/** 输入框长高、变矮时外框跟过去的动画：与新消息行长出来同一时长，发送时两者同起同停 */
+const INPUT_RESIZE_TIMING = { duration: 280, easing: Easing.out(Easing.cubic) };
 /** 单行输入栏的高度（输入框一行 + 上下内边距），下拉收键盘从这里开始带动键盘 */
 export const COMPOSER_ROW_HEIGHT = size.touch + spacing.xs * 2;
 
@@ -465,75 +471,96 @@ export function Composer({
   const [measuredHeight, setMeasuredHeight] = useState(0);
   // 清空后（发送、删光）按一行算：iOS 禁止滚动时输入框量出的高度不会跟着变小，框会停在清空前的高度
   const contentHeight = text ? measuredHeight : 0;
-  const tall = contentHeight > MULTILINE_HEIGHT;
-  const expand = !voice && !!onExpand && (rich || tall);
-  const inputStyle = [styles.input, styles.inputInBox, !text && styles.inputEmpty, expand && styles.inputExpandable, voice && styles.inputHidden];
+  const expand = !voice && !!onExpand && contentHeight > EXPAND_MIN_HEIGHT;
+  const inputStyle = [styles.input, styles.inputInFrame, !text && styles.inputEmpty];
+  // 输入框本身照常立即长高、变矮（iOS 逐帧改输入框高度会触发重排与滚到光标，文字跳动），
+  // 底色与圆角画在外框上，外框高度动画跟过去；外框裁掉超出部分，长高时新的一行从下面露出来。
+  // 输入框在框内绝对定位，高度只由内容定，不受外框当前高度限制（否则排版时被压到外框高度，永远长不高）；首次量到前按一行高
+  const frameHeight = useSharedValue(-1);
+  const frameStyle = useAnimatedStyle(() => ({ height: frameHeight.value < 0 ? 36 : frameHeight.value }));
+  const onInputLayout = (height: number) => frameHeight.set(frameHeight.get() < 0 ? height : withTiming(height, INPUT_RESIZE_TIMING));
+  // 全屏按钮放在左列（有麦克风时）或右列（编辑时放表情上方，带格式时没有表情就放发送上方）；淡入，不够三行时立即撤掉
+  const expandButton = expand && (
+    <Animated.View entering={FadeIn.duration(120)} style={styles.expandSlot}>
+      <Pressable onPress={onExpand} hitSlop={spacing.xs} accessibilityLabel={t('全屏编辑')}>
+        {({ pressed: down }) => (
+          <View style={[styles.expandButton, down && { opacity: pressed.iconOpacity }]}>
+            <Icon icon={Maximize2} color={colors.text2} size={14} />
+          </View>
+        )}
+      </Pressable>
+    </Animated.View>
+  );
+  const withExpand = (node: ReactNode) => <View style={styles.composerSide}>{node}{expandButton}</View>;
+  const side = leading ? 'leading' : rich ? 'send' : 'emoji';
+  const emojiButton = !rich && (
+    <View style={styles.emojiButton}>
+      <IconButton
+        compact
+        icon={emojiOpen ? Keyboard : Smile}
+        color={colors.text2}
+        onPress={() => {
+          onLeaveVoice?.();
+          controller.togglePanel('emoji');
+        }}
+      />
+    </View>
+  );
+  const sendSwap = (
+    <Swap swapKey={canSend || !trailing ? 'send' : 'trailing'}>
+      {canSend || !trailing
+        ? (
+          <IconButton
+            compact
+            ref={sendRef}
+            icon={sendIcon}
+            color={canSend ? colors.primaryText : colors.text4}
+            disabled={!canSend}
+            onPress={onSend}
+            onLongPress={onLongPressSend}
+          />
+        )
+        : trailing}
+    </Swap>
+  );
   return (
     <View style={styles.composer}>
       {top}
       <View style={styles.composerRow}>
-        {leading}
+        {leading && withExpand(leading)}
         <View style={[styles.inputBox, !leading && styles.inputBoxRich]}>
           {voiceBar}
-          {rich
-            ? (
-              <Pressable onPress={onExpand} style={inputStyle}>
-                <Text style={styles.inputText} numberOfLines={4}>{text}</Text>
-              </Pressable>
-            )
-            : (
-              <ChatInput
-                style={[inputStyle, styles.inputTextShift]}
-                value={inputContent ? undefined : text}
-                onChangeText={onChangeText}
-                onSelectionChange={onSelectionChange}
-                onContentSizeChange={(event) => setMeasuredHeight(event.nativeEvent.contentSize.height)}
-                // iOS 的多行输入框可滚动时，换行会先把内容往上滚一行、下一帧才长高，输入区上方闪出一截空白；
-                // 没到最高前关掉滚动，框只长高不滚动
-                scrollEnabled={contentHeight + INPUT_PADDING_Y * 2 >= INPUT_MAX_HEIGHT}
-                selection={selection}
-                multiline
-                {...(enterSend ? { submitBehavior: 'submit', returnKeyType: 'send', onSubmitEditing: onSend } as const : null)}
-                placeholder={t('输入消息...')}
-                placeholderTextColor={colors.text4}
-              >
-                {inputContent}
-              </ChatInput>
-            )}
-          {expand && (
-            <Pressable onPress={onExpand} hitSlop={spacing.xs} accessibilityLabel={t('全屏编辑')} style={styles.inputExpand}>
-              {({ pressed: down }) => <Icon icon={Maximize2} color={down ? colors.text4 : colors.text3} size={16} />}
-            </Pressable>
-          )}
+          <Animated.View style={[styles.inputFrame, frameStyle, voice && styles.inputHidden]}>
+            {rich
+              ? (
+                <Pressable onPress={onExpand} style={inputStyle} onLayout={(event) => onInputLayout(event.nativeEvent.layout.height)}>
+                  <Text style={styles.inputText} numberOfLines={INPUT_MAX_LINES} onLayout={(event) => setMeasuredHeight(event.nativeEvent.layout.height + INPUT_PADDING_Y * 2)}>{text}</Text>
+                </Pressable>
+              )
+              : (
+                <ChatInput
+                  style={[inputStyle, styles.inputText, styles.inputTextShift]}
+                  onLayout={(event) => onInputLayout(event.nativeEvent.layout.height)}
+                  value={inputContent ? undefined : text}
+                  onChangeText={onChangeText}
+                  onSelectionChange={onSelectionChange}
+                  onContentSizeChange={(event) => setMeasuredHeight(event.nativeEvent.contentSize.height)}
+                  // iOS 的多行输入框可滚动时，换行会先把内容往上滚一行、下一帧才长高，输入区上方闪出一截空白；
+                  // 没到最高前关掉滚动，框只长高不滚动
+                  scrollEnabled={contentHeight >= INPUT_MAX_HEIGHT}
+                  selection={selection}
+                  multiline
+                  {...(enterSend ? { submitBehavior: 'submit', returnKeyType: 'send', onSubmitEditing: onSend } as const : null)}
+                  placeholder={t('输入消息...')}
+                  placeholderTextColor={colors.text4}
+                >
+                  {inputContent}
+                </ChatInput>
+              )}
+          </Animated.View>
         </View>
-        {!rich && (
-          <View style={styles.emojiButton}>
-            <IconButton
-              compact
-              icon={emojiOpen ? Keyboard : Smile}
-              color={colors.text2}
-              onPress={() => {
-                onLeaveVoice?.();
-                controller.togglePanel('emoji');
-              }}
-            />
-          </View>
-        )}
-        <Swap swapKey={canSend || !trailing ? 'send' : 'trailing'}>
-          {canSend || !trailing
-            ? (
-              <IconButton
-                compact
-                ref={sendRef}
-                icon={sendIcon}
-                color={canSend ? colors.primaryText : colors.text4}
-                disabled={!canSend}
-                onPress={onSend}
-                onLongPress={onLongPressSend}
-              />
-            )
-            : trailing}
-        </Swap>
+        {emojiButton && (side === 'emoji' ? withExpand(emojiButton) : emojiButton)}
+        {side === 'send' ? withExpand(sendSwap) : sendSwap}
       </View>
     </View>
   );
@@ -612,22 +639,24 @@ export function createChatStyles(c: Colors) {
     composerRow: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
     /** 表情与右侧的更多 / 发送之间多留 2 */
     emojiButton: { marginRight: 2 },
-    input: {
-      ...typography.body, color: c.text, flex: 1, minHeight: 36, maxHeight: INPUT_MAX_HEIGHT, marginVertical: (size.touch - 36) / 2,
-      backgroundColor: c.fill, borderRadius: radius.block, paddingHorizontal: spacing.md, paddingTop: INPUT_PADDING_Y, paddingBottom: INPUT_PADDING_Y,
-    },
+    input: { minHeight: 36, maxHeight: INPUT_MAX_HEIGHT, paddingHorizontal: spacing.md, paddingTop: INPUT_PADDING_Y, paddingBottom: INPUT_PADDING_Y },
+    /** 输入框的底色与圆角：高度动画跟随输入框 */
+    inputFrame: { marginVertical: (size.touch - 36) / 2, backgroundColor: c.fill, borderRadius: radius.block, overflow: 'hidden' },
+    inputInFrame: { position: 'absolute', top: 0, left: 0, right: 0 },
     inputBox: { flex: 1, marginLeft: spacing.xs, marginRight: spacing.sm },
     /** 左侧没有按钮时（编辑消息），与左边留出间距 */
     inputBoxRich: { marginLeft: spacing.sm },
-    inputInBox: { flex: 0 },
     inputTextShift: { paddingTop: INPUT_PADDING_Y - INPUT_TEXT_SHIFT, paddingBottom: INPUT_PADDING_Y + INPUT_TEXT_SHIFT },
     /** 没有文字时固定一行高 */
     inputEmpty: { height: 36 },
     /** 语音模式下输入框不卸载，保留文字、@ 与输入框引用 */
     inputHidden: { display: 'none' },
-    inputExpandable: { paddingRight: spacing.md + 20 },
     inputText: { ...typography.body, color: c.text },
-    inputExpand: { position: 'absolute', top: (size.touch - 36) / 2 + 2, right: 2, width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
+    /** 输入栏左右两列：按钮贴底，三行起全屏按钮浮在上方空处 */
+    composerSide: { alignSelf: 'stretch', justifyContent: 'flex-end' },
+    /** 与输入框顶端对齐、在列内水平居中 */
+    expandSlot: { position: 'absolute', top: (size.touch - 36) / 2, left: 0, right: 0, alignItems: 'center' },
+    expandButton: { width: 24, height: 24, borderRadius: 12, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' },
     panel: { flex: 1, backgroundColor: c.surface },
     toBottom: {
       width: 40, height: 40, borderRadius: 20, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center',
