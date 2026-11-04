@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react-native';
 import { Check, Plus } from 'lucide-react-native';
 import { Fragment, useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { useKeyboardState } from 'react-native-keyboard-controller';
+import { KeyboardEvents, OverKeyboardView } from 'react-native-keyboard-controller';
 import Animated, { Easing, interpolate, runOnJS, useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -85,8 +85,6 @@ export function ActionMenu({ request, colors, blurTarget, onClose }: {
   const { themeName } = useAppTheme();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  // 键盘盖在页面之上：菜单只能放在键盘以上
-  const keyboardHeight = useKeyboardState((state) => (state.isVisible ? state.height : 0));
   const rootRef = useRef<ComponentRef<typeof View>>(null);
   const [rootY, setRootY] = useState<number | null>(null);
   /** 表情条点了「更多」：菜单换成全部表情 */
@@ -111,17 +109,21 @@ export function ActionMenu({ request, colors, blurTarget, onClose }: {
   }, [progress, finish]);
 
   useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      close();
-      return true;
-    });
-    return () => sub.remove();
+    const subs = [
+      BackHandler.addEventListener('hardwareBackPress', () => {
+        close();
+        return true;
+      }),
+      // 键盘弹着时 Android 返回键先被输入法拿去收键盘：菜单盖在键盘上面，跟着一起收
+      KeyboardEvents.addListener('keyboardWillHide', () => close()),
+    ];
+    return () => subs.forEach((sub) => sub.remove());
   }, [close]);
 
   const { anchor, groups, reactions } = request;
   const top = anchor.y - (rootY ?? 0);
   const minTop = insets.top + MARGIN;
-  const maxBottom = screenHeight - Math.max(insets.bottom, keyboardHeight) - MARGIN;
+  const maxBottom = screenHeight - insets.bottom - MARGIN;
   const above = reactions ? BAR_HEIGHT + GAP : 0;
 
   const gridWidth = Math.min(GRID_COLUMNS * EMOJI_CELL + BAR_PAD * 2, screenWidth - MARGIN * 2);
@@ -192,81 +194,84 @@ export function ActionMenu({ request, colors, blurTarget, onClose }: {
   // 浅色下与白色消息气泡、深色下与深色背景都容易混在一起：阴影之外再描一圈细边（画在里层，不占内容高度）
   const menuBorder = { borderColor: colors.separator };
 
+  // 画在键盘之上且不收起键盘（像 Telegram）：整屏都可用，选完回复、编辑等可以接着打字
   return (
-    <View
-      ref={rootRef}
-      style={StyleSheet.absoluteFill}
-      onLayout={() => rootRef.current?.measureInWindow((_x, y) => setRootY(y))}
-    >
-      {request.preview && (
-        <AnimatedBlurView
-          pointerEvents="none"
-          style={StyleSheet.absoluteFill}
-          tint={themeName === 'dark' ? 'dark' : 'light'}
-          blurTarget={blurTarget}
-          blurMethod="dimezisBlurViewSdk31Plus"
-          animatedProps={blurProps}
-        />
-      )}
-      <Animated.View style={[StyleSheet.absoluteFill, request.preview ? { backgroundColor: colors.menuScrim } : null, scrimStyle]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => close()} />
-      </Animated.View>
-      {rootY !== null && (
-        <>
-          {request.preview && (
-            <Animated.View pointerEvents="none" style={[styles.preview, { top: top + shift, transformOrigin: `${horizontal} bottom` }, previewStyle]}>
-              {request.preview}
-            </Animated.View>
-          )}
-          {reactions && (
-            <Animated.View style={[styles.bar, card, side(barWidth), { top: barTop, width: barWidth, transformOrigin: `${horizontal} bottom` }, popStyle]}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.barContent}>
-                {reactions.emojis.map(emojiCell)}
-              </ScrollView>
-              <Pressable onPress={showAll} hitSlop={4} style={({ pressed: down }) => [styles.emojiCell, down && { opacity: pressed.iconOpacity }]}>
-                <View style={[styles.emojiHit, { backgroundColor: colors.fill }]}>
-                  <Icon icon={Plus} color={colors.text2} size={20} />
-                </View>
-              </Pressable>
-            </Animated.View>
-          )}
-          {allEmojis ? (
-            <View style={[styles.menu, card, side(gridWidth), { top: menuTop, width: gridWidth, height: menuHeight }]}>
-              <ScrollView style={[styles.menuScroll, menuBorder]} contentContainerStyle={styles.grid}>
-                {EMOJIS.map(emojiCell)}
-              </ScrollView>
-            </View>
-          ) : (
-            // 阴影画在外层：滚动视图会裁掉超出自身的部分，阴影放在它上面 iOS 上看不到
-            <Animated.View style={[styles.menu, card, side(MENU_WIDTH), { top: menuTop, width: MENU_WIDTH, height: menuHeight, transformOrigin: menuOrigin }, popStyle]}>
-              <ScrollView style={[styles.menuScroll, menuBorder]} scrollEnabled={menuHeight < contentHeight} showsVerticalScrollIndicator={false}>
-                {groups.map((group, groupIndex) => (
-                  <Fragment key={group[0]?.key ?? groupIndex}>
-                    {groupIndex > 0 && <View style={{ height: DIVIDER, backgroundColor: colors.separator }} />}
-                    <View style={styles.group}>
-                      {group.map((item) => (
-                        <Pressable
-                          key={item.key}
-                          onPress={() => select(item)}
-                          style={({ pressed: down }) => [styles.item, down && { backgroundColor: colors.fillPressed }]}
-                        >
-                          {!!item.dot && <View style={[styles.dot, { backgroundColor: item.dot }]} />}
-                          <Text style={[typography.callout, { flex: 1, color: item.danger ? colors.danger : colors.text }]} numberOfLines={1}>
-                            {item.label}
-                          </Text>
-                          {item.checked && <Icon icon={Check} color={colors.primaryText} size={20} />}
-                          {!!item.icon && <Icon icon={item.icon} color={item.danger ? colors.danger : colors.text2} size={20} />}
-                        </Pressable>
-                      ))}
-                    </View>
-                  </Fragment>
-                ))}
-              </ScrollView>
-            </Animated.View>
-          )}
-        </>
-      )}
-    </View>
+    <OverKeyboardView visible>
+      <View
+        ref={rootRef}
+        style={StyleSheet.absoluteFill}
+        onLayout={() => rootRef.current?.measureInWindow((_x, y) => setRootY(y))}
+      >
+        {request.preview && (
+          <AnimatedBlurView
+            pointerEvents="none"
+            style={StyleSheet.absoluteFill}
+            tint={themeName === 'dark' ? 'dark' : 'light'}
+            blurTarget={blurTarget}
+            blurMethod="dimezisBlurViewSdk31Plus"
+            animatedProps={blurProps}
+          />
+        )}
+        <Animated.View style={[StyleSheet.absoluteFill, request.preview ? { backgroundColor: colors.menuScrim } : null, scrimStyle]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => close()} />
+        </Animated.View>
+        {rootY !== null && (
+          <>
+            {request.preview && (
+              <Animated.View pointerEvents="none" style={[styles.preview, { top: top + shift, transformOrigin: `${horizontal} bottom` }, previewStyle]}>
+                {request.preview}
+              </Animated.View>
+            )}
+            {reactions && (
+              <Animated.View style={[styles.bar, card, side(barWidth), { top: barTop, width: barWidth, transformOrigin: `${horizontal} bottom` }, popStyle]}>
+                <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.barContent}>
+                  {reactions.emojis.map(emojiCell)}
+                </ScrollView>
+                <Pressable onPress={showAll} hitSlop={4} style={({ pressed: down }) => [styles.emojiCell, down && { opacity: pressed.iconOpacity }]}>
+                  <View style={[styles.emojiHit, { backgroundColor: colors.fill }]}>
+                    <Icon icon={Plus} color={colors.text2} size={20} />
+                  </View>
+                </Pressable>
+              </Animated.View>
+            )}
+            {allEmojis ? (
+              <View style={[styles.menu, card, side(gridWidth), { top: menuTop, width: gridWidth, height: menuHeight }]}>
+                <ScrollView style={[styles.menuScroll, menuBorder]} keyboardShouldPersistTaps="always" contentContainerStyle={styles.grid}>
+                  {EMOJIS.map(emojiCell)}
+                </ScrollView>
+              </View>
+            ) : (
+              // 阴影画在外层：滚动视图会裁掉超出自身的部分，阴影放在它上面 iOS 上看不到
+              <Animated.View style={[styles.menu, card, side(MENU_WIDTH), { top: menuTop, width: MENU_WIDTH, height: menuHeight, transformOrigin: menuOrigin }, popStyle]}>
+                <ScrollView style={[styles.menuScroll, menuBorder]} keyboardShouldPersistTaps="always" scrollEnabled={menuHeight < contentHeight} showsVerticalScrollIndicator={false}>
+                  {groups.map((group, groupIndex) => (
+                    <Fragment key={group[0]?.key ?? groupIndex}>
+                      {groupIndex > 0 && <View style={{ height: DIVIDER, backgroundColor: colors.separator }} />}
+                      <View style={styles.group}>
+                        {group.map((item) => (
+                          <Pressable
+                            key={item.key}
+                            onPress={() => select(item)}
+                            style={({ pressed: down }) => [styles.item, down && { backgroundColor: colors.fillPressed }]}
+                          >
+                            {!!item.dot && <View style={[styles.dot, { backgroundColor: item.dot }]} />}
+                            <Text style={[typography.callout, { flex: 1, color: item.danger ? colors.danger : colors.text }]} numberOfLines={1}>
+                              {item.label}
+                            </Text>
+                            {item.checked && <Icon icon={Check} color={colors.primaryText} size={20} />}
+                            {!!item.icon && <Icon icon={item.icon} color={item.danger ? colors.danger : colors.text2} size={20} />}
+                          </Pressable>
+                        ))}
+                      </View>
+                    </Fragment>
+                  ))}
+                </ScrollView>
+              </Animated.View>
+            )}
+          </>
+        )}
+      </View>
+    </OverKeyboardView>
   );
 }
 
