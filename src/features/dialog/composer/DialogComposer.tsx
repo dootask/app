@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { BellOff, Check, CirclePlus, CircleX, Code, Keyboard, Mic, Pencil, Reply, Type, X } from 'lucide-react-native';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Keyboard as SystemKeyboard, Pressable, StyleSheet, Text, View, type EmitterSubscription, type TextInputSelectionChangeEvent } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { measureInWindow, useChat } from '../../../../packages/chat-ui/src';
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
@@ -622,12 +622,15 @@ function FocusInput({ token }: { token: number }) {
   return null;
 }
 
-/** 输入栏上方的回复、编辑条 */
+/**
+ * 输入栏上方的回复、编辑条。只淡入不淡出：输入栏在它移除的同一帧就变矮，
+ * 淡出时它脱离布局留在原处，会叠在输入区背景上闪一下
+ */
 function ModeBar({ icon, title, text, thumb, colors, onClose }: {
   icon: typeof Reply; title: string; text: string; thumb?: string; colors: Colors; onClose: () => void;
 }) {
   return (
-    <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={barStyles.bar}>
+    <Animated.View entering={FadeIn.duration(150)} style={barStyles.bar}>
       <Icon icon={icon} color={colors.primaryText} size={20} />
       <View style={[barStyles.text, { borderLeftColor: colors.primary }]}>
         <Text style={[typography.footnote, barStyles.title, { color: colors.primaryText }]} numberOfLines={1}>{title}</Text>
