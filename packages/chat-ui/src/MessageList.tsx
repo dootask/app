@@ -37,11 +37,14 @@ const ENTER_MAX = 3;
 const ENTER_TIMING = { duration: 280, easing: Easing.out(Easing.cubic) };
 const NONE: ReadonlySet<string> = new Set();
 
-/** 底部新到的几条：只在原来最新那条前面多出几条时算，发送成功换成正式消息（id 变了、没有多出）不算 */
+const keyOf = (message: ChatMessage<unknown>) => message.key ?? message.id;
+
+/** 底部新到的几条（按行键）：只在原来最新那条前面多出几条时算 */
 function newAtBottom<T>(prev: readonly ChatMessage<T>[], next: readonly ChatMessage<T>[]): ReadonlySet<string> {
   if (prev.length === 0) return NONE;
-  const count = next.findIndex((message) => message.id === prev[0].id);
-  return count > 0 && count <= ENTER_MAX ? new Set(next.slice(0, count).map((message) => message.id)) : NONE;
+  const newest = keyOf(prev[0]);
+  const count = next.findIndex((message) => keyOf(message) === newest);
+  return count > 0 && count <= ENTER_MAX ? new Set(next.slice(0, count).map(keyOf)) : NONE;
 }
 
 // kesha 内部组件从 ChatContext 取主题，只需要把列表底色置为透明，背景由使用方决定
@@ -65,10 +68,10 @@ function sameDay(a: number, b: number) {
 
 function toRow<T>(message: ChatMessage<T>, enter: boolean): Row<T> {
   // 只有新到的那一次带 enter，之后换回缓存的行（行框只看挂载时，不会重挂）
-  if (enter) return { _id: message.id, text: '', createdAt: message.createdAt, user: { _id: message.authorId }, chat: message, enter };
+  if (enter) return { _id: keyOf(message), text: '', createdAt: message.createdAt, user: { _id: message.authorId }, chat: message, enter };
   let row = rowCache.get(message) as Row<T> | undefined;
   if (!row) {
-    row = { _id: message.id, text: '', createdAt: message.createdAt, user: { _id: message.authorId }, chat: message };
+    row = { _id: keyOf(message), text: '', createdAt: message.createdAt, user: { _id: message.authorId }, chat: message };
     rowCache.set(message, row);
   }
   return row;
@@ -141,7 +144,7 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
     setShown({ messages, entering: following && !holdPosition && !hasNewer ? newAtBottom(shown.messages, messages) : NONE });
   }
   const { entering } = shown;
-  const rows = useMemo(() => messages.map((message) => toRow(message, entering.has(message.id))), [messages, entering]);
+  const rows = useMemo(() => messages.map((message) => toRow(message, entering.has(keyOf(message)))), [messages, entering]);
   const rowsRef = useRef(rows);
   useLayoutEffect(() => {
     rowsRef.current = rows;
@@ -191,7 +194,7 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
   const placement = useCallback((index: number, viewPosition: number) => {
     const hidden = latest.current.topInset;
     const { viewport } = metrics.current;
-    const height = rowHeights.get(rowsRef.current[index]?._id as string) ?? 0;
+    const height = rowHeights.get(rowsRef.current[index]?.chat.id as string) ?? 0;
     if (!hidden || height >= viewport) return viewPosition;
     return Math.max(0, (viewPosition * (viewport - hidden - height)) / (viewport - height));
   }, [rowHeights]);
@@ -219,7 +222,7 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
   const tryPendingTarget = useCallback(() => {
     if (!pendingTarget.current) return;
     const { id, options: { animated = true, highlight: flash = true, above } } = pendingTarget.current;
-    const index = rowsRef.current.findIndex((r) => r._id === id);
+    const index = rowsRef.current.findIndex((r) => r.chat.id === id);
     if (index < 0) return;
     pendingTarget.current = null;
     retries.current = 0;
@@ -261,7 +264,7 @@ function MessageListInner<T>(props: MessageListProps<T>, ref: React.Ref<MessageL
 
   // 列表不允许中途换这个回调，保持引用不变
   const onViewableItemsChanged = useCallback(({ viewableItems }: { viewableItems: { item: Row<T> }[] }) => {
-    latest.current.onVisibleChange?.(viewableItems.map((entry) => String(entry.item._id)));
+    latest.current.onVisibleChange?.(viewableItems.map((entry) => entry.item.chat.id));
   }, []);
 
   const listProps = useMemo(() => ({
@@ -415,10 +418,18 @@ function RowFrame({ store, heights, id, color, enter, children }: {
   heights: Map<string, number>;
   id: string; color: string; enter: boolean; children: ReactNode;
 }) {
-  useEffect(() => () => {
-    heights.delete(id);
+  // 行不重挂而换了 id（发送中换成发出的消息）时，高度没变就不会再收到 onLayout，按上次量到的登记到新 id
+  const measured = useRef(0);
+  useEffect(() => {
+    if (measured.current) heights.set(id, measured.current);
+    return () => {
+      heights.delete(id);
+    };
   }, [heights, id]);
-  const onContentLayout = useCallback((e: LayoutChangeEvent) => heights.set(id, e.nativeEvent.layout.height), [heights, id]);
+  const onContentLayout = useCallback((e: LayoutChangeEvent) => {
+    measured.current = e.nativeEvent.layout.height;
+    heights.set(id, measured.current);
+  }, [heights, id]);
   const highlight = useMemo(() => ({ store, id, color }), [store, id, color]);
 
   // 行在结构上始终是同一棵树：只按挂载时决定要不要外框，之后 enter 变了也不换，免得整行重挂

@@ -43,13 +43,13 @@
 | `dialog.stickerSearch` | `{key}` | `{name, src, asset}[]`：贴纸搜索结果 |
 | `dialog.editorPage` | `{text, mentions, html?}` | `{page, html}`：全屏编辑页（第二个 WebView 加载的完整 HTML，内含与网页输入框同一个 Quill）与转成编辑器格式的初始内容，见下节 |
 | `dialog.saveDraft` | `{session, text, mentions, html?}` | —：存为网页草稿（与网页输入框共用），空文本即清空 |
-| `msg.sendText` | `{session, text, mentions, html?, emoticon?, format?, silence?, replyId?, updateId?}`（`emoticon` 为 `{asset, name, src}` 时发表情，忽略 `text`）| `{update}`：发送或编辑成功后的差量 |
+| `msg.sendText` | `{session, text, mentions, html?, emoticon?, format?, silence?, replyId?, updateId?}`（`emoticon` 为 `{asset, name, src}` 时发表情，忽略 `text`）| `{update, id}`：发送或编辑成功后的差量与这条消息的 id |
 | `msg.sendQueued` | `{dialogId, text, mentions, html?, format?, silence?, replyId?}` | `true`：补发断网时排队的文本，不需要会话开着；存入缓存并做发送后的处理，同 `msg.sendText`，正开着的会话经 `dialog.update` 收到 |
 | `msg.editContent` | `{session, id}` | `{text, mentions, md}`：编辑时放进输入栏的内容；不能无损转换时报错「该消息不支持编辑」 |
 | `msg.withdrawnContent` | `{session, id}` | `{text, mentions, md}`：撤回占位"重新编辑"放回输入栏的原文；占位已过期（网页保留 5 分钟）报错「记录不存在」 |
 | `msg.openFile` | `{session, id}` | —：打开文件消息的详情页（在线预览、下载），与网页点文件消息一样 |
 | `msg.uploadTarget` | `{session}` | `{url, headers, fields, maxSize, chunked}`：原生上传文件消息的请求（`dialog/msg/sendfile` 地址、身份与语言等请求头（值均为字符串）、表单字段 `dialog_id`）；`maxSize` 为大小上限（字节，取系统设置）；`chunked` 为大文件的分片接口 `{threshold, baseUrl, sceneParams}`（不小于 `threshold` 字节走分片，`baseUrl` 后接 `init`、`chunk`、`merge`、`cancel`，`sceneParams` 为 `dialog_file` 场景参数） |
-| `msg.fileSent` | `{session, data}` | `{update}`：原生上传成功，`data` 为接口返回的消息；存入缓存并做发送后的处理，同 `msg.sendText` |
+| `msg.fileSent` | `{session, data}` | `{update, id}`：原生上传成功，`data` 为接口返回的消息；存入缓存并做发送后的处理，同 `msg.sendText` |
 | `msg.react` | `{session, id, symbol}` | `{emojis}`：表情回应（已回应的再点即取消），更新最近使用并返回新的快捷表情 |
 | `msg.voice2text` | `{session, id}` | —：语音转文字，结果随消息推送（`body.text`） |
 | `msg.translate` | `{session, id, language?, force?, hide?}` | —：翻译，结果随消息推送（`translation`）；`language` 换目标语言并记住，`force` 重新翻译，`hide` 隐藏译文 |
@@ -218,7 +218,7 @@
 ### 发送
 
 - 原生端先插入一条发送中的本地消息（`local-N`）
-- `msg.sendText` 成功时，应答里的 `update` 与本地消息的移除在同一次状态更新里完成，不会出现重复或闪烁
+- `msg.sendText` 成功时，应答里的 `update` 与本地消息的移除在同一次状态更新里完成，不会出现重复或闪烁；发出的消息沿用本地消息的行键（按应答的 `id` 对应），列表里是同一行，进场动画不中断、半透明渐变回不透明
 - 失败时该消息标为失败，点击后用同一个 localId 重发
 - 断网：`msg.sendText` 发文本（不含表情、编辑）时网络不通，报错 `offline`。原生把这条转入排队（写到文件，App 重启后还在），照常显示为发送中；收到 `net.online`、网页（重新）加载好，或停下 30 秒后，按排队先后用 `msg.sendQueued` 补发。超过 24 小时的转为失败，由用户重发或丢弃；接口拒绝的也转为失败并提示原因。请求超时、网页未就绪或重新加载时不算失败，留着下次再发——请求已到服务器但应答丢了的话会重复发出一条
 - 网页端发送后走与网页输入框相同的后续处理：更新会话列表、最后一条消息、任务消息数、回复数

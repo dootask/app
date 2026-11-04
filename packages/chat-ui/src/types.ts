@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 /** 一条消息；data 由使用方定义，库只读 id、时间与作者 */
 export interface ChatMessage<T = unknown> {
   id: string;
+  /** 列表认行的键，默认 id。同一条消息换了 id（如发送中换成发出的消息）时沿用原来的键，行不重挂、进场动画不中断 */
+  key?: string;
   /** 毫秒时间戳，用于日期分隔 */
   createdAt: number;
   authorId: string;

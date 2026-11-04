@@ -1,7 +1,8 @@
 import { Image } from 'expo-image';
 import { Bookmark, Check, CheckCheck, ChevronDown, CircleAlert, Forward, ListChecks, ListTodo, MessageSquareText, Pencil } from 'lucide-react-native';
-import { createContext, memo, useContext, type ReactNode } from 'react';
+import { createContext, memo, useContext, useEffect, type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { RowHighlight, type ChatMessage, type MessageRenderInfo } from '../../../../packages/chat-ui/src';
 import Svg, { Circle } from 'react-native-svg';
@@ -130,14 +131,28 @@ export const MessageRow = memo(function MessageRow({ info, ctx }: { info: Messag
 
 function RowContent({ info, ctx }: { info: MessageRenderInfo<MsgData>; ctx: RowContext }) {
   const { data } = info.message;
-  const { rowStyles } = ctx;
-  if (data.pending) return <PendingRow info={info} local={data.local} reply={data.reply} failed={data.pending === 'failed'} ctx={ctx} />;
-  if (data.msg.body.kind === 'system') return <SystemRow msg={data.msg} ctx={ctx} />;
+  if (data.msg?.body.kind === 'system') return <SystemRow msg={data.msg} ctx={ctx} />;
+  // 发送中、编辑提交中压暗（文件有进度可看，不压暗）；发送中与发出后是同一行，外层不重挂，发出时渐变回来
+  const dimmed = data.pending ? data.pending === 'sending' && data.local.kind !== 'file' : data.updating;
   return (
-    <View style={data.updating && rowStyles.updating}>
-      <MsgRow info={info} msg={data.msg} busy={data.busy} ctx={ctx} />
-    </View>
+    <Dimmed on={dimmed}>
+      {data.pending
+        ? <PendingRow info={info} local={data.local} reply={data.reply} failed={data.pending === 'failed'} ctx={ctx} />
+        : <MsgRow info={info} msg={data.msg} busy={data.busy} ctx={ctx} />}
+    </Dimmed>
   );
+}
+
+const DIM_OPACITY = 0.6;
+const DIM_TIMING = { duration: 200, easing: Easing.out(Easing.quad) };
+
+function Dimmed({ on, children }: { on: boolean; children: ReactNode }) {
+  const opacity = useSharedValue(on ? DIM_OPACITY : 1);
+  useEffect(() => {
+    opacity.set(withTiming(on ? DIM_OPACITY : 1, DIM_TIMING));
+  }, [on, opacity]);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  return <Animated.View style={style}>{children}</Animated.View>;
 }
 
 function userName(ctx: RowContext, userid: number, aiName?: string): string {
@@ -161,8 +176,7 @@ function PendingRow({ info, local, reply, failed, ctx }: {
   else if (media) content = <PendingMedia localId={localId} file={local.file} tone={tone} onDiscard={onDiscard} />;
   else content = <PendingFile localId={localId} file={local.file} tone={tone} onDiscard={onDiscard} />;
   return (
-    // 文件有进度可看，不整体压暗
-    <View style={!failed && local.kind !== 'file' && rowStyles.updating}>
+    <>
       <BubbleFrame info={info} colors={colors} styles={styles} variant={media ? (reply ? 'media' : 'bare') : undefined}>
         {reply && <View style={[rowStyles.header, media && rowStyles.mediaPad]}><ReplyQuote reply={reply} tone={tone} ctx={ctx} /></View>}
         {content}
@@ -182,7 +196,7 @@ function PendingRow({ info, local, reply, failed, ctx }: {
           <Text style={styles.failedText}>{t('发送失败')}</Text>
         </TapPressable>
       )}
-    </View>
+    </>
   );
 }
 
@@ -441,7 +455,6 @@ export type RowStyles = ReturnType<typeof createRowStyles>;
 export function createRowStyles() {
   return StyleSheet.create({
     /** 发送中、编辑提交中 */
-    updating: { opacity: 0.6 },
     system: { alignSelf: 'center', maxWidth: '80%', marginTop: SYSTEM_GAP, paddingHorizontal: spacing.page },
     header: { gap: spacing.xs, marginBottom: spacing.xs },
     mediaPad: { paddingHorizontal: spacing.sm, paddingTop: spacing.xs },

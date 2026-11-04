@@ -81,6 +81,8 @@ interface State {
   users: Record<number, WebUser>;
   msgs: Map<number, WebMsg>;
   pending: Pending[];
+  /** 发出的消息 id → 它发送中时的 localId：列表沿用作行键，发送中换成发出的消息时行不重挂 */
+  sentKeys: ReadonlyMap<number, string>;
   /** 编辑提交中的消息 */
   updating: ReadonlySet<number>;
   /** 转文字、翻译中的消息 */
@@ -97,12 +99,18 @@ interface State {
 
 type Update = Omit<DialogUpdate, 'session'>;
 
+/** 发送类请求的应答：差量与发出的消息 id */
+interface SentReply {
+  update: Update;
+  id: number;
+}
+
 type Action =
   | { type: 'open'; result: OpenResult }
   | { type: 'update'; update: Update }
   | { type: 'error'; message: string }
   | { type: 'pending'; item: Pending }
-  | { type: 'sent'; localId: string; update: Update }
+  | { type: 'sent'; localId: string; update: Update; id?: number }
   | { type: 'failed'; localId: string }
   | { type: 'discard'; localId: string }
   | { type: 'updating'; id: number; on: boolean; update?: Update }
@@ -110,7 +118,7 @@ type Action =
   | { type: 'emojis'; emojis: string[] };
 
 const initialState: State = {
-  opened: false, userId: 0, dialog: null, users: {}, msgs: new Map(), pending: [], updating: new Set(), busy: new Set(), draft: null, language: '', emojis: [], synced: false, unreadOne: 0, error: null,
+  opened: false, userId: 0, dialog: null, users: {}, msgs: new Map(), pending: [], sentKeys: new Map(), updating: new Set(), busy: new Set(), draft: null, language: '', emojis: [], synced: false, unreadOne: 0, error: null,
 };
 
 function applyUpdate(state: State, update: Update): State {
@@ -151,8 +159,11 @@ function reducer(state: State, action: Action): State {
       return { ...state, error: action.message };
     case 'pending':
       return { ...state, pending: [...state.pending.filter((p) => p.localId !== action.item.localId), action.item] };
-    case 'sent':
-      return applyUpdate({ ...state, pending: state.pending.filter((p) => p.localId !== action.localId) }, action.update);
+    case 'sent': {
+      const { localId, id } = action;
+      const sentKeys = localId && id ? new Map(state.sentKeys).set(id, localId) : state.sentKeys;
+      return applyUpdate({ ...state, pending: state.pending.filter((p) => p.localId !== localId), sentKeys }, action.update);
+    }
     case 'failed':
       return { ...state, pending: state.pending.map((p) => (p.localId === action.localId ? { ...p, failed: true } : p)) };
     case 'discard':
@@ -336,12 +347,13 @@ export function useDialogSession(dialogId: number, thread = 0) {
       ...pending,
       ...windowMsgs.map((m) => ({
         id: String(m.id),
+        key: state.sentKeys.get(m.id),
         createdAt: m.createdAt,
         authorId: m.body.kind === 'system' ? SYSTEM_AUTHOR : String(m.userid),
         data: { msg: m, updating: state.updating.has(m.id), busy: state.busy.has(m.id) },
       })),
     ];
-  }, [windowMsgs, latest, state.pending, outbox, state.updating, state.busy, state.userId]);
+  }, [windowMsgs, latest, state.pending, state.sentKeys, outbox, state.updating, state.busy, state.userId]);
 
   const oldest = windowMsgs[windowMsgs.length - 1];
   const newest = windowMsgs[0];
@@ -482,8 +494,8 @@ export function useDialogSession(dialogId: number, thread = 0) {
     const createdAt = Date.now();
     dispatch({ type: 'pending', item: { localId, content: { kind: 'text', value }, options, createdAt, failed: false } });
     const { reply, format, silence } = options;
-    shellRequest<{ update: Update }>('msg.sendText', { session, ...value, format, silence, replyId: thread || reply?.id })
-      .then(({ update }) => dispatch({ type: 'sent', localId, update }))
+    shellRequest<SentReply>('msg.sendText', { session, ...value, format, silence, replyId: thread || reply?.id })
+      .then(({ update, id }) => dispatch({ type: 'sent', localId, update, id }))
       .catch((error: Error) => {
         if (isOffline(error)) {
           // 网络不通：转入排队，连上后自动补发
@@ -507,9 +519,9 @@ export function useDialogSession(dialogId: number, thread = 0) {
   const sendRecord = useCallback((record: LocalRecord, options: SendOptions = {}, localId = `local-${++localSeq}`) => {
     dispatch({ type: 'pending', item: { localId, content: { kind: 'record', record }, options, createdAt: Date.now(), failed: false } });
     recordBase64(record.uri)
-      .then((base64) => shellRequest<{ update: Update }>('msg.sendRecord', { session, base64, duration: record.duration, replyId: thread || options.reply?.id }))
-      .then(({ update }) => {
-        dispatch({ type: 'sent', localId, update });
+      .then((base64) => shellRequest<SentReply>('msg.sendRecord', { session, base64, duration: record.duration, replyId: thread || options.reply?.id }))
+      .then(({ update, id }) => {
+        dispatch({ type: 'sent', localId, update, id });
         deleteRecord(record.uri);
       })
       .catch((error: Error) => {
@@ -550,8 +562,8 @@ export function useDialogSession(dialogId: number, thread = 0) {
       throw error;
     }
     // 传完消息就已发出；网页没接上（如刚重新加载）时只移除占位，消息随会话重新打开回来
-    const sent = await shellRequest<{ update: Update }>('msg.fileSent', { session, data }).catch(() => null);
-    dispatch(sent ? { type: 'sent', localId, update: sent.update } : { type: 'discard', localId });
+    const sent = await shellRequest<SentReply>('msg.fileSent', { session, data }).catch(() => null);
+    dispatch(sent ? { type: 'sent', localId, ...sent } : { type: 'discard', localId });
   }, [session, thread, uploadTarget]);
 
   /** 文件大小上限（字节） */
