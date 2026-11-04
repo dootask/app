@@ -53,6 +53,8 @@ export function useBottomInset(heightOf: (name: string) => number, liftDock: (he
   // activePanel 是目标状态（按钮图标立即跟着变）；shownPanel 是正在显示的面板，切到键盘时等键盘到位才撤
   const [activePanel, setActivePanel] = useState<string | null>(null);
   const [shownPanel, setShownPanel] = useState<string | null>(null);
+  // keyboardShown 的 React 状态，供输入栏上方要随键盘出现、消失的内容用
+  const [keyboardUp, setKeyboardUp] = useState(false);
   // 停稳后的底部占用，供不需要逐帧跟随的布局使用（列表最顶端的留白）
   const [settledBottom, setSettledBottom] = useState(0);
 
@@ -74,6 +76,7 @@ export function useBottomInset(heightOf: (name: string) => number, liftDock: (he
         runOnJS(setActivePanel)(null);
       }
       keyboardShown.value = e.height > 0;
+      runOnJS(setKeyboardUp)(e.height > 0);
     },
     onMove: (e) => {
       'worklet';
@@ -162,8 +165,8 @@ export function useBottomInset(heightOf: (name: string) => number, liftDock: (he
   }, [keyboardShown, activePanel, shownPanel, closePanel]);
 
   const controller = useMemo<ChatController>(
-    () => ({ activePanel, togglePanel, closePanel, focusInput, dismiss }),
-    [activePanel, togglePanel, closePanel, focusInput, dismiss],
+    () => ({ activePanel, keyboardShown: keyboardUp, togglePanel, closePanel, focusInput, dismiss }),
+    [activePanel, keyboardUp, togglePanel, closePanel, focusInput, dismiss],
   );
 
   return { keyboard, keyboardProgress, keyboardDragging, panel, shownPanel, settledBottom, attachInput, controller };

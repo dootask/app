@@ -186,11 +186,21 @@ export function useQuickEmoticons(text: string): Emoticon[] {
   return useMemo(() => (packs && keyword ? matchEmoticons(packs, keyword) : []), [packs, keyword]);
 }
 
-/** 快捷表情：贴在输入栏上方的横向一行，点按直接发送 */
-export function QuickEmoticons({ items, colors, onPick }: { items: Emoticon[]; colors: Colors; onPick: (item: Emoticon) => void }) {
+/** 快捷表情：贴在输入栏上方的横向一行，点按直接发送；onDrag 在拖动开始、结束时调用，fadeOut 为撤掉时淡出的时长（毫秒） */
+export function QuickEmoticons({ items, colors, onPick, onDrag, fadeOut = 120 }: {
+  items: Emoticon[]; colors: Colors; onPick: (item: Emoticon) => void; onDrag: () => void; fadeOut?: number;
+}) {
   return (
-    <Animated.View entering={FadeIn.duration(120)} exiting={FadeOut.duration(120)} style={[styles.quick, { backgroundColor: colors.surface }]}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={styles.quickRow}>
+    <Animated.View entering={FadeIn.duration(120)} exiting={FadeOut.duration(fadeOut)} style={[styles.quick, { backgroundColor: colors.surface }]}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="always"
+        contentContainerStyle={styles.quickRow}
+        onScrollBeginDrag={onDrag}
+        onMomentumScrollEnd={onDrag}
+        onScrollEndDrag={onDrag}
+      >
         {items.map((item, index) => (
           <Pressable key={`${index}${item.src}`} accessibilityLabel={item.name} onPress={() => onPick(item)} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
             <Image source={item.src} style={styles.quickImage} contentFit="contain" />

@@ -577,6 +577,7 @@ function ComposerAccessory({ store, chars, botCommands, quickEmoticons, userId, 
   const mention = query && query.char !== '/' ? { char: query.char, query: query.query } : null;
   const remote = useMentionSections({ query: mention, userId, loadMembers, mentionSource });
   const emoticons = useQuickEmoticons(!quickEmoticons || rich || value.mentions.length > 0 ? '' : value.text);
+  const quick = useQuickShown(value.text, cursor, emoticons.length > 0);
   if (query) {
     const slash = query.char === '/';
     const atStart = slash && !value.text.slice(0, query.start).trim() && value.text.length <= BOT_COMMAND_MAX_TEXT;
@@ -587,8 +588,43 @@ function ComposerAccessory({ store, chars, botCommands, quickEmoticons, userId, 
     if (sections.length === 0 && !loading) return null;
     return <MentionPicker sections={sections} loading={loading} char={query.char} colors={colors} onPick={(char, item) => onPickMention(query.start, char, item)} />;
   }
-  if (emoticons.length === 0) return null;
-  return <QuickEmoticons items={emoticons} colors={colors} onPick={onPickEmoticon} />;
+  if (!quick.shown) return null;
+  return <QuickEmoticons items={emoticons} colors={colors} onPick={onPickEmoticon} onDrag={quick.touch} fadeOut={quick.fadeOut} />;
+}
+
+/** 快捷表情多久没有交互（打字、移动光标、拖动表情）就收起 */
+const QUICK_IDLE = 4000;
+/** 闲置收起时慢慢淡出（收起键盘时跟着键盘快速消失） */
+const QUICK_IDLE_FADE = 800;
+
+/**
+ * 快捷表情能不能显示：只在键盘弹着时显示，收起键盘（含切到面板）或闲置 QUICK_IDLE 后收起；
+ * 收起时记下当时的文字，文字没变就不再出现（重新弹出键盘也不），改了文字才重新匹配
+ */
+function useQuickShown(text: string, cursor: number, matched: boolean) {
+  const { keyboardShown } = useChat();
+  const [hiddenFor, setHiddenFor] = useState<string | null>(null);
+  if (!keyboardShown && hiddenFor !== text) setHiddenFor(text);
+  const shown = matched && keyboardShown && hiddenFor !== text;
+  const [touched, setTouched] = useState(0);
+  const touch = useCallback(() => setTouched((n) => n + 1), []);
+  // 闲置到时的文字：先按它换上慢的淡出提交一次，下一帧再撤（撤掉时用的是最后一次渲染的淡出时长）
+  const [idleFor, setIdleFor] = useState<string | null>(null);
+  // 显示时开始计时，打字、移动光标、拖动都重新计
+  useEffect(() => {
+    if (!shown) return;
+    const timer = setTimeout(() => setIdleFor(text), QUICK_IDLE);
+    return () => clearTimeout(timer);
+  }, [shown, text, cursor, touched]);
+  useEffect(() => {
+    if (idleFor === null) return;
+    const frame = requestAnimationFrame(() => {
+      setHiddenFor(idleFor);
+      setIdleFor(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [idleFor]);
+  return { shown, touch, fadeOut: idleFor === text ? QUICK_IDLE_FADE : undefined };
 }
 
 /** 输入框为空时尾部的加号：开关加号面板；语音模式下再点只收起，不弹键盘 */
