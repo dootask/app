@@ -406,8 +406,10 @@ function Translation({ translation, tone, ctx, onPress }: {
     <View style={rowStyles.translation}>
       <TapPressable style={rowStyles.translationLabel} onPress={onPress} disabled={!onPress} hitSlop={8}>
         {line}
-        <Text style={[typography.caption2, { color: tone.muted }]} numberOfLines={1}>{translation.label}</Text>
-        {onPress && <Icon icon={ChevronDown} color={tone.muted} size={12} />}
+        <View style={rowStyles.translationName}>
+          <Text style={[typography.caption2, { color: tone.muted }]} numberOfLines={1}>{translation.label}</Text>
+          {onPress && <Icon icon={ChevronDown} color={tone.muted} size={12} />}
+        </View>
         {line}
       </TapPressable>
       <Text style={[typography.body, { color: tone.text }]}>{translation.text}</Text>
@@ -473,6 +475,8 @@ export function createRowStyles() {
     busy: { width: 12, height: 12, transform: [{ scale: 0.6 }] },
     translation: { gap: spacing.xs, marginTop: spacing.sm },
     translationLabel: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    /** 语言名与尖角贴近，与两侧分隔线留开 */
+    translationName: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 2 },
     translationLine: { flex: 1, minWidth: spacing.md, height: StyleSheet.hairlineWidth, opacity: 0.5 },
     meta: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', gap: 6, marginTop: 2 },
     metaSpaced: { marginTop: spacing.sm },
