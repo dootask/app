@@ -67,7 +67,7 @@ export interface ChatViewProps<T> {
   scrollLock?: SharedValue<boolean>;
   /** 可视区内的消息变化时调用（消息露出足够比例才算） */
   onVisibleChange?: (ids: string[]) => void;
-  /** 跳转定位时目标行的闪烁底色 */
+  /** 跳转定位时目标行的闪烁底色（画在行内的 RowHighlight 里） */
   highlightColor: string;
   /** 为 true 时列表先不显示、改为居中显示加载提示（打开时定位到历史位置期间，免得先露出底部再跳走），变回 false 时淡入 */
   listHidden?: boolean;

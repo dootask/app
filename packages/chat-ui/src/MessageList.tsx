@@ -1,6 +1,6 @@
 import { MessagesContainer, defaultLightTheme, ChatContext, type IChatContext, type IMessage, type MessageProps } from '@kesha-antonov/react-native-chat';
-import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { createContext, forwardRef, memo, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import type { FlatList } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedProps, useAnimatedStyle, useSharedValue, type SharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 
@@ -372,21 +372,20 @@ function BottomEdge({ store, indicator }: { store: Store<Edges>; indicator: Reac
   return loading ? <>{indicator}</> : null;
 }
 
+/** 行框交给行内 RowHighlight 的闪烁信息；行框外（如长按菜单里重画的行）没有 */
+const HighlightContext = createContext<{ store: Store<string | null>; id: string; color: string } | null>(null);
+
 /**
- * 每一行的外框：跳转定位后目标行闪两下再淡出；enter 的行（只看挂载时）从底部顶上来——
- * 外框高度从 0 长到实际高度，倒置列表底部不动，上面的消息被平滑推上去，像滚到底一样
+ * 跳转定位后目标行闪两下再淡出的底色，由使用方放在行内、自己决定盖住哪一块（如不盖日期分隔、上下留出一样的空）。
+ * 绝对定位，默认铺满所在的视图，用 style 调整范围；放在内容前面，画在内容底下
  */
-function RowFrame({ store, heights, id, color, enter, children }: {
-  store: Store<string | null>;
-  /** 挂着的行在这里登记自己的高度 */
-  heights: Map<string, number>;
-  id: string; color: string; enter: boolean; children: ReactNode;
-}) {
+export function RowHighlight({ style }: { style?: StyleProp<ViewStyle> }) {
+  const context = useContext(HighlightContext);
+  return context && <HighlightOverlay {...context} style={style} />;
+}
+
+function HighlightOverlay({ store, id, color, style }: { store: Store<string | null>; id: string; color: string; style?: StyleProp<ViewStyle> }) {
   const active = useStore(store, (s) => s === id);
-  useEffect(() => () => {
-    heights.delete(id);
-  }, [heights, id]);
-  const onContentLayout = useCallback((e: LayoutChangeEvent) => heights.set(id, e.nativeEvent.layout.height), [heights, id]);
   const opacity = useSharedValue(0);
 
   useEffect(() => {
@@ -402,6 +401,25 @@ function RowFrame({ store, heights, id, color, enter, children }: {
   }, [active, opacity, store]);
 
   const overlayStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  if (!active) return null;
+  return <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: color }, style, overlayStyle]} />;
+}
+
+/**
+ * 每一行的外框：给行内的 RowHighlight 提供闪烁信息；enter 的行（只看挂载时）从底部顶上来——
+ * 外框高度从 0 长到实际高度，倒置列表底部不动，上面的消息被平滑推上去，像滚到底一样
+ */
+function RowFrame({ store, heights, id, color, enter, children }: {
+  store: Store<string | null>;
+  /** 挂着的行在这里登记自己的高度 */
+  heights: Map<string, number>;
+  id: string; color: string; enter: boolean; children: ReactNode;
+}) {
+  useEffect(() => () => {
+    heights.delete(id);
+  }, [heights, id]);
+  const onContentLayout = useCallback((e: LayoutChangeEvent) => heights.set(id, e.nativeEvent.layout.height), [heights, id]);
+  const highlight = useMemo(() => ({ store, id, color }), [store, id, color]);
 
   // 行在结构上始终是同一棵树：只按挂载时决定要不要外框，之后 enter 变了也不换，免得整行重挂
   const [framed] = useState(enter);
@@ -422,10 +440,9 @@ function RowFrame({ store, heights, id, color, enter, children }: {
   const frameStyle = useAnimatedStyle(() => ({ height: height.value < 0 ? 'auto' : height.value }));
 
   const content = (
-    <View onLayout={onContentLayout}>
-      {active && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: color }, overlayStyle]} />}
-      {children}
-    </View>
+    <HighlightContext.Provider value={highlight}>
+      <View onLayout={onContentLayout}>{children}</View>
+    </HighlightContext.Provider>
   );
   if (!framed) return content;
   return (

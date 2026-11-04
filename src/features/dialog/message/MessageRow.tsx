@@ -3,7 +3,7 @@ import { Bookmark, Check, CheckCheck, ChevronDown, CircleAlert, Forward, ListChe
 import { memo, type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import type { MessageRenderInfo } from '../../../../packages/chat-ui/src';
+import { RowHighlight, type ChatMessage, type MessageRenderInfo } from '../../../../packages/chat-ui/src';
 import Svg, { Circle } from 'react-native-svg';
 
 import { UserAvatar } from '../../../ui/Avatar';
@@ -12,7 +12,7 @@ import { isTap, markPressIn, TapPressable } from '../../../ui/TapPressable';
 import { t } from '../../../ui/i18n';
 import { radius, spacing, typography, type Colors } from '../../../ui/tokens';
 import { AiBodyView, type AiActions } from '../ai/AiBody';
-import { chained, formatTime, type ChatStyles, type ViewRef, BubbleFrame } from '../parts';
+import { chained, formatTime, rowSpacing, type ChatStyles, type ViewRef, BubbleFrame } from '../parts';
 import type { LocalContent, MsgData } from '../useDialogSession';
 import { BODY_TEXTS, isMediaBody, isStickerBody, MediaBody, MessageBody, RecordBody, StickerBody } from './MessageBody';
 import { PendingFile, PendingMedia } from './PendingBody';
@@ -76,7 +76,28 @@ export function bubbleTones(colors: Colors): RowContext['tones'] {
   };
 }
 
+/** 系统消息与上一条的间距 */
+const SYSTEM_GAP = spacing.md;
+
+/** 消息行与上一条的间距（含在行的顶部） */
+function rowGap(message: ChatMessage<MsgData>, older?: ChatMessage<MsgData>): number {
+  return message.data.msg?.body.kind === 'system' ? SYSTEM_GAP : rowSpacing(message, older);
+}
+
 export const MessageRow = memo(function MessageRow({ info, ctx }: { info: MessageRenderInfo<MsgData>; ctx: RowContext }) {
+  const { message, older, newer } = info;
+  const gap = rowGap(message, older);
+  // 定位高亮只盖消息本身，上下留出一样的空：取与上一条、下一条间距较小者的一半，碰不到相邻的消息
+  const pad = (newer ? Math.min(gap, rowGap(newer, message)) : gap) / 2;
+  return (
+    <View>
+      <RowHighlight style={{ top: gap - pad, bottom: -pad }} />
+      <RowContent info={info} ctx={ctx} />
+    </View>
+  );
+});
+
+function RowContent({ info, ctx }: { info: MessageRenderInfo<MsgData>; ctx: RowContext }) {
   const { data } = info.message;
   const { rowStyles } = ctx;
   if (data.pending) return <PendingRow info={info} local={data.local} reply={data.reply} failed={data.pending === 'failed'} ctx={ctx} />;
@@ -86,7 +107,7 @@ export const MessageRow = memo(function MessageRow({ info, ctx }: { info: Messag
       <MsgRow info={info} msg={data.msg} busy={data.busy} ctx={ctx} />
     </View>
   );
-});
+}
 
 function userName(ctx: RowContext, userid: number, aiName?: string): string {
   if (userid === -1) return aiName || t('AI 助手');
@@ -388,7 +409,7 @@ export function createRowStyles() {
   return StyleSheet.create({
     /** 发送中、编辑提交中 */
     updating: { opacity: 0.6 },
-    system: { alignSelf: 'center', maxWidth: '80%', marginTop: spacing.md, paddingHorizontal: spacing.page },
+    system: { alignSelf: 'center', maxWidth: '80%', marginTop: SYSTEM_GAP, paddingHorizontal: spacing.page },
     header: { gap: spacing.xs, marginBottom: spacing.xs },
     mediaPad: { paddingHorizontal: spacing.sm, paddingTop: spacing.xs },
     forward: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
