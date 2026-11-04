@@ -65,6 +65,8 @@ const MIN_PREVIEW = 64;
 const OPEN_TIMING = { duration: 300, easing: Easing.bezier(0.25, 1, 0.5, 1) };
 /** 关闭：原路收回 */
 const CLOSE_TIMING = { duration: 200, easing: Easing.bezier(0.4, 0, 0.2, 1) };
+/** 浮起的消息放大到多少：以底边为准往上长，表情条要让出长出的这截 */
+const PREVIEW_SCALE = 1.02;
 /** 菜单与表情条展开前的缩放 */
 const MENU_FROM = 0.4;
 
@@ -140,11 +142,13 @@ export function ActionMenu({ request, colors, blurTarget, onClose }: {
   if (request.preview) {
     // 菜单放在消息下方，不盖住消息：放不下时把消息往上推，太高的消息上半截移出屏幕。
     // 表情条放在消息上方；消息顶到屏幕上沿时表情条压在消息上
+    const grown = anchor.height * (PREVIEW_SCALE - 1);
+    const highest = minTop + above + grown;
     const lowest = maxBottom - menuHeight - GAP - anchor.height;
-    const previewTop = Math.min(top, lowest) < minTop + above && minTop + above <= lowest ? minTop + above : Math.min(top, lowest);
+    const previewTop = Math.min(top, lowest) < highest && highest <= lowest ? highest : Math.min(top, lowest);
     shift = previewTop - top;
     menuTop = previewTop + anchor.height + GAP;
-    barTop = Math.max(minTop, previewTop - GAP - BAR_HEIGHT);
+    barTop = Math.max(minTop, previewTop - grown - GAP - BAR_HEIGHT);
   } else {
     // 不动锚点：下方放得下放下方，否则放上方
     menuTop = top + anchor.height + GAP + menuHeight <= maxBottom ? top + anchor.height + GAP : top - GAP - menuHeight;
@@ -179,7 +183,7 @@ export function ActionMenu({ request, colors, blurTarget, onClose }: {
   // 模糊不能靠透明度渐变（iOS 的模糊视图半透明时不模糊），改强度
   const blurProps = useAnimatedProps(() => ({ intensity: progress.get() * BLUR_INTENSITY }));
   const previewStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: (1 - progress.get()) * -shift }, { scale: 1 + progress.get() * 0.02 }],
+    transform: [{ translateY: (1 - progress.get()) * -shift }, { scale: 1 + progress.get() * (PREVIEW_SCALE - 1) }],
   }));
   // 跟着消息一起移动，从贴着消息的那一侧展开
   const popStyle = useAnimatedStyle(() => ({

@@ -277,12 +277,6 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     ]);
   }, [resend, discard]);
 
-  // 浮起的消息按原样重画，但不再响应长按
-  const previewContext = useMemo<RowContext>(
-    () => ({ colors, styles, rowStyles, tones: bubbleTones(colors), group: isGroup, users, handlers, onFailed, onDiscard: discard }),
-    [colors, styles, isGroup, users, handlers, onFailed, discard],
-  );
-
   const openTodoList = useCallback((msg: WebMsg) => {
     setSheet({ kind: 'todo', id: msg.id, counts: msg.todoCount ?? [0, 0] });
   }, []);
@@ -290,6 +284,40 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
   const onReact = useCallback((msg: WebMsg, symbol: string) => {
     react(msg.id, symbol).catch(failed);
   }, [react]);
+
+  const openThread = useCallback((msg: WebMsg) => {
+    router.push({ pathname: '/dialog', params: { dialogId, threadId: msg.id } });
+  }, [dialogId]);
+
+  // 浮起的消息与原行用同一套内容（投票、接龙按钮等都看有没有对应回调才画）；长按、右滑这类手势只挂在原行上，浮层本身不接收触摸
+  const previewContext = useMemo<RowContext>(
+    () => ({
+      colors,
+      styles,
+      rowStyles,
+      tones: bubbleTones(colors),
+      group: isGroup,
+      users,
+      handlers,
+      onFailed,
+      onDiscard: discard,
+      onOpen,
+      onVote,
+      onToggleCheck: inputBlocked ? undefined : onToggleCheck,
+      onWordChain: inputBlocked ? undefined : openWordChain,
+      onReact,
+      onQuote,
+      onReEdit: reEdit,
+      onReplies: thread ? undefined : openThread,
+      onTranslation: (msg: WebMsg) => setSheet({ kind: 'translate', id: msg.id }),
+      onReadList: (msg: WebMsg) => setSheet({ kind: 'read', id: msg.id, counts: [msg.readCount ?? 0, msg.unreadCount ?? 0] }),
+      onTodoList: openTodoList,
+      onReactionUsers: (msg: WebMsg, symbol: string) => setSheet({ kind: 'reaction', id: msg.id, symbol, count: msg.reactions.find((item) => item.symbol === symbol)?.count ?? 0 }),
+      onAvatar: openProfile,
+      ai: ai.actions,
+    }),
+    [colors, styles, isGroup, users, handlers, onFailed, discard, thread, inputBlocked, onOpen, onVote, onToggleCheck, openWordChain, onReact, onQuote, reEdit, openThread, openTodoList, ai.actions],
+  );
 
   const onLongPress = useCallback((info: MessageRenderInfo<MsgData>, row: ViewRef) => {
     const { msg } = info.message.data;
@@ -488,10 +516,6 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     });
   }, [dialogId, thread]));
 
-  const openThread = useCallback((msg: WebMsg) => {
-    router.push({ pathname: '/dialog', params: { dialogId, threadId: msg.id } });
-  }, [dialogId]);
-
   // 从最早一条没看过的 @我 开始逐条跳，跳过的不再跳（消息已被删除时也不会卡住）
   const jumpToMention = useCallback(() => {
     const next = mentionIds[0];
@@ -501,26 +525,8 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
   }, [mentionIds, passMentions, onQuote]);
 
   const rowContext = useMemo<RowContext>(
-    () => ({
-      ...previewContext,
-      onLongPress,
-      onOpen,
-      onVote,
-      onToggleCheck: inputBlocked ? undefined : onToggleCheck,
-      onWordChain: inputBlocked ? undefined : openWordChain,
-      onReact,
-      onQuote,
-      onReEdit: reEdit,
-      onSwipeReply: thread || inputBlocked ? undefined : startReply,
-      onReplies: thread ? undefined : openThread,
-      onTranslation: (msg: WebMsg) => setSheet({ kind: 'translate', id: msg.id }),
-      onReadList: (msg: WebMsg) => setSheet({ kind: 'read', id: msg.id, counts: [msg.readCount ?? 0, msg.unreadCount ?? 0] }),
-      onTodoList: openTodoList,
-      onReactionUsers: (msg: WebMsg, symbol: string) => setSheet({ kind: 'reaction', id: msg.id, symbol, count: msg.reactions.find((item) => item.symbol === symbol)?.count ?? 0 }),
-      onAvatar: openProfile,
-      ai: ai.actions,
-    }),
-    [thread, inputBlocked, previewContext, onLongPress, onOpen, onVote, onToggleCheck, openWordChain, onReact, onQuote, reEdit, startReply, openThread, openTodoList, ai.actions],
+    () => ({ ...previewContext, onLongPress, onSwipeReply: thread || inputBlocked ? undefined : startReply }),
+    [previewContext, onLongPress, thread, inputBlocked, startReply],
   );
   const renderMessage = useCallback(
     (info: MessageRenderInfo<MsgData>) => (

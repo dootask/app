@@ -17,7 +17,7 @@ import type { LocalContent, MsgData } from '../useDialogSession';
 import { BODY_TEXTS, isMediaBody, isStickerBody, MediaBody, MessageBody, RecordBody, StickerBody } from './MessageBody';
 import { PendingFile, PendingMedia } from './PendingBody';
 import type { BubbleTone, RichHandlers } from './RichText';
-import type { ReplyInfo, WebMsg, WebUser } from './types';
+import type { Block, ReplyInfo, WebMsg, WebUser } from './types';
 import type { VoteAction } from './VoteBody';
 
 export const ROW_TEXTS = [...BODY_TEXTS, '发送失败', '(*)条回复', 'AI 助手', '重新编辑'] as const;
@@ -78,6 +78,27 @@ export function bubbleTones(colors: Colors): RowContext['tones'] {
 
 /** 系统消息与上一条的间距 */
 const SYSTEM_GAP = spacing.md;
+
+/** 文字自带行高留白，时间贴着就行；结尾是整宽色块时要隔开 */
+const BLOCK_END = new Set<Block['t']>(['code', 'math', 'table', 'img']);
+
+/** 气泡最后一样东西是不是整宽色块（按钮、投票选项、代码块等） */
+function endsWithBlock(msg: WebMsg, ctx: RowContext): boolean {
+  if (msg.translation || msg.reactions.length > 0 || msg.replyNum > 0) return false;
+  const { body } = msg;
+  switch (body.kind) {
+    case 'vote':
+      return true;
+    case 'wordChain':
+      return !!ctx.onWordChain;
+    case 'rich':
+      return !body.long && BLOCK_END.has(body.blocks[body.blocks.length - 1]?.t);
+    case 'template':
+      return BLOCK_END.has(body.blocks[body.blocks.length - 1]?.t);
+    default:
+      return false;
+  }
+}
 
 /** 消息行与上一条的间距（含在行的顶部） */
 function rowGap(message: ChatMessage<MsgData>, older?: ChatMessage<MsgData>): number {
@@ -232,7 +253,7 @@ function MsgRow({ info, msg, busy, ctx }: { info: MessageRenderInfo<MsgData>; ms
 
   const hasHeader = showName || !!msg.forward || !!msg.reply;
   const hasFooter = msg.reactions.length > 0 || msg.replyNum > 0;
-  const meta = (onMedia: boolean) => <Meta msg={msg} own={isOwn} busy={busy} tone={tone} ctx={ctx} onMedia={onMedia} />;
+  const meta = (onMedia: boolean, spaced = false) => <Meta msg={msg} own={isOwn} busy={busy} tone={tone} ctx={ctx} onMedia={onMedia} spaced={spaced} />;
   const onLongPress = ctx.onLongPress && ((row: ViewRef) => ctx.onLongPress?.(info, row));
   const onPress = ctx.onOpen && (OPENABLE.has(body.kind) || (body.kind === 'rich' && body.long)) ? () => ctx.onOpen?.(msg) : undefined;
   const onSwipe = ctx.onSwipeReply && (() => ctx.onSwipeReply?.(msg));
@@ -327,7 +348,7 @@ function MsgRow({ info, msg, busy, ctx }: { info: MessageRenderInfo<MsgData>; ms
         )}
       {msg.translation && <Translation translation={msg.translation} tone={tone} ctx={ctx} onPress={ctx.onTranslation && (() => ctx.onTranslation?.(msg))} />}
       {footer}
-      {meta(false)}
+      {meta(false, endsWithBlock(msg, ctx))}
     </BubbleFrame>
   );
 }
@@ -371,8 +392,10 @@ function Translation({ translation, tone, ctx, onPress }: {
 }
 
 /** 时间行（与网页同序）：转文字或翻译中、标注、待办、已编辑、时间、已读状态；onMedia 时为图片上的浮层样式 */
-function Meta({ msg, own, busy, tone, ctx, onMedia }: {
+function Meta({ msg, own, busy, tone, ctx, onMedia, spaced }: {
   msg: WebMsg; own: boolean; busy: boolean; tone: BubbleTone; ctx: RowContext; onMedia: boolean;
+  /** 紧跟整宽色块，与它隔开气泡内边距那么远 */
+  spaced: boolean;
 }) {
   const { rowStyles } = ctx;
   const color = onMedia ? '#FFFFFF' : tone.muted;
@@ -386,7 +409,7 @@ function Meta({ msg, own, busy, tone, ctx, onMedia }: {
     );
   }
   return (
-    <View style={[rowStyles.meta, onMedia && [rowStyles.metaOnMedia, { backgroundColor: tone.scrim }]]}>
+    <View style={[rowStyles.meta, spaced && rowStyles.metaSpaced, onMedia && [rowStyles.metaOnMedia, { backgroundColor: tone.scrim }]]}>
       {busy && <ActivityIndicator size="small" color={color} style={rowStyles.busy} />}
       {msg.tag && <Icon icon={Bookmark} color={color} size={12} />}
       {!!msg.todo && (
@@ -429,6 +452,7 @@ export function createRowStyles() {
     translationLabel: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     translationLine: { flex: 1, minWidth: spacing.md, height: StyleSheet.hairlineWidth, opacity: 0.5 },
     meta: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', gap: 6, marginTop: 2 },
+    metaSpaced: { marginTop: spacing.sm },
     /** 时间与已读状态贴近一些，算一组 */
     metaTime: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     metaOnMedia: { borderRadius: radius.pill, paddingHorizontal: 6, paddingVertical: 2, marginTop: 0 },
