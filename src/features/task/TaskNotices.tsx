@@ -49,7 +49,7 @@ export function TaskNotices({ task, busy, colors, onRemove, onReceive }: {
   return (
     <View style={styles.list}>
       {notices.map((notice) => (
-        <View key={notice.key} style={[styles.notice, { backgroundColor: colors.surface }]}>
+        <View key={notice.key} style={[styles.notice, { backgroundColor: colors.surface2 }]}>
           <Icon icon={notice.icon} color={notice.tone} size={18} />
           <Text style={[typography.subhead, styles.text, { color: colors.text }]}>{notice.text}</Text>
           {notice.action && (
@@ -75,7 +75,7 @@ export function TaskNotices({ task, busy, colors, onRemove, onReceive }: {
 }
 
 const styles = StyleSheet.create({
-  list: { paddingHorizontal: spacing.page, gap: spacing.sm },
+  list: { paddingHorizontal: spacing.page, paddingTop: spacing.md, gap: spacing.sm },
   notice: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 48, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.card },
   text: { flex: 1 },
   button: { minWidth: 72, height: 30, paddingHorizontal: spacing.md, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },

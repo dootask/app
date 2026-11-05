@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
-import { CalendarClock, CalendarPlus, Eye, Flag, PencilLine, Repeat, Tag, Trash2, UserRound, UsersRound, type LucideIcon } from 'lucide-react-native';
+import { CalendarClock, CalendarPlus, ChevronDown, CircleDot, Eye, Flag, PencilLine, Plus, Repeat, Tag, Trash2, UserRound, UsersRound, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, type TextStyle } from 'react-native';
 
 import { UserAvatar } from '../../ui/Avatar';
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
@@ -14,7 +14,7 @@ import type { MenuItem, MenuRequest, Rect } from '../dialog/ActionMenu';
 import type { WebMember, WebUser } from '../dialog/message/types';
 import { formatDay, formatTime } from '../dialog/parts';
 import { MemberPicker } from '../dialog/TodoSetSheet';
-import { taskApi, type Msg } from './api';
+import { flowColor, taskApi, type Msg } from './api';
 import { confirmAlert } from './confirm';
 import { DELAY_TEXTS, DelaySheet } from './DelaySheet';
 import { TAG_TEXTS, TagPill, TagSheet } from './TagSheet';
@@ -36,10 +36,19 @@ const LOOPS = [
 
 export const PROPS_TEXTS = [
   ...DELAY_TEXTS, ...TAG_TEXTS, ...TIME_SHEET_TEXTS, ...TIMES_CHANGE_TEXTS, ...LOOPS.map((item) => item.label),
-  '属性', '负责人', '协助人员', '计划时间', '优先级', '标签', '可见性', '重复周期', '未设置', '项目人员', '任务人员', '指定成员', '项目人员可见',
+  '属性', '状态', '负责人', '协助人员', '计划时间', '优先级', '标签', '可见性', '重复周期', '未设置', '项目人员', '任务人员', '指定成员', '项目人员可见',
   '任务人员可见', '任务延期', '修改时间', '清除时间', '超期未完成', '下个周期', '自定义', '每(*)天', '天数', '修改负责人', '修改协助人员',
   '选择指定人员', '最多只能选择(*)个', '你当前是负责人，确定要转为协助人员吗？', '周期任务的子任务时间将被重置，是否继续？', '确定', '加载失败', '暂无',
 ] as const;
+
+/** 属性行的「首行」高度：图标、标签与内容第一行（文字、头像、胶囊）都在这个高度里居中 */
+const LINE = 26;
+const ICON_SIZE = 18;
+const LABEL_WIDTH = 72;
+/** 内容那一列离行左边的距离：弹窗与它左对齐 */
+const VALUE_X = spacing.page + ICON_SIZE + spacing.md + LABEL_WIDTH + spacing.md;
+/** 文字上下补到首行高度 */
+const padToLine = (style: TextStyle) => (LINE - (style.lineHeight ?? LINE)) / 2;
 
 /** 负责人、协助人员最多几个（同网页） */
 export const MEMBER_LIMIT = 10;
@@ -64,10 +73,11 @@ export function useTaskProps(task: WebTask, userId: number, defaultTime: [string
   const times = useTimesChange(task, colors);
   const { id } = task;
 
+  // 与 anchor 左边缘对齐：点属性行时是内容那一列，从加号菜单里选的是加号菜单的位置
   const menu = useCallback((anchor: Rect, items: MenuItem[] | MenuItem[][]) => {
     Haptics.selectionAsync().catch(() => {});
     const groups = Array.isArray(items[0]) ? items as MenuItem[][] : [items as MenuItem[]];
-    openMenu({ anchor, align: 'right', inset: spacing.page, groups });
+    openMenu({ anchor, align: 'left', inset: anchor.x, groups });
   }, [openMenu]);
 
   const save = useCallback((call: Promise<Msg>) => call.then(toastMsg, (error: unknown) => {
@@ -234,22 +244,44 @@ export function useTaskProps(task: WebTask, userId: number, defaultTime: [string
 
 export type TaskPropsActions = ReturnType<typeof useTaskProps>;
 
+/** 还没有内容、可从属性的加号里添加的区域 */
+export interface AddableSection {
+  key: string;
+  label: string;
+  icon: LucideIcon;
+  /** anchor 为加号菜单的位置，要再弹菜单时（如选上传来源）弹在这里 */
+  onAdd: (anchor: Rect) => void;
+}
+
+interface PropRowData {
+  key: string;
+  icon: LucideIcon;
+  label: string;
+  set: boolean;
+  onPress: (anchor: Rect) => void;
+  content: ReactNode;
+}
+
 /**
- * 属性卡片：负责人、协助人员、计划时间（含截止提示）、优先级、标签、可见性、重复周期。
- * 能编辑时都列出（没设置的显示「未设置」），点按编辑；只读时只列有值的
+ * 属性：有值的逐行列出（有工作流时第一行是状态），点按编辑；没值的属性和空的区域收进最后的加号行，
+ * 点加号行弹菜单选要添加哪个。只读时只列有值的
  */
-export function TaskProps({ task, users, editable, colors, actions }: {
+export function TaskProps({ task, users, editable, colors, actions, sections, onStatus, openMenu }: {
   task: WebTask;
   users: Record<number, WebUser>;
   editable: boolean;
   colors: Colors;
   actions: TaskPropsActions;
+  sections: AddableSection[];
+  /** 点状态行：贴着它弹状态菜单 */
+  onStatus: (anchor: Rect) => void;
+  openMenu: (request: MenuRequest) => void;
 }) {
   const hasTime = task.startAt > 0 && task.endAt > 0;
   const loop = task.loop && task.loop !== 'never' ? task.loop : '';
-  const unset = <Text style={[typography.callout, { color: colors.text4 }]}>{t('未设置')}</Text>;
+  const plusRef = useRef<ComponentRef<typeof View>>(null);
 
-  const rows: { key: string; icon: LucideIcon; label: string; set: boolean; onPress: (anchor: Rect) => void; content: ReactNode }[] = [
+  const rows: PropRowData[] = [
     {
       key: 'owners', icon: UserRound, label: t('负责人'), set: task.owners.length > 0, onPress: actions.pressOwners,
       content: <People ids={task.owners} users={users} colors={colors} />,
@@ -261,18 +293,18 @@ export function TaskProps({ task, users, editable, colors, actions }: {
     {
       key: 'time', icon: CalendarClock, label: t('计划时间'), set: hasTime, onPress: actions.pressTime,
       content: (
-        <View style={styles.end}>
-          <Text style={[typography.callout, styles.value, { color: colors.text }]}>{hasTime ? formatRange(task.startAt, task.endAt) : ''}</Text>
+        <>
+          <Text style={[typography.callout, styles.valueText, { color: colors.text }]}>{formatRange(task.startAt, task.endAt)}</Text>
           <Deadline endAt={task.endAt} completed={task.completeAt > 0} colors={colors} />
-        </View>
+        </>
       ),
     },
     {
       key: 'priority', icon: Flag, label: t('优先级'), set: !!task.priority, onPress: actions.pressPriority,
       content: task.priority && (
-        <View style={styles.inline}>
+        <View style={[styles.pill, { backgroundColor: colors.fill }]}>
           <View style={[styles.dot, { backgroundColor: task.priority.color || colors.text3 }]} />
-          <Text style={[typography.callout, { color: colors.text }]} numberOfLines={1}>{task.priority.name}</Text>
+          <Text style={[typography.subhead, { color: colors.text }]} numberOfLines={1}>{task.priority.name}</Text>
         </View>
       ),
     },
@@ -281,60 +313,97 @@ export function TaskProps({ task, users, editable, colors, actions }: {
       content: <View style={styles.tags}>{task.tags.map((tag) => <TagPill key={tag.name} tag={tag} />)}</View>,
     },
     {
-      key: 'visibility', icon: Eye, label: t('可见性'), set: true, onPress: actions.pressVisibility,
+      // 项目人员可见是默认值，算作没设置
+      key: 'visibility', icon: Eye, label: t('可见性'), set: task.visibility > 1, onPress: actions.pressVisibility,
       content: task.visibility === 3
         ? <People ids={task.visibilityUsers} users={users} colors={colors} />
-        : <Text style={[typography.callout, { color: colors.text }]}>{t(task.visibility === 2 ? '任务人员可见' : '项目人员可见')}</Text>,
+        : <Text style={[typography.callout, styles.valueText, { color: colors.text }]}>{t('任务人员可见')}</Text>,
     },
     {
       key: 'loop', icon: Repeat, label: t('重复周期'), set: !!loop, onPress: actions.pressLoop,
       content: (
-        <View style={styles.end}>
-          <Text style={[typography.callout, { color: colors.text }]}>{loopLabel(loop)}</Text>
+        <>
+          <Text style={[typography.callout, styles.valueText, { color: colors.text }]}>{loopLabel(loop)}</Text>
           {task.loopAt > 0 && (
-            <Text style={[typography.caption, { color: colors.text3 }]}>
+            <Text style={[typography.footnote, { color: colors.text3 }]}>
               {`${t('下个周期')} ${formatDay(task.loopAt)} ${formatTime(task.loopAt)}`}
             </Text>
           )}
-        </View>
+        </>
       ),
     },
-  ].filter((row) => editable || row.set);
+  ];
+  const shown = rows.filter((row) => row.set);
+  const rest = editable ? rows.filter((row) => !row.set) : [];
+  const addable = editable ? sections : [];
+
+  const pressPlus = () => {
+    if (!plusRef.current) return;
+    measureInWindow(plusRef.current).then((row) => {
+      Haptics.selectionAsync().catch(() => {});
+      const anchor = { ...row, x: row.x + spacing.page, width: row.width - spacing.page };
+      openMenu({
+        anchor,
+        align: 'left',
+        inset: anchor.x,
+        groups: [
+          rest.map((row) => ({ key: row.key, label: row.label, icon: row.icon, onPress: () => row.onPress(anchor) })),
+          addable.map((item) => ({ key: item.key, label: item.label, icon: item.icon, onPress: () => item.onAdd(anchor) })),
+        ].filter((group) => group.length > 0),
+      });
+    }).catch(() => {});
+  };
 
   return (
-    <View style={styles.section}>
-      <Text style={[typography.footnote, styles.title, { color: colors.text3 }]}>{t('属性')}</Text>
-      <View style={[styles.card, { backgroundColor: colors.surface }]}>
-        {rows.map((row, index) => (
-          <PropRow key={row.key} icon={row.icon} label={row.label} first={index === 0} editable={editable} colors={colors} onPress={row.onPress}>
-            {row.set ? row.content : unset}
-          </PropRow>
-        ))}
-      </View>
+    <View style={styles.list}>
+      {task.flow && (
+        <PropRow icon={CircleDot} label={t('状态')} editable={editable} colors={colors} onPress={onStatus}>
+          <View style={[styles.pill, { backgroundColor: colors.fill }]}>
+            <View style={[styles.dot, { backgroundColor: flowColor(task.flow.color, task.flow.status, colors) }]} />
+            <Text style={[typography.subhead, styles.pillText, { color: colors.text }]} numberOfLines={1}>{task.flow.name}</Text>
+            {editable && <Icon icon={ChevronDown} color={colors.text3} size={14} />}
+          </View>
+        </PropRow>
+      )}
+      {shown.map((row) => (
+        <PropRow key={row.key} icon={row.icon} label={row.label} editable={editable} colors={colors} onPress={row.onPress}>
+          {row.content}
+        </PropRow>
+      ))}
+      {rest.length + addable.length > 0 && (
+        <Pressable
+          ref={plusRef}
+          onPress={pressPlus}
+          style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
+        >
+          <View style={styles.line}><Icon icon={Plus} color={colors.text3} size={ICON_SIZE} /></View>
+          <Text style={[typography.subhead, styles.labelText, styles.rest, { color: colors.text3 }]} numberOfLines={1}>
+            {[...rest, ...addable].map((item) => item.label).join(' · ')}
+          </Text>
+        </Pressable>
+      )}
     </View>
   );
 }
 
-function PropRow({ icon, label, first, editable, colors, onPress, children }: {
-  icon: LucideIcon; label: string; first: boolean; editable: boolean; colors: Colors; onPress: (anchor: Rect) => void; children: ReactNode;
+function PropRow({ icon, label, editable, colors, onPress, children }: {
+  icon: LucideIcon; label: string; editable: boolean; colors: Colors; onPress: (anchor: Rect) => void; children: ReactNode;
 }) {
   const ref = useRef<ComponentRef<typeof View>>(null);
   const press = () => {
-    if (ref.current) measureInWindow(ref.current).then(onPress).catch(() => {});
+    if (ref.current) measureInWindow(ref.current).then((row) => onPress({ ...row, x: row.x + VALUE_X, width: row.width - VALUE_X })).catch(() => {});
   };
   return (
-    <View ref={ref} collapsable={false}>
-      {!first && <View style={[styles.separator, { backgroundColor: colors.separator }]} />}
-      <Pressable
-        disabled={!editable}
-        onPress={press}
-        style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
-      >
-        <Icon icon={icon} color={colors.text3} size={20} />
-        <Text style={[typography.callout, styles.label, { color: colors.text2 }]} numberOfLines={1}>{label}</Text>
-        <View style={styles.content}>{children}</View>
-      </Pressable>
-    </View>
+    <Pressable
+      ref={ref}
+      disabled={!editable}
+      onPress={press}
+      style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
+    >
+      <View style={styles.line}><Icon icon={icon} color={colors.text3} size={ICON_SIZE} /></View>
+      <Text style={[typography.subhead, styles.labelText, styles.label, { color: colors.text3 }]} numberOfLines={1}>{label}</Text>
+      <View style={styles.content}>{children}</View>
+    </Pressable>
   );
 }
 
@@ -454,19 +523,22 @@ export function MemberSheet({ taskId, title, initial, limit, required, loaded, c
 }
 
 const styles = StyleSheet.create({
-  section: { marginHorizontal: spacing.page, gap: spacing.sm },
-  title: { paddingHorizontal: spacing.lg },
-  card: { borderRadius: radius.card, overflow: 'hidden' },
-  separator: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg + 20 + spacing.md },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
-  label: { flexShrink: 0 },
-  content: { flex: 1, alignItems: 'flex-end' },
-  end: { alignItems: 'flex-end', gap: spacing.xs },
-  value: { textAlign: 'right' },
-  inline: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 1 },
+  list: { paddingTop: spacing.sm, paddingBottom: spacing.xs },
+  // 顶部对齐：内容多行时图标、标签对着第一行
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingHorizontal: spacing.page, paddingVertical: (44 - LINE) / 2 },
+  line: { height: LINE, justifyContent: 'center' },
+  labelText: { paddingVertical: padToLine(typography.subhead) },
+  valueText: { paddingVertical: padToLine(typography.callout) },
+  label: { width: LABEL_WIDTH },
+  content: { flex: 1, alignItems: 'flex-start', gap: spacing.xs },
+  rest: { flex: 1 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, maxWidth: '100%', paddingHorizontal: spacing.sm, height: LINE, borderRadius: radius.pill },
+  pillText: { flexShrink: 1 },
+  inline: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 1, minHeight: LINE },
   name: { flexShrink: 1, marginLeft: spacing.xs },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  tags: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: spacing.xs },
+  // 标签高 20，上下补到首行高度
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, paddingVertical: (LINE - 20) / 2 },
   badge: { paddingHorizontal: spacing.sm, borderRadius: radius.pill, borderWidth: 1 },
   badgeText: { fontVariant: ['tabular-nums'] },
   action: { fontWeight: '600' },

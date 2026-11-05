@@ -28,12 +28,12 @@ function tagTextColor(background: string): string {
   return (r * 299 + g * 587 + b * 114) / 1000 < 128 ? tagColors.onDark : tagColors.onLight;
 }
 
-/** 标签胶囊：标签颜色为底 */
-export function TagPill({ tag }: { tag: TagValue }) {
+/** 标签胶囊：标签颜色为底；large 用于供挑选的示例标签，点按目标大一些 */
+export function TagPill({ tag, large }: { tag: TagValue; large?: boolean }) {
   const background = tag.color || tagColors.fallback;
   return (
-    <View style={[styles.pill, { backgroundColor: background }]}>
-      <Text style={[typography.caption, { color: tagTextColor(background) }]} numberOfLines={1}>{tag.name}</Text>
+    <View style={[styles.pill, large && styles.pillLarge, { backgroundColor: background }]}>
+      <Text style={[large ? typography.subhead : typography.caption, { color: tagTextColor(background) }]} numberOfLines={1}>{tag.name}</Text>
     </View>
   );
 }
@@ -272,7 +272,7 @@ function TagCreateSheet({ taskId, colors, onBack, onSaved }: {
                     down && { opacity: pressed.iconOpacity },
                   ]}
                 >
-                  <TagPill tag={item} />
+                  <TagPill tag={item} large />
                 </Pressable>
               ))}
             </View>
@@ -297,6 +297,7 @@ const styles = StyleSheet.create({
   addIcon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   pillRow: { flexDirection: 'row', marginBottom: 2 },
   pill: { maxWidth: 240, paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.pill },
+  pillLarge: { height: 32, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: 0 },
   placeholder: { paddingVertical: spacing.xxl, textAlign: 'center', alignSelf: 'center' },
   label: { marginHorizontal: spacing.page + spacing.xs, marginTop: spacing.xs },
   input: { marginHorizontal: spacing.page, height: 40, paddingHorizontal: spacing.md, paddingVertical: 0, borderRadius: radius.block },
@@ -304,6 +305,6 @@ const styles = StyleSheet.create({
   swatch: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   exampleHeader: { flexDirection: 'row', alignItems: 'center', marginHorizontal: spacing.page + spacing.xs, marginTop: spacing.sm },
   multiple: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  examples: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginHorizontal: spacing.page },
+  examples: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginHorizontal: spacing.page },
   example: { padding: 2, borderRadius: radius.pill, borderWidth: 1.5 },
 });

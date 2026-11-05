@@ -4,11 +4,11 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { UserAvatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
-import { pressed, radius, spacing, typography, type Colors } from '../../ui/tokens';
+import { pressed, size, spacing, typography, type Colors } from '../../ui/tokens';
 import type { WebUser } from '../dialog/message/types';
 
 /**
- * 任务页的分组：标题（可带数量）与右侧的操作按钮，下面是圆角卡片
+ * 任务页的分组：铺在白色卡片上，与上一组之间隔一条底色带；标题（可带数量）与右侧的操作按钮
  */
 export function TaskSection({ title, count, action, colors, children }: {
   title: string;
@@ -18,17 +18,32 @@ export function TaskSection({ title, count, action, colors, children }: {
   children: ReactNode;
 }) {
   return (
-    <View style={styles.section}>
-      <View style={styles.header}>
-        <Text style={[typography.footnote, styles.title, { color: colors.text3 }]} numberOfLines={1}>
-          {count ? `${title} ${count}` : title}
-        </Text>
+    <View style={[sectionFrame.section, { borderTopColor: colors.bg }]}>
+      <View style={sectionFrame.header}>
+        <SectionTitle title={title} count={count} colors={colors} />
         {action}
       </View>
-      <View style={[styles.card, { backgroundColor: colors.surface }]}>{children}</View>
+      {children}
     </View>
   );
 }
+
+export function SectionTitle({ title, count, colors }: { title: string; count?: number; colors: Colors }) {
+  return (
+    <Text style={[sectionFrame.title, { color: colors.text }]} numberOfLines={1}>
+      {title}
+      {count ? <Text style={[sectionFrame.count, { color: colors.text3 }]}>{` ${count}`}</Text> : null}
+    </Text>
+  );
+}
+
+/** 分组的外框与标题行（描述、动态等自带标题行的分组也用） */
+export const sectionFrame = StyleSheet.create({
+  section: { borderTopWidth: spacing.sm, paddingTop: spacing.md, paddingBottom: spacing.xs },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingHorizontal: spacing.page, minHeight: 32, marginBottom: spacing.xs },
+  title: { flex: 1, fontSize: 16, lineHeight: 22, fontWeight: '700' },
+  count: { fontWeight: '500' },
+});
 
 /** 分组标题右侧的图标按钮 */
 export const SectionButton = forwardRef<ComponentRef<typeof View>, {
@@ -96,16 +111,13 @@ export function AvatarStack({ ids, users, max }: { ids: number[]; users: Record<
 }
 
 const styles = StyleSheet.create({
-  section: { marginHorizontal: spacing.page, gap: spacing.sm },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingHorizontal: spacing.lg, minHeight: 24 },
-  title: { flex: 1 },
   button: { padding: 2 },
-  card: { borderRadius: radius.card, overflow: 'hidden' },
   separator: { height: StyleSheet.hairlineWidth },
   sheetRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   label: { flexShrink: 0 },
   content: { flex: 1, alignItems: 'flex-end' },
   avatars: { flexDirection: 'row', alignItems: 'center' },
   overlap: { marginLeft: -6 },
-  add: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48, paddingHorizontal: spacing.lg },
+  // 与子任务行（及点了之后出现的输入框）同高，切换时区域不变高
+  add: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: size.rowSingle, paddingHorizontal: spacing.lg },
 });

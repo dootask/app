@@ -1,72 +1,109 @@
-import { router } from 'expo-router';
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import { UserAvatar } from '../../ui/Avatar';
 import { t } from '../../ui/i18n';
 import { pressed, radius, spacing, typography, type Colors } from '../../ui/tokens';
 import { formatDay, formatTime } from '../dialog/parts';
+import { BODY_TEXTS, isMediaBody, isStickerBody, MediaBody, MessageBody, StickerBody } from '../dialog/message/MessageBody';
+import { bubbleTones } from '../dialog/message/MessageRow';
 import type { WebUser } from '../dialog/message/types';
-import { taskApi, type LogChange, type Page, type TaskHandoff, type TaskLog } from './api';
+import { taskApi, type LogChange, type Page, type TaskHandoff, type TaskLog, type TaskMessage } from './api';
 import { confirmAlert } from './confirm';
-import { RowSeparator } from './TaskSection';
+import { useOpenDiscussion } from './TaskDiscussBar';
+import { SectionTitle, sectionFrame } from './TaskSection';
 import { toastError, toastMsg } from './useTaskStatusMenu';
 import type { WebTask } from './useTaskSession';
 
 export const ACTIVITY_TEXTS = [
-  '动态', '流转', '指派', '没有任何动态', '暂无流转记录', '加载更多', '加载失败', '重试', '系统', '查看历史', '关联子任务', '重置',
+  ...BODY_TEXTS, '讨论', '暂无讨论', '查看全部讨论', '在聊天中继续讨论', '动态', '流转', '指派', '没有任何动态', '暂无流转记录', '加载更多', '加载失败', '重试', '系统', '查看历史', '关联子任务', '重置',
   '温馨提示', '确定重置为【(*)】吗？', '负责人', '状态', '无', '未知成员',
 ] as const;
 
-type Tab = 'log' | 'handoff';
+export type ActivityTab = 'discussion' | 'log' | 'handoff';
+
+function activityTabs(discussion: boolean, handoff: boolean): ActivityTab[] {
+  return [...(discussion ? ['discussion' as const] : []), 'log', ...(handoff ? ['handoff' as const] : [])];
+}
+
+/** 实际显示的页签：选中的页签没了（如流转被关闭）时退回第一个 */
+export function currentActivityTab(tab: ActivityTab, discussion: boolean, handoff: boolean): ActivityTab {
+  const tabs = activityTabs(discussion, handoff);
+  return tabs.includes(tab) ? tab : tabs[0];
+}
+
+const TAB_LABELS = { discussion: '讨论', log: '动态', handoff: '流转' } as const;
+
+/** 页签按 body（16）排版，未选中的缩到 subhead（14）大小 */
+const TAB_SCALE = 14 / 16;
+const TAB_DURATION = 240;
 
 const AVATAR = 24;
-const ROW_INDENT = spacing.lg + AVATAR + spacing.md;
+/** 讨论里的图片、视频比会话页小一号 */
+const MEDIA_BOX = { width: 160, height: 160 };
 /** 任务有变化后重新取第一页的延迟（连续推送只取一次） */
 const REFRESH_DELAY = 600;
 
 /**
- * 属性等内容下方的动态 / 流转（流转在系统设置开启时才有）：按日期分组，新的在前，底部加载更多；
- * 任务有变化时重新取第一页
+ * 属性等内容下方的讨论 / 动态 / 流转：讨论是任务对话最新的几条消息（能讨论时才有），点了进会话页继续；
+ * 动态、流转（流转在系统设置开启时才有）按日期分组，新的在前，底部加载更多。任务有变化时重新取第一页
  */
-export function TaskActivity({ task, handoff, language, colors, onSubtask, onAssign }: {
+export function TaskActivity({ task, refreshKey, tab, discussion, handoff, language, colors, scrollY, bottomSpace, fillHeight, onTab, onSubtask, onAssign }: {
   task: WebTask;
+  /** 下拉刷新时加一，各列表重取第一页 */
+  refreshKey: number;
+  /** 选中的页签（页面据此决定底部讨论栏是否显示） */
+  tab: ActivityTab;
+  discussion: boolean;
   handoff: boolean;
   language: string;
   colors: Colors;
+  /** 页面的滚动位置 */
+  scrollY: SharedValue<number>;
+  /** 本区下方（页面底部）的留白，随页签变（讨论栏只在讨论页签显示） */
+  bottomSpace: (tab: ActivityTab) => number;
+  /** 切到 tab 后本区里 view 至少要多高，页面才不用往回滚 */
+  fillHeight: (view: ComponentRef<typeof View>, tab: ActivityTab) => Promise<number>;
+  onTab: (tab: ActivityTab) => void;
   /** 点了动态里的子任务 */
   onSubtask: (id: number) => void;
   /** 打开指派负责人（有权限时才有入口） */
   onAssign: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>('log');
+  const tabs = activityTabs(discussion, handoff);
   const [canAssign, setCanAssign] = useState(false);
-  const current = handoff ? tab : 'log';
+  const current = currentActivityTab(tab, discussion, handoff);
+  // 看过的页签留着不卸载（只隐藏），再切回来先显示上次的内容，同时静默重取
+  const [visited, setVisited] = useState<ActivityTab[]>([current]);
+  if (!visited.includes(current)) setVisited([...visited, current]);
+  const shown = (item: ActivityTab) => tabs.includes(item) && visited.includes(item);
+  const pane = (item: ActivityTab) => item !== current && styles.hidden;
+  // 换页签时新列表加载中或本身更短、底部讨论栏收起，页面滚在下面时会被往回顶。列表区先撑住，
+  // 让页面总高度不变，再收到刚好铺满可视区域；之后往上滚多少就再收多少，撑出的空白不会被看到
+  const listRef = useRef<ComponentRef<typeof View>>(null);
+  const listHeight = useRef(0);
+  const hold = useSharedValue(0);
+  const holdStyle = useAnimatedStyle(() => ({ minHeight: hold.get() }));
+  useAnimatedReaction(() => scrollY.get(), (now, prev) => {
+    if (prev !== null && now < prev && hold.get() > 0) hold.set(Math.max(0, hold.get() - (prev - now)));
+  });
+  const switchTab = (item: ActivityTab) => {
+    if (item === current) return;
+    const height = Math.max(0, listHeight.current + bottomSpace(current) - bottomSpace(item));
+    hold.set(height);
+    if (listRef.current) fillHeight(listRef.current, item).then((fill) => hold.set(Math.max(0, Math.min(height, fill)))).catch(() => {});
+    onTab(item);
+  };
 
   return (
-    <View style={styles.section}>
-      <View style={styles.header}>
-        {handoff ? (
-          <View style={[styles.segment, { backgroundColor: colors.fill }]}>
-            {(['log', 'handoff'] as const).map((item) => {
-              const active = item === current;
-              return (
-                <Pressable
-                  key={item}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                  onPress={() => setTab(item)}
-                  style={[styles.segmentItem, active && { backgroundColor: colors.segmentActive }]}
-                >
-                  <Text style={[typography.footnote, { color: active ? colors.text : colors.text3, fontWeight: active ? '600' : '400' }]}>
-                    {t(item === 'log' ? '动态' : '流转')}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+    <View style={[sectionFrame.section, { borderTopColor: colors.bg }]}>
+      <View style={[sectionFrame.header, styles.header]}>
+        {tabs.length > 1 ? (
+          <ActivityTabs key={tabs.join()} tabs={tabs} current={current} colors={colors} onPress={switchTab} />
         ) : (
-          <Text style={[typography.footnote, styles.title, { color: colors.text3 }]}>{t('动态')}</Text>
+          <SectionTitle title={t('动态')} colors={colors} />
         )}
         {current === 'handoff' && canAssign && (
           <Pressable hitSlop={10} onPress={onAssign} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
@@ -74,10 +111,101 @@ export function TaskActivity({ task, handoff, language, colors, onSubtask, onAss
           </Pressable>
         )}
       </View>
-      {current === 'log'
-        ? <LogList task={task} language={language} colors={colors} onSubtask={onSubtask} />
-        : <HandoffList task={task} colors={colors} onCanAssign={setCanAssign} />}
+      <Animated.View ref={listRef} style={holdStyle} onLayout={(event) => { listHeight.current = event.nativeEvent.layout.height; }}>
+        {shown('discussion') && (
+          <View style={pane('discussion')}>
+            <DiscussionList task={task} refreshKey={refreshKey} active={current === 'discussion'} colors={colors} />
+          </View>
+        )}
+        {shown('log') && (
+          <View style={pane('log')}>
+            <LogList task={task} refreshKey={refreshKey} active={current === 'log'} language={language} colors={colors} onSubtask={onSubtask} />
+          </View>
+        )}
+        {shown('handoff') && (
+          <View style={pane('handoff')}>
+            <HandoffList task={task} refreshKey={refreshKey} active={current === 'handoff'} colors={colors} onCanAssign={setCanAssign} />
+          </View>
+        )}
+      </Animated.View>
     </View>
+  );
+}
+
+/**
+ * 页签：选中的大一号、加粗、主题色，其余小一号、灰色；切换时字号与颜色渐变，底部横线滑到选中的页签下
+ */
+function ActivityTabs({ tabs, current, colors, onPress }: {
+  tabs: ActivityTab[];
+  current: ActivityTab;
+  colors: Colors;
+  onPress: (tab: ActivityTab) => void;
+}) {
+  const index = tabs.indexOf(current);
+  // 从 from 切到 to，progress 0→1；只在这两个页签之间过渡，跨过的页签不跟着亮
+  const from = useSharedValue(index);
+  const to = useSharedValue(index);
+  const progress = useSharedValue(1);
+  useEffect(() => {
+    if (to.get() === index) return;
+    from.set(to.get());
+    to.set(index);
+    progress.set(0);
+    progress.set(withTiming(1, { duration: TAB_DURATION }));
+  }, [index, from, to, progress]);
+  // 各页签按选中时的大小布局，横线的位置、宽度取自它们
+  const measured = useRef<{ x: number; width: number }[]>([]);
+  const layouts = useSharedValue<{ x: number; width: number }[]>([]);
+  const lineStyle = useAnimatedStyle(() => {
+    const start = layouts.get()[from.get()];
+    const end = layouts.get()[to.get()];
+    if (!start || !end) return { opacity: 0 };
+    const p = progress.get();
+    return { opacity: 1, left: start.x + (end.x - start.x) * p, width: start.width + (end.width - start.width) * p };
+  });
+
+  return (
+    <View style={styles.tabs}>
+      {tabs.map((item, i) => (
+        <Pressable
+          key={item}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: item === current }}
+          hitSlop={{ top: 8, bottom: 8, left: spacing.md, right: spacing.md }}
+          onPress={() => onPress(item)}
+          onLayout={(event) => {
+            const { x, width } = event.nativeEvent.layout;
+            measured.current[i] = { x, width };
+            layouts.set([...measured.current]);
+          }}
+        >
+          <TabLabel label={t(TAB_LABELS[item])} index={i} from={from} to={to} progress={progress} colors={colors} />
+        </Pressable>
+      ))}
+      <Animated.View pointerEvents="none" style={[styles.tabLine, { backgroundColor: colors.primaryText }, lineStyle]} />
+    </View>
+  );
+}
+
+/** 选中与未选中两层文字叠在一起交叉淡入淡出，同时整体按比例缩放（以左下角为原点，与下方内容左对齐） */
+function TabLabel({ label, index, from, to, progress, colors }: {
+  label: string;
+  index: number;
+  from: SharedValue<number>;
+  to: SharedValue<number>;
+  progress: SharedValue<number>;
+  colors: Colors;
+}) {
+  const active = useDerivedValue(() => (to.get() === index ? progress.get() : 0) + (from.get() === index ? 1 - progress.get() : 0));
+  const scaleStyle = useAnimatedStyle(() => ({ transform: [{ scale: TAB_SCALE + (1 - TAB_SCALE) * active.get() }] }));
+  const activeStyle = useAnimatedStyle(() => ({ opacity: active.get() }));
+  const idleStyle = useAnimatedStyle(() => ({ opacity: 1 - active.get() }));
+
+  return (
+    <Animated.View style={[styles.tabLabel, scaleStyle]}>
+      <Animated.Text style={[typography.body, styles.tabText, styles.tabActive, { color: colors.primaryText }, activeStyle]}>{label}</Animated.Text>
+      <Animated.Text style={[typography.body, styles.tabText, styles.tabIdle, { color: colors.text3 }, idleStyle]}>{label}</Animated.Text>
+    </Animated.View>
   );
 }
 
@@ -92,10 +220,13 @@ interface Paged<T> {
 }
 
 /**
- * 分页加载：load(已有的, 页码) 取下一页；task 变化后延迟重取第一页（取回前保留旧内容）
+ * 分页加载：load(已有的, 页码) 取下一页；task 变化或下拉刷新（refreshKey 变）后延迟重取第一页，
+ * 隐藏（active 为 false）时不取，再显示时立即重取。已有内容时重取第一页是静默的：不转圈，取回前保留旧内容
  */
 function usePaged<T extends { id: number }, P extends Page<T>>(
   task: WebTask,
+  refreshKey: number,
+  active: boolean,
   load: (loaded: T[], page: number) => Promise<P>,
   onPage?: (page: P) => void,
 ): Paged<T> {
@@ -116,7 +247,7 @@ function usePaged<T extends { id: number }, P extends Page<T>>(
     const seq = ++state.current.seq;
     const loaded = reset ? [] : state.current.list;
     const page = reset ? 1 : state.current.page + 1;
-    setLoading(true);
+    if (!reset || state.current.list.length === 0) setLoading(true);
     setFailed(false);
     loadRef.current(loaded, page).then((res) => {
       if (seq !== state.current.seq) return;
@@ -128,25 +259,32 @@ function usePaged<T extends { id: number }, P extends Page<T>>(
       setHasMore(res.hasMore);
       onPageRef.current?.(res);
     }, () => {
-      if (seq === state.current.seq) setFailed(true);
+      // 重取第一页失败时还留着旧内容，就不打扰（下次推送或回到本页再取）
+      if (seq === state.current.seq) setFailed(!reset || state.current.list.length === 0);
     }).finally(() => {
       if (seq === state.current.seq) setLoading(false);
     });
   }, []);
 
-  // 打开时立即取，之后任务每有变化（推送）延迟重取
-  const first = useRef(true);
+  // 显示时（首次或从隐藏切回）立即取，之后任务每有变化（推送）或下拉刷新时延迟重取，两者同时来只取一次
+  const wasActive = useRef(false);
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
+    if (!active) {
+      wasActive.current = false;
+      return;
+    }
+    if (!wasActive.current) {
+      wasActive.current = true;
       fetchPage(true);
       return;
     }
     const timer = setTimeout(() => fetchPage(true), REFRESH_DELAY);
     return () => clearTimeout(timer);
-  }, [task, fetchPage]);
+  }, [task, refreshKey, active, fetchPage]);
 
-  return { list, users, hasMore, loading, failed, more: () => fetchPage(false), reload: () => fetchPage(true) };
+  const more = useCallback(() => fetchPage(false), [fetchPage]);
+  const reload = useCallback(() => fetchPage(true), [fetchPage]);
+  return { list, users, hasMore, loading, failed, more, reload };
 }
 
 /** 按日期分组成卡片，组上方为日期 */
@@ -168,7 +306,7 @@ function DayGroups<T extends { id: number; at: number; userid: number }>({ paged
 
   if (list.length === 0) {
     return (
-      <View style={[styles.card, styles.placeholder, { backgroundColor: colors.surface }]}>
+      <View style={styles.placeholder}>
         {loading
           ? <ActivityIndicator color={colors.text3} />
           : failed
@@ -182,23 +320,17 @@ function DayGroups<T extends { id: number; at: number; userid: number }>({ paged
       {groups.map((group, index) => (
         <View key={group.day} style={styles.group}>
           <Text style={[typography.caption, styles.day, { color: colors.text3 }]}>{group.day}</Text>
-          <View style={[styles.card, { backgroundColor: colors.surface }]}>
+          <View>
             {group.items.map((item, i) => {
               const first = i === 0 || group.items[i - 1].userid !== item.userid;
               return (
-                <View key={item.id}>
-                  {i > 0 && first && <RowSeparator left={ROW_INDENT} colors={colors} />}
-                  {render(item, first)}
-                </View>
+                <View key={item.id}>{render(item, first)}</View>
               );
             })}
             {index === groups.length - 1 && (hasMore || failed) && (
-              <>
-                <RowSeparator left={0} colors={colors} />
-                {loading
-                  ? <View style={styles.footer}><ActivityIndicator color={colors.text3} /></View>
-                  : <FooterButton label={t(failed ? '重试' : '加载更多')} hint={failed ? t('加载失败') : ''} colors={colors} onPress={paged.more} />}
-              </>
+              loading
+                ? <View style={styles.footer}><ActivityIndicator color={colors.text3} /></View>
+                : <FooterButton label={t(failed ? '重试' : '加载更多')} hint={failed ? t('加载失败') : ''} colors={colors} onPress={paged.more} />
             )}
           </View>
         </View>
@@ -209,7 +341,7 @@ function DayGroups<T extends { id: number; at: number; userid: number }>({ paged
 
 function FooterButton({ label, hint, colors, onPress }: { label: string; hint: string; colors: Colors; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed: down }) => [styles.footer, down && { backgroundColor: colors.fillPressed }]}>
+    <Pressable onPress={onPress} hitSlop={6} style={({ pressed: down }) => [styles.footer, down && { opacity: pressed.iconOpacity }]}>
       {hint ? <Text style={[typography.subhead, { color: colors.text3 }]}>{hint}</Text> : null}
       <Text style={[typography.subhead, { color: colors.primaryText }]}>{label}</Text>
     </Pressable>
@@ -265,8 +397,54 @@ function Changes({ changes, users, colors }: { changes: LogChange[]; users: Reco
   ));
 }
 
-function LogList({ task, language, colors, onSubtask }: { task: WebTask; language: string; colors: Colors; onSubtask: (id: number) => void }) {
-  const paged = usePaged<TaskLog, Page<TaskLog>>(task, (_loaded, page) => taskApi.logs(task.id, page));
+/** 讨论：任务对话最新的几条消息，消息内容同会话页；底部「查看全部讨论」/「在聊天中继续讨论」进会话页 */
+function DiscussionList({ task, refreshKey, active, colors }: { task: WebTask; refreshKey: number; active: boolean; colors: Colors }) {
+  const paged = usePaged<TaskMessage, Page<TaskMessage>>(task, refreshKey, active, () => taskApi.discussion(task.id).then((res) => ({ ...res, hasMore: false })));
+  const { open } = useOpenDiscussion(task.id);
+  const tone = useMemo(() => bubbleTones(colors).peer, [colors]);
+  const { list, reload } = paged;
+  // 从会话页（或别的页）回来时静默重取，带上刚在那边发的消息；刚显示时已经取过，跳过；隐藏时不取
+  const shown = useRef(false);
+  const activeRef = useRef(active);
+  useEffect(() => {
+    activeRef.current = active;
+  });
+  useFocusEffect(useCallback(() => {
+    if (shown.current && activeRef.current) reload();
+    shown.current = true;
+  }, [reload]));
+
+  return (
+    <>
+      <DayGroups
+        paged={paged}
+        empty={t('暂无讨论')}
+        colors={colors}
+        render={(msg, first) => (
+          <Entry userid={msg.userid} at={msg.at} first={first} users={paged.users} colors={colors}>
+            <View style={styles.bubble}>
+              {isStickerBody(msg.body) ? <StickerBody body={msg.body} />
+                : isMediaBody(msg.body) ? <MediaBody body={msg.body} tone={tone} maxBox={MEDIA_BOX} />
+                  : (
+                    <View style={[styles.bubblePadded, { backgroundColor: colors.fill }]}>
+                      <MessageBody body={msg.body} tone={tone} users={paged.users} />
+                    </View>
+                  )}
+            </View>
+          </Entry>
+        )}
+      />
+      {list.length > 0 && (
+        <FooterButton label={t(task.msgNum > list.length ? '查看全部讨论' : '在聊天中继续讨论')} hint="" colors={colors} onPress={open} />
+      )}
+    </>
+  );
+}
+
+function LogList({ task, refreshKey, active, language, colors, onSubtask }: {
+  task: WebTask; refreshKey: number; active: boolean; language: string; colors: Colors; onSubtask: (id: number) => void;
+}) {
+  const paged = usePaged<TaskLog, Page<TaskLog>>(task, refreshKey, active, (_loaded, page) => taskApi.logs(task.id, page));
 
   const reset = (log: TaskLog) => {
     confirmAlert({ title: t('温馨提示'), message: t('确定重置为【(*)】吗？', log.resetTo), okText: t('重置') })
@@ -316,9 +494,13 @@ function Link({ label, colors, onPress }: { label: string; colors: Colors; onPre
   );
 }
 
-function HandoffList({ task, colors, onCanAssign }: { task: WebTask; colors: Colors; onCanAssign: (can: boolean) => void }) {
+function HandoffList({ task, refreshKey, active, colors, onCanAssign }: {
+  task: WebTask; refreshKey: number; active: boolean; colors: Colors; onCanAssign: (can: boolean) => void;
+}) {
   const paged = usePaged<TaskHandoff, Page<TaskHandoff> & { canAssign: boolean }>(
     task,
+    refreshKey,
+    active,
     (loaded) => taskApi.handoffs(task.id, loaded[loaded.length - 1]?.id ?? 0),
     (page) => onCanAssign(page.canAssign),
   );
@@ -356,16 +538,18 @@ function HandoffList({ task, colors, onCanAssign }: { task: WebTask; colors: Col
 }
 
 const styles = StyleSheet.create({
-  section: { marginHorizontal: spacing.page, gap: spacing.sm },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 32 },
-  title: { paddingHorizontal: spacing.lg },
-  segment: { flexDirection: 'row', padding: 2, borderRadius: radius.block / 1.25 },
-  segmentItem: { minWidth: 72, alignItems: 'center', paddingVertical: spacing.xs + 2, borderRadius: radius.block / 1.5 },
+  header: { justifyContent: 'space-between' },
+  tabs: { flexDirection: 'row', gap: spacing.xxl, paddingTop: spacing.xs, paddingBottom: spacing.xs + 4 },
+  tabLabel: { transformOrigin: 'left bottom' },
+  tabText: { letterSpacing: 1 },
+  tabActive: { fontWeight: '600' },
+  tabIdle: { position: 'absolute', left: 0, bottom: 0 },
+  tabLine: { position: 'absolute', bottom: 0, height: 2, borderRadius: 1 },
+  hidden: { display: 'none' },
   assign: { fontWeight: '600', paddingHorizontal: spacing.sm },
-  groups: { gap: spacing.md },
+  groups: { gap: spacing.md, paddingTop: spacing.sm },
   group: { gap: spacing.xs + 2 },
-  day: { paddingHorizontal: spacing.lg },
-  card: { borderRadius: radius.card, overflow: 'hidden' },
+  day: { paddingHorizontal: spacing.page },
   placeholder: { minHeight: 96, alignItems: 'center', justifyContent: 'center' },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, minHeight: 48 },
   entry: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm },
@@ -379,5 +563,7 @@ const styles = StyleSheet.create({
   value: { fontWeight: '500' },
   links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.lg, rowGap: spacing.xs, marginTop: 2 },
   link: { maxWidth: '100%' },
+  bubble: { alignSelf: 'flex-start', maxWidth: '100%', marginTop: 2 },
+  bubblePadded: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.block },
   note: { marginTop: spacing.xs, paddingLeft: spacing.sm, borderLeftWidth: 2 },
 });

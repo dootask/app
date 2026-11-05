@@ -1,4 +1,4 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useNavigationContainerRef } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
 import { Platform } from 'react-native';
@@ -9,6 +9,7 @@ import { useAppTheme } from '../bridge/messages/theme';
 import { ToastHost } from '../bridge/modules/eeui/ToastHost';
 import { startOutbox } from '../features/dialog/outbox';
 import MeetingOverlay from '../features/meeting/MeetingOverlay';
+import { registerNavigation } from '../features/shared-webview/coordinator';
 import { SharedWebViewParkHost } from '../features/shared-webview/ParkHost';
 import { useDeviceOrientation, useWindowState } from '../native';
 import { InputModalHost } from '../ui/InputModal';
@@ -19,6 +20,8 @@ export default function RootLayout() {
   useWindowState();
   // 断网时排队的消息不依赖会话页开着，App 一启动就等着补发
   useEffect(startOutbox, []);
+  const navigationRef = useNavigationContainerRef();
+  useEffect(() => registerNavigation(navigationRef), [navigationRef]);
   const { themeName, backgroundColor } = useAppTheme();
   // 原生栈容器的底色取导航主题的 background（默认浅灰），iOS 切页时页面带圆角并错开，边缘露出的就是它
   const navTheme = useMemo(() => {

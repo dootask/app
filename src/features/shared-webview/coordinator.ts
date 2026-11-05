@@ -39,6 +39,12 @@ const NATIVE_PAGES: Record<string, string> = {
   task: '/task',
 };
 
+/** 判断栈里的页面是否就是要打开的那一页的参数键，各页按自己的主键比对 */
+const SAME_PAGE_KEYS: Record<string, string> = {
+  dialog: 'dialogId',
+  task: 'taskId',
+};
+
 /** 只从原生页里打开的下级页（如会话信息页），退回网页时与所属的原生页一起弹出 */
 const NATIVE_SUB_PAGES = ['/dialog-info', '/dialog-members', '/user-profile', '/user-tags', '/user-groups', '/user-works', '/bot-edit', '/bot-prompt', '/dialog-search', '/dialog-media', '/dialog-report', '/dialog-merge', '/dialog-long', '/dialog-math'];
 
@@ -67,6 +73,47 @@ export function claimNativeOpen(name: string, claim: (params: Record<string, str
     if (claims.get(name) === claim) claims.delete(name);
   };
 }
+
+/** 导航状态里用到的部分 */
+interface NavState {
+  index?: number;
+  routes: { name: string; params?: Record<string, string>; state?: NavState }[];
+}
+
+/** 根导航容器，用来查看栈里的上一页；应用级单例，见 registerNavigation */
+let navigation: { getRootState(): unknown } | null = null;
+
+/** 根布局挂载时登记导航容器 */
+export function registerNavigation(ref: NonNullable<typeof navigation>): void {
+  navigation = ref;
+}
+
+/** 上一页就是要打开的这一页（如任务 → 会话 → 再点回同一个任务）：返回它，不再一层层往上叠 */
+function backToSamePage(name: string, params: Record<string, string>): boolean {
+  const key = SAME_PAGE_KEYS[name];
+  // 带消息定位的会话、回复线程不算同一页
+  if (!key || params.msgId || params.threadId) return false;
+  // 页面栈在 expo-router 的根导航（__root）里面，顺着当前页往下找到最里层
+  let state = navigation?.getRootState() as NavState | undefined;
+  while (state) {
+    const nested = state.routes[state.index ?? state.routes.length - 1]?.state;
+    if (!nested) break;
+    state = nested;
+  }
+  const routes = state?.routes ?? [];
+  const prev = routes[routes.length - 2];
+  if (prev?.name !== name || prev.params?.threadId || String(prev.params?.[key]) !== String(params[key])) return false;
+  router.back();
+  return true;
+}
+
+/** 打开网页可打开的原生页：当前页认领了就留在原地，上一页就是它就返回，否则压新页 */
+export function openNativePage(name: string, params: Record<string, string>): void {
+  const route = NATIVE_PAGES[name];
+  if (!route || claims.get(name)?.(params) || backToSamePage(name, params)) return;
+  router.push({ pathname: route, params } as never);
+}
+
 let hostSeq = 0;
 let tokenSeq = 0;
 let listening = false;
@@ -146,10 +193,7 @@ function ensureListener() {
       // 上层 H5 在层底返回：弹出该层页面，卸载时由 scheduleCloseH5Layer 换层
       if (layers.length > 1 && router.canGoBack()) router.back();
     } else if (msg.type === 'openNative') {
-      const name = msg.name ?? 'test';
-      const route = NATIVE_PAGES[name];
-      const params = msg.params ?? {};
-      if (route && !claims.get(name)?.(params)) router.push({ pathname: route, params } as never);
+      openNativePage(msg.name ?? 'test', msg.params ?? {});
     }
   });
 }

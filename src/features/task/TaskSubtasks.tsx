@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import { ArrowUpFromLine, CalendarClock, Check, CircleDot, ListPlus, Plus, Trash2, UserRound } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -7,7 +6,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, wi
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
-import { inputTypography, radius, spacing, typography, type Colors } from '../../ui/tokens';
+import { inputTypography, radius, size, spacing, typography, type Colors } from '../../ui/tokens';
 import { measureInWindow } from '../../../packages/chat-ui/src';
 import type { Rect } from '../dialog/ActionMenu';
 import type { WebUser } from '../dialog/message/types';
@@ -68,21 +67,26 @@ export function useSubtasks(task: WebTask, defaultTime: [string, string], langua
 }
 
 /**
- * 子任务列表：左侧完成勾选（有工作流时为状态，点按切换），名称，自己的截止时间，负责人头像；点按弹出编辑。
+ * 子任务列表：左侧完成圈，名称，工作流状态与截止时间，负责人头像；点按弹出编辑。
  * 底部输入名称添加，回车连续添加。没有子任务时只在能编辑时显示
  */
-export function TaskSubtasks({ task, users, editable, focus, colors, onEdit, onStatus, onReveal }: {
+export function TaskSubtasks({ task, users, editable, focus, startAdding, colors, onEdit, onToggle, onReveal, onRevealInput }: {
   task: WebTask;
   users: Record<number, WebUser>;
   editable: boolean;
   focus: SubtaskFocus | null;
+  /** 从属性的加号里添加：一出现就是输入框 */
+  startAdding?: boolean;
   colors: Colors;
   onEdit: (id: number) => void;
-  onStatus: (taskId: number, anchor: Rect) => void;
+  /** 点完成圈 */
+  onToggle: (subtask: Subtask, anchor: Rect) => void;
   /** 滚动到这一行 */
   onReveal: (view: ComponentRef<typeof View>) => void;
+  /** 添加的输入框获得焦点：滚到键盘上方 */
+  onRevealInput: (view: ComponentRef<typeof View>) => void;
 }) {
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(!!startAdding);
   const { subtasks } = task;
   if (!editable && subtasks.length === 0) return null;
 
@@ -100,13 +104,12 @@ export function TaskSubtasks({ task, users, editable, focus, colors, onEdit, onS
           {index > 0 && <RowSeparator left={ROW_INDENT} colors={colors} />}
           <SubtaskRow
             subtask={item}
-            mainEndAt={task.endAt}
             users={users}
             editable={editable}
             focusSeq={focus?.id === item.id ? focus.seq : 0}
             colors={colors}
             onPress={() => onEdit(item.id)}
-            onStatus={(anchor) => onStatus(item.id, anchor)}
+            onToggle={(anchor) => onToggle(item, anchor)}
             onReveal={onReveal}
           />
         </View>
@@ -115,7 +118,7 @@ export function TaskSubtasks({ task, users, editable, focus, colors, onEdit, onS
         ? (
           <>
             {subtasks.length > 0 && <RowSeparator left={ROW_INDENT} colors={colors} />}
-            <AddInput taskId={task.id} colors={colors} onDone={() => setAdding(false)} />
+            <AddInput taskId={task.id} colors={colors} onFocus={onRevealInput} onDone={() => setAdding(false)} />
           </>
         )
         : subtasks.length === 0 && <AddRow icon={ListPlus} label={t('添加子任务')} colors={colors} onPress={() => setAdding(true)} />)}
@@ -123,53 +126,40 @@ export function TaskSubtasks({ task, users, editable, focus, colors, onEdit, onS
   );
 }
 
-function StatusMark({ subtask, editable, colors, onStatus }: {
-  subtask: Subtask; editable: boolean; colors: Colors; onStatus: (anchor: Rect) => void;
+/** 完成圈：点了切换完成，有工作流时弹出状态菜单 */
+function StatusMark({ subtask, editable, colors, onToggle }: {
+  subtask: Subtask; editable: boolean; colors: Colors; onToggle: (anchor: Rect) => void;
 }) {
   const ref = useRef<ComponentRef<typeof View>>(null);
   const done = subtask.completeAt > 0;
   const press = () => {
-    Haptics.selectionAsync().catch(() => {});
-    if (!subtask.flow) {
-      // 没有工作流：直接切换完成
-      taskApi.setStatus(subtask.id, { complete: !done }).then((res) => 'msg' in res && toastMsg(res), toastError);
-      return;
-    }
-    if (ref.current) measureInWindow(ref.current).then(onStatus).catch(() => {});
+    if (ref.current) measureInWindow(ref.current).then(onToggle).catch(() => {});
   };
   return (
     <Pressable ref={ref} hitSlop={10} disabled={!editable} onPress={press}>
-      {subtask.flow ? (
-        <View style={[styles.check, styles.flowMark, { borderColor: flowColor(subtask.flow.color, subtask.flow.status, colors) }]}>
-          {subtask.flow.status === 'end'
-            ? <Icon icon={Check} color={flowColor(subtask.flow.color, subtask.flow.status, colors)} size={14} />
-            : <View style={[styles.flowDot, { backgroundColor: flowColor(subtask.flow.color, subtask.flow.status, colors) }]} />}
-        </View>
-      ) : (
-        <View style={[styles.check, done ? { backgroundColor: colors.primary, borderColor: colors.primary } : { borderColor: colors.text4 }]}>
-          {done && <Icon icon={Check} color="#FFFFFF" size={14} />}
-        </View>
-      )}
+      <View style={[styles.check, done ? { backgroundColor: colors.primary, borderColor: colors.primary } : { borderColor: colors.text4 }]}>
+        {done && <Icon icon={Check} color="#FFFFFF" size={14} />}
+      </View>
     </Pressable>
   );
 }
 
-function SubtaskRow({ subtask, mainEndAt, users, editable, focusSeq, colors, onPress, onStatus, onReveal }: {
+function SubtaskRow({ subtask, users, editable, focusSeq, colors, onPress, onToggle, onReveal }: {
   subtask: Subtask;
-  mainEndAt: number;
   users: Record<number, WebUser>;
   editable: boolean;
   focusSeq: number;
   colors: Colors;
   onPress: () => void;
-  onStatus: (anchor: Rect) => void;
+  onToggle: (anchor: Rect) => void;
   onReveal: (view: ComponentRef<typeof View>) => void;
 }) {
   const ref = useRef<ComponentRef<typeof View>>(null);
   const highlight = useSharedValue(0);
   const highlightStyle = useAnimatedStyle(() => ({ opacity: highlight.get() }));
   const done = subtask.completeAt > 0;
-  const own = ownTime(subtask, mainEndAt);
+  // 设了时间就显示（与主任务相同也显示），完成后不显示
+  const showTime = !done && subtask.endAt > 0;
   const [now] = useState(Date.now);
   const timeColor = subtask.endAt < now ? colors.danger
     : new Date(subtask.endAt).toDateString() === new Date(now).toDateString() ? colors.warning : colors.text3;
@@ -192,7 +182,7 @@ function SubtaskRow({ subtask, mainEndAt, users, editable, focusSeq, colors, onP
         onPress={onPress}
         style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
       >
-        <StatusMark subtask={subtask} editable={editable} colors={colors} onStatus={onStatus} />
+        <StatusMark subtask={subtask} editable={editable} colors={colors} onToggle={onToggle} />
         <View style={styles.main}>
           <Text
             style={[typography.callout, { color: done ? colors.text3 : colors.text }, done && styles.done]}
@@ -200,14 +190,10 @@ function SubtaskRow({ subtask, mainEndAt, users, editable, focusSeq, colors, onP
           >
             {subtask.name}
           </Text>
-          {(subtask.flow || own) && (
+          {(subtask.flow || showTime) && (
             <View style={styles.meta}>
-              {subtask.flow && (
-                <Text style={[typography.caption, { color: flowColor(subtask.flow.color, subtask.flow.status, colors) }]} numberOfLines={1}>
-                  {subtask.flow.name}
-                </Text>
-              )}
-              {own && <Text style={[typography.caption, { color: timeColor }]}>{`${formatDay(subtask.endAt)} ${formatTime(subtask.endAt)}`}</Text>}
+              {subtask.flow && <FlowTag flow={subtask.flow} colors={colors} />}
+              {showTime && <Text style={[typography.caption, { color: timeColor }]}>{`${formatDay(subtask.endAt)} ${formatTime(subtask.endAt)}`}</Text>}
             </View>
           )}
         </View>
@@ -217,8 +203,22 @@ function SubtaskRow({ subtask, mainEndAt, users, editable, focusSeq, colors, onP
   );
 }
 
+/** 工作流状态标签：状态色的字，压在同色的淡底上 */
+function FlowTag({ flow, colors }: { flow: NonNullable<Subtask['flow']>; colors: Colors }) {
+  const color = flowColor(flow.color, flow.status, colors);
+  return (
+    <View style={[styles.flowTag, { backgroundColor: colors.fill }]}>
+      <View style={[styles.flowDot, { backgroundColor: color }]} />
+      <Text style={[typography.caption2, { color: colors.text2 }]} numberOfLines={1}>{flow.name}</Text>
+    </View>
+  );
+}
+
 /** 输入名称添加，回车提交后清空继续输入；失焦时没有内容就收起 */
-function AddInput({ taskId, colors, onDone }: { taskId: number; colors: Colors; onDone: () => void }) {
+function AddInput({ taskId, colors, onFocus, onDone }: {
+  taskId: number; colors: Colors; onFocus: (view: ComponentRef<typeof View>) => void; onDone: () => void;
+}) {
+  const ref = useRef<ComponentRef<typeof View>>(null);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = () => {
@@ -231,7 +231,7 @@ function AddInput({ taskId, colors, onDone }: { taskId: number; colors: Colors; 
     taskApi.addSub(taskId, name).then(() => setName(''), toastError).finally(() => setBusy(false));
   };
   return (
-    <View style={styles.row}>
+    <View ref={ref} style={styles.row}>
       <View style={[styles.check, { borderColor: colors.text4, borderStyle: 'dashed' }]} />
       <TextInput
         value={name}
@@ -244,6 +244,7 @@ function AddInput({ taskId, colors, onDone }: { taskId: number; colors: Colors; 
         submitBehavior="submit"
         maxLength={255}
         onSubmitEditing={submit}
+        onFocus={() => ref.current && onFocus(ref.current)}
         onBlur={() => !name.trim() && onDone()}
         style={[inputTypography.callout, styles.input, { color: colors.text }]}
       />
@@ -363,18 +364,21 @@ function SubtaskDetail({ subtask, own, users, colors, openStatusMenu, onStep, on
     <BottomSheet title={t('子任务')} onClose={onClose}>
       {({ close }) => (
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            onBlur={rename}
-            onSubmitEditing={rename}
-            multiline
-            submitBehavior="blurAndSubmit"
-            returnKeyType="done"
-            maxLength={255}
-            selectionColor={colors.primary}
-            style={[inputTypography.body, styles.name, { backgroundColor: colors.fill, color: colors.text }]}
-          />
+          {/* 输入框去掉内边距放进定高的底里居中：多行输入框的文字默认贴顶 */}
+          <View style={[styles.name, { backgroundColor: colors.fill }]}>
+            <TextInput
+              value={name}
+              onChangeText={setName}
+              onBlur={rename}
+              onSubmitEditing={rename}
+              multiline
+              submitBehavior="blurAndSubmit"
+              returnKeyType="done"
+              maxLength={255}
+              selectionColor={colors.primary}
+              style={[inputTypography.body, styles.nameInput, { color: colors.text }]}
+            />
+          </View>
           <View style={[styles.group, { backgroundColor: colors.surface2 }]}>
             <View ref={statusRef} collapsable={false}>
               <SheetRow icon={CircleDot} label={t('状态')} colors={colors} onPress={pressStatus}>{status}</SheetRow>
@@ -404,16 +408,17 @@ function SubtaskDetail({ subtask, own, users, colors, openStatusMenu, onStep, on
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: size.rowSingle, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   check: { width: CHECK_SIZE, height: CHECK_SIZE, borderRadius: CHECK_SIZE / 2, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  flowMark: { borderWidth: 2 },
-  flowDot: { width: 8, height: 8, borderRadius: 4 },
+  flowTag: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 18, paddingHorizontal: 6, borderRadius: 4, flexShrink: 1 },
+  flowDot: { width: 6, height: 6, borderRadius: 3 },
   main: { flex: 1, gap: 2 },
   done: { textDecorationLine: 'line-through' },
   meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   input: { flex: 1, paddingVertical: spacing.xs },
   body: { paddingBottom: spacing.md, gap: spacing.md },
-  name: { marginHorizontal: spacing.page, minHeight: 44, maxHeight: 120, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.block },
+  name: { marginHorizontal: spacing.page, minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.block },
+  nameInput: { maxHeight: 104, padding: 0, margin: 0 },
   group: { marginHorizontal: spacing.page, borderRadius: radius.card, overflow: 'hidden' },
   value: { textAlign: 'right' },
 });

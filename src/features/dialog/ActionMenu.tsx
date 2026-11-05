@@ -18,6 +18,8 @@ export interface MenuItem {
   label: string;
   /** 右侧图标；选择类菜单不用图标，当前项右侧打勾 */
   icon?: LucideIcon;
+  /** 图标颜色，默认次要文字色（danger 时为危险色） */
+  iconColor?: string;
   checked?: boolean;
   /** 左侧色点（如工作流状态的颜色） */
   dot?: string;
@@ -263,7 +265,7 @@ export function ActionMenu({ request, colors, blurTarget, onClose }: {
                               {item.label}
                             </Text>
                             {item.checked && <Icon icon={Check} color={colors.primaryText} size={20} />}
-                            {!!item.icon && <Icon icon={item.icon} color={item.danger ? colors.danger : colors.text2} size={20} />}
+                            {!!item.icon && <Icon icon={item.icon} color={item.danger ? colors.danger : item.iconColor ?? colors.text2} size={20} />}
                           </Pressable>
                         ))}
                       </View>

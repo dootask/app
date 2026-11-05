@@ -51,7 +51,7 @@ export function useDialogAi({ session, dialog, colors, openMenu, onReset }: {
     openMenu({ anchor, align, inset: Math.max(spacing.sm, anchor.x), groups: [items] });
   }, [openMenu]);
 
-  const openStatusMenu = useTaskStatusMenu(colors, openMenu);
+  const { open: openStatusMenu } = useTaskStatusMenu(colors, openMenu);
 
   const actions = useMemo<AiActions>(() => ({
     stop: (msgId) => {

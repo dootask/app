@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 
 import type { Block, WebUser } from '../dialog/message/types';
 import { onShellBoot, onShellEvent, shellRequest } from '../shared-webview/shellRpc';
@@ -200,8 +200,13 @@ function reducer(state: TaskState, action: Action): TaskState {
 
 let sessionSeq = 0;
 
+export interface TaskSession extends TaskState {
+  /** 下拉刷新：重新取任务，取回任务本身后 resolve */
+  refresh: () => Promise<unknown>;
+}
+
 /** id 可为子任务：打开它的主任务并定位到它（见 focusId） */
-export function useTaskSession(id: number) {
+export function useTaskSession(id: number): TaskSession {
   const [session] = useState(() => `task-${Date.now().toString(36)}-${++sessionSeq}`);
   const [state, dispatch] = useReducer(reducer, initialState);
 
@@ -230,5 +235,6 @@ export function useTaskSession(id: number) {
     };
   }, [session, id]);
 
-  return state;
+  const refresh = useCallback(() => shellRequest('task.refresh', { session }), [session]);
+  return useMemo(() => ({ ...state, refresh }), [state, refresh]);
 }

@@ -72,6 +72,9 @@ export function useTaskActions(task: WebTask | null, colorList: TaskColor[], ope
     }))]);
   }, [menu, colorList, task?.color, id]);
 
+  // 色盘图标用任务当前的颜色，默认颜色时保持普通图标色
+  const color = task?.color ? colorList.find((item) => item.value === task.color)?.swatch : undefined;
+
   /** 更多菜单：先查收藏状态再弹出 */
   const more = useCallback((anchor: Rect) => {
     taskApi.favorited(id).catch(() => false).then((favorited) => menu(anchor, [
@@ -84,7 +87,7 @@ export function useTaskActions(task: WebTask | null, colorList: TaskColor[], ope
             taskApi.favorite(id).then(toastMsg, toastError);
           },
         },
-        { key: 'color', label: t('颜色'), icon: Palette, onPress: () => pickColor(anchor) },
+        { key: 'color', label: t('颜色'), icon: Palette, iconColor: color, onPress: () => pickColor(anchor) },
       ],
       [
         { key: 'send', label: t('发送'), icon: Send, onPress: () => setSheet('send') },
@@ -96,7 +99,7 @@ export function useTaskActions(task: WebTask | null, colorList: TaskColor[], ope
         { key: 'remove', label: t('删除'), icon: Trash2, danger: true, onPress: remove },
       ],
     ]));
-  }, [id, menu, pickColor, archived, toggleArchive, remove]);
+  }, [id, menu, pickColor, color, archived, toggleArchive, remove]);
 
   const closeSheet = useCallback(() => setSheet(null), []);
 

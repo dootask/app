@@ -1,6 +1,6 @@
 import { shellRequest } from '../shared-webview/shellRpc';
 import type { Colors } from '../../ui/tokens';
-import type { Block, WebMember, WebUser } from '../dialog/message/types';
+import type { AiBody, Block, MsgBody, WebMember, WebUser } from '../dialog/message/types';
 import type { UploadTarget } from '../dialog/upload';
 import type { ForwardTarget } from '../dialog/useDialogSession';
 
@@ -89,6 +89,14 @@ export type LogChange =
   | { type: 'users'; ids: number[]; names: string[] };
 
 /** 一条动态 */
+/** 讨论里的一条消息 */
+export interface TaskMessage {
+  id: number;
+  userid: number;
+  at: number;
+  body: Exclude<MsgBody, AiBody>;
+}
+
 export interface TaskLog {
   id: number;
   /** 0 为系统 */
@@ -210,6 +218,8 @@ export const taskApi = {
   /** 目标项目的工作流状态，没有工作流时为空 */
   moveFlow: (id: number, projectId: number) => shellRequest<FlowItem[]>('task.moveFlow', { id, projectId }),
   move: (id: number, params: MoveParams) => shellRequest<Msg>('task.move', { id, ...params }),
+  /** 任务对话里最新的几条消息（不含系统消息，按时间先后），还没有对话时为空 */
+  discussion: (id: number) => shellRequest<Omit<Page<TaskMessage>, 'hasMore'>>('task.discussion', { id }),
   /** 动态（新的在前），page 从 1 开始 */
   logs: (id: number, page: number) => shellRequest<Page<TaskLog>>('task.logs', { id, page }),
   resetFromLog: (logId: number) => shellRequest<Msg>('task.resetFromLog', { logId }),

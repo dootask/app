@@ -19,7 +19,7 @@ export function toastMsg({ msg }: Msg) {
 }
 
 /**
- * 任务状态菜单（任务页的状态、AI 回复里的任务卡片共用）：贴着按钮弹出，
+ * 任务状态菜单（任务页的状态、AI 回复里的任务卡片共用）与完成圈：菜单贴着按钮左对齐弹出，
  * 有工作流时列出可流转的状态，否则为完成 / 标记未完成；有多个结束（或开始）状态时再弹一次让用户选
  */
 export function useTaskStatusMenu(colors: Colors, openMenu: (request: MenuRequest) => void) {
@@ -46,7 +46,7 @@ export function useTaskStatusMenu(colors: Colors, openMenu: (request: MenuReques
     }).catch(toastError);
   }, [show, colors]);
 
-  return useCallback((taskId: number, anchor: MenuRequest['anchor']) => {
+  const open = useCallback((taskId: number, anchor: MenuRequest['anchor']) => {
     taskApi.statusMenu(taskId).then((menu) => {
       const items: MenuItem[] = 'flow' in menu
         ? menu.flow.map((item: FlowItem) => ({
@@ -67,4 +67,16 @@ export function useTaskStatusMenu(colors: Colors, openMenu: (request: MenuReques
       show(anchor, items);
     }).catch(toastError);
   }, [show, setStatus, colors]);
+
+  /** 完成圈：有工作流时弹出状态菜单（同状态行），否则直接切换完成 */
+  const check = useCallback((target: { id: number; completeAt: number; flow: unknown }, anchor: MenuRequest['anchor']) => {
+    if (target.flow) {
+      open(target.id, anchor);
+      return;
+    }
+    Haptics.selectionAsync().catch(() => {});
+    setStatus(target.id, { complete: !target.completeAt }, anchor);
+  }, [open, setStatus]);
+
+  return { open, check };
 }

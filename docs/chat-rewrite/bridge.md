@@ -256,6 +256,7 @@
 | `task.open` | `{id}` | —：打开任务详情，走网页 `openTask`（竖屏为原生任务页，见「打开原生页」；横屏为网页任务弹窗） |
 | `task.watch` | `{session, id}` | `{taskId, focusId, receive, userId, language, defaultTime, colorList, handoff, task, content, users}`：订阅任务详情。`id` 为子任务时改订它的主任务，`focusId` 为该子任务（否则 0）；`receive` 为要弹出领取（网页刚点了「领取任务」）；`language` 为日历用的语言；`defaultTime` 为系统设置的默认开始、结束时刻（如 `['09:00', '18:00']`）；`colorList` 为可选任务颜色 `[{name, value, swatch}]`（`value` 存进任务 `color`，空为默认）；`handoff` 为系统开启了任务流转（有「流转」记录与指派）；`task` 为 null 表示任务已不在；`content` 为描述的块结构（同消息体 `blocks`，待办项带 `index`），null 表示还没取回。先回缓存，再取最新数据，变化经事件 `task.update` 推送；取不到任务时抛错（服务器提示） |
 | `task.unwatch` | `{session}` | — |
+| `task.refresh` | `{session}` | `true`：下拉刷新，重新取任务及描述、附件、子任务、关联任务，变化经事件 `task.update` 推送；取不到任务时抛错 |
 | `task.statusMenu` | `{id}` | 有工作流时 `{flow, current}`（`current` 为 0 表示没有），否则 `{complete}` |
 | `task.setStatus` | `{id, flowItemId?, complete?}` | `{msg}`；有多个结束（或开始）状态时 `{choose}`，选一个后带上 `flowItemId` 与 `complete` 再调用 |
 | `task.update` | `{id, name?, color?}` | `{msg}`：改名、改颜色 |
@@ -289,9 +290,10 @@
 | `task.uploadTarget` | `{id}` | 同 `msg.uploadTarget`：上传附件即往任务对话发文件消息，任务还没有对话时先创建 |
 | `task.fileSent` | `{data}` | —：原生上传成功后把接口返回的消息存入网页缓存（附件随之刷新） |
 | `task.dialog` | `{id}` | `{dialogId}`：任务对话，还没有时先创建（讨论栏进会话页用） |
-| `task.logs` | `{id, page}` | `{list, users, hasMore}`：任务动态（新的在前，每页 20 条）。`list` 每条 `{id, userid, at, detail, changes, historyId, subtask, resetTo}`：`userid` 0 为系统；`changes` 为变化的各项 `{type: 'value', text} \| {type: 'tags', tags: [{name, color}]} \| {type: 'users', ids, names}`（两项为前后值，更多项并列）；`historyId` 为修改描述时的历史版本（0 为没有）；`subtask` 为关联的子任务 `{id, name}` 或 null；`resetTo` 为可重置回的工作流状态名（空为不可重置）；`users` 为记录里出现的成员 |
+| `task.discussion` | `{id}` | `{list, users}`：任务对话最新的 3 条消息（不含系统消息，按时间先后；还没有对话时为空，不创建对话）。`list` 每条 `{id, userid, at, body}`，`body` 同「消息体」；`users` 为发送人及消息里引用到的成员 |
+| `task.logs` | `{id, page}` | `{list, users, hasMore}`：任务动态（新的在前，每页 10 条）。`list` 每条 `{id, userid, at, detail, changes, historyId, subtask, resetTo}`：`userid` 0 为系统；`changes` 为变化的各项 `{type: 'value', text} \| {type: 'tags', tags: [{name, color}]} \| {type: 'users', ids, names}`（两项为前后值，更多项并列）；`historyId` 为修改描述时的历史版本（0 为没有）；`subtask` 为关联的子任务 `{id, name}` 或 null；`resetTo` 为可重置回的工作流状态名（空为不可重置）；`users` 为记录里出现的成员 |
 | `task.resetFromLog` | `{logId}` | `{msg}`：按动态把工作流状态重置回当时 |
-| `task.handoffs` | `{id, beforeId}` | `{list, users, hasMore, canAssign}`：流转记录（新的在前），`beforeId` 为已加载的最后一条（0 为第一页）。`list` 每条 `{id, userid, at, label, owners, flow, states, note}`：`label` 为来源（已翻译）；`owners` 为负责人变化 `{before, after}`（`before` 为 null 即新建时）或 null；`flow` 为状态变化 `[前, 后]` 或 null；`states` 为完成、归档的变化（已翻译）；`note` 为留言。`canAssign` 为可以指派 |
+| `task.handoffs` | `{id, beforeId}` | `{list, users, hasMore, canAssign}`：流转记录（新的在前，每页 10 条），`beforeId` 为已加载的最后一条（0 为第一页）。`list` 每条 `{id, userid, at, label, owners, flow, states, note}`：`label` 为来源（已翻译）；`owners` 为负责人变化 `{before, after}`（`before` 为 null 即新建时）或 null；`flow` 为状态变化 `[前, 后]` 或 null；`states` 为完成、归档的变化（已翻译）；`note` 为留言。`canAssign` 为可以指派 |
 | `task.handoffOptions` | `{id}` | `{owners, protected, members, noteRequired, version}`：指派负责人的选项。`protected` 为管理范围外不可移除的负责人；`members` 为可选成员（含当前负责人，结构同 `dialog.members` 的成员）；`version` 为并发校验值，指派时带回 |
 | `task.assign` | `{id, owners, version, note}` | `{msg}`：指派负责人，`owners` 为完整的目标负责人（含不可移除的） |
 | `task.addSub` | `{id, name}` | `{id}`：添加子任务，返回新子任务 id |

@@ -62,7 +62,7 @@ export function TaskContentHistory({ id, language }: { id: number; language: str
   useEffect(loadMore, [loadMore]);
 
   return (
-    <View style={[styles.page, { backgroundColor: colors.bg }]}>
+    <View style={[styles.page, { backgroundColor: colors.surface }]}>
       <PageHeader title={t('历史记录')} colors={colors} onBack={() => router.back()} />
       {!loaded ? (
         error
@@ -74,14 +74,13 @@ export function TaskContentHistory({ id, language }: { id: number; language: str
           keyExtractor={(item) => String(item.id)}
           onEndReached={loadMore}
           onEndReachedThreshold={0.5}
-          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + spacing.xxl }]}
+          contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl }}
           ListEmptyComponent={<Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('没有相关的数据')}</Text>}
           renderItem={({ item, index }) => (
             <VersionRow
               version={item}
               user={users[item.userid]}
               current={index === 0}
-              last={index === items.length - 1}
               colors={colors}
               onPress={() => router.push({ pathname: '/task-content-version', params: { id, historyId: item.id, time: item.createdAt, language } })}
             />
@@ -92,23 +91,22 @@ export function TaskContentHistory({ id, language }: { id: number; language: str
   );
 }
 
-function VersionRow({ version, user, current, last, colors, onPress }: {
+function VersionRow({ version, user, current, colors, onPress }: {
   version: ContentVersion;
   user: WebUser | undefined;
   /** 第一条：当前版本，不可点 */
   current: boolean;
-  last: boolean;
   colors: Colors;
   onPress: () => void;
 }) {
   const name = user?.nickname || (version.userid > 0 ? t('未知成员') : '-');
   return (
-    <View style={[{ backgroundColor: colors.surface }, current && styles.rowFirst, last && styles.rowLast]}>
+    <View>
       {!current && <View style={[styles.divider, { backgroundColor: colors.separator }]} />}
       <Pressable
         disabled={current}
         onPress={onPress}
-        style={({ pressed: down }) => [styles.row, current && styles.rowFirst, last && styles.rowLast, down && { backgroundColor: colors.fillPressed }]}
+        style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
       >
         <View style={styles.rowMain}>
           <View style={styles.rowTop}>
@@ -181,11 +179,8 @@ export function TaskContentVersion({ id, historyId, time, language }: { id: numb
 const styles = StyleSheet.create({
   page: { flex: 1 },
   placeholder: { marginTop: spacing.xxl * 2, textAlign: 'center' },
-  list: { paddingHorizontal: spacing.page, paddingTop: spacing.lg },
-  rowFirst: { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card },
-  rowLast: { borderBottomLeftRadius: radius.card, borderBottomRightRadius: radius.card },
-  divider: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  divider: { height: StyleSheet.hairlineWidth, marginLeft: spacing.page },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.page, paddingVertical: spacing.md },
   rowMain: { flex: 1, gap: spacing.xs },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   badge: { paddingHorizontal: spacing.sm, paddingVertical: 1, borderRadius: radius.pill },

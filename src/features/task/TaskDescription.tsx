@@ -1,21 +1,21 @@
 import * as Haptics from 'expo-haptics';
-import { History, SquarePen } from 'lucide-react-native';
+import { ClockFading, SquarePen } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
-import { TapPressable } from '../../ui/TapPressable';
-import { pressed, radius, spacing, typography, type Colors } from '../../ui/tokens';
+import { pressed, spacing, typography, type Colors } from '../../ui/tokens';
 import { imageUrls } from '../dialog/message/gallery';
 import { RICH_TEXTS, RichBlocks, type BubbleTone, type RichHandlers } from '../dialog/message/RichText';
 import type { Block } from '../dialog/message/types';
 import { useRunPress } from '../dialog/message/useRunPress';
 import { openMediaPreview } from '../media';
 import { taskApi } from './api';
+import { TaskSection } from './TaskSection';
 
-export const DESCRIPTION_TEXTS = [...RICH_TEXTS, '描述', '添加描述', '编辑描述', '历史记录', '展开', '收起', '操作失败'] as const;
+export const DESCRIPTION_TEXTS = [...RICH_TEXTS, '描述', '编辑描述', '历史记录', '展开', '收起', '操作失败'] as const;
 
 /** 超过这个高度先折叠，点「展开」看完整 */
 const COLLAPSED_HEIGHT = 320;
@@ -36,7 +36,7 @@ export function descriptionTone(colors: Colors): BubbleTone {
 
 /**
  * 描述：块结构渲染，图片点开画廊、链接 / @ / #任务 可点，待办直接勾选；
- * 标题行右侧是历史记录与编辑，没有描述时整块是「添加描述」
+ * 标题行右侧是历史记录与编辑；没有描述时不显示（从属性的加号里添加）
  */
 export function TaskDescription({ taskId, content, editable, language, colors, onEdit, onHistory }: {
   taskId: number;
@@ -70,56 +70,42 @@ export function TaskDescription({ taskId, content, editable, language, colors, o
       : undefined,
   }), [onPressRun, content, language, editable, taskId]);
 
-  const empty = content !== null && content.length === 0;
+  if (!content || content.length === 0) return null;
   const collapsible = height > COLLAPSED_HEIGHT;
   const clipped = collapsible && !expanded;
 
   return (
-    <View style={styles.section}>
-      <View style={styles.header}>
-        <Text style={[typography.footnote, styles.title, { color: colors.text3 }]}>{t('描述')}</Text>
-        {!empty && content !== null && (
-          <HeaderButton icon={History} label={t('历史记录')} colors={colors} onPress={onHistory} />
-        )}
-        {editable && !empty && content !== null && (
-          <HeaderButton icon={SquarePen} label={t('编辑描述')} colors={colors} onPress={onEdit} />
-        )}
-      </View>
-      {content === null ? (
-        <View style={[styles.card, styles.loading, { backgroundColor: colors.surface }]}>
-          <ActivityIndicator color={colors.text3} />
-        </View>
-      ) : empty ? (
-        <TapPressable
-          disabled={!editable}
-          onPress={onEdit}
-          style={[styles.card, { backgroundColor: colors.surface }]}
-        >
-          <Text style={[typography.body, { color: colors.text4 }]}>{editable ? t('添加描述') : '-'}</Text>
-        </TapPressable>
-      ) : (
-        <View style={[styles.card, { backgroundColor: colors.surface }]}>
-          <View style={clipped && { maxHeight: COLLAPSED_HEIGHT, overflow: 'hidden' }}>
-            <View onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
-              <RichBlocks blocks={content} tone={tone} handlers={handlers} />
-            </View>
-          </View>
-          {collapsible && (
-            <Pressable
-              hitSlop={8}
-              onPress={() => setExpanded(!expanded)}
-              style={({ pressed: down }) => [styles.toggle, { borderTopColor: colors.separator }, down && { opacity: pressed.iconOpacity }]}
-            >
-              <Text style={[typography.subhead, { color: colors.link }]}>{t(expanded ? '收起' : '展开')}</Text>
-            </Pressable>
-          )}
+    <TaskSection
+      title={t('描述')}
+      colors={colors}
+      action={(
+        <View style={styles.actions}>
+          <HeaderButton icon={ClockFading} label={t('历史记录')} colors={colors} onPress={onHistory} />
+          {editable && <HeaderButton icon={SquarePen} label={t('编辑描述')} colors={colors} onPress={onEdit} />}
         </View>
       )}
-    </View>
+    >
+      <View style={styles.body}>
+        <View style={clipped && { maxHeight: COLLAPSED_HEIGHT, overflow: 'hidden' }}>
+          <View onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
+            <RichBlocks blocks={content} tone={tone} handlers={handlers} />
+          </View>
+        </View>
+        {collapsible && (
+          <Pressable
+            hitSlop={8}
+            onPress={() => setExpanded(!expanded)}
+            style={({ pressed: down }) => [styles.toggle, down && { opacity: pressed.iconOpacity }]}
+          >
+            <Text style={[typography.subhead, styles.toggleText, { color: colors.primaryText }]}>{t(expanded ? '收起' : '展开')}</Text>
+          </Pressable>
+        )}
+      </View>
+    </TaskSection>
   );
 }
 
-function HeaderButton({ icon, label, colors, onPress }: { icon: typeof History; label: string; colors: Colors; onPress: () => void }) {
+function HeaderButton({ icon, label, colors, onPress }: { icon: typeof ClockFading; label: string; colors: Colors; onPress: () => void }) {
   return (
     <Pressable
       hitSlop={10}
@@ -133,11 +119,9 @@ function HeaderButton({ icon, label, colors, onPress }: { icon: typeof History; 
 }
 
 const styles = StyleSheet.create({
-  section: { marginHorizontal: spacing.page, gap: spacing.sm },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingHorizontal: spacing.lg, minHeight: 24 },
-  title: { flex: 1 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   headerButton: { padding: 2 },
-  card: { borderRadius: radius.card, padding: spacing.lg },
-  loading: { alignItems: 'center' },
-  toggle: { marginTop: spacing.md, paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, alignItems: 'center' },
+  body: { paddingHorizontal: spacing.page, paddingBottom: spacing.sm },
+  toggle: { alignItems: 'center', paddingTop: spacing.sm },
+  toggleText: { fontWeight: '600' },
 });

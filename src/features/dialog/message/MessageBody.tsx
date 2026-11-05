@@ -38,10 +38,12 @@ export function isStickerBody(body: MsgBody): body is Extract<MsgBody, { kind: '
 }
 
 /** 图片、视频：按比例占位，图片晚到不改变高度 */
-export function MediaBody({ body, tone, overlay }: {
+export function MediaBody({ body, tone, overlay, maxBox = MEDIA_BOX }: {
   body: Extract<MsgBody, { kind: 'image' | 'video' }>; tone: BubbleTone; overlay?: React.ReactNode;
+  /** 最大显示框，默认同会话页 */
+  maxBox?: { width: number; height: number };
 }) {
-  const box = fitSize(body.width, body.height, MEDIA_BOX);
+  const box = fitSize(body.width, body.height, maxBox);
   return (
     <View style={[box, styles.media, { backgroundColor: tone.overlay }]}>
       <Image source={body.src} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={body.src} cachePolicy="memory-disk" transition={150} />

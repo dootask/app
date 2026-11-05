@@ -44,9 +44,10 @@ interface Pending {
 let uploadSeq = 0;
 
 /**
- * 上传附件：选好的文件逐个直接传到任务对话（服务器随之记为附件），列表顶部显示上传中的文件与进度，可取消
+ * 上传附件：选好的文件逐个直接传到任务对话（服务器随之记为附件），列表顶部显示上传中的文件与进度，可取消。
+ * 由任务页持有：从属性的加号里选了附件时，附件区还没出现就开始上传
  */
-function useUploads(taskId: number) {
+export function useTaskUploads(taskId: number) {
   const [pending, setPending] = useState<Pending[]>([]);
 
   const upload = useCallback(async (source: keyof typeof PICKERS) => {
@@ -82,20 +83,31 @@ function useUploads(taskId: number) {
   return { pending, upload };
 }
 
+export type TaskUploads = ReturnType<typeof useTaskUploads>;
+
+/** 选上传来源的菜单项 */
+export function uploadSources(upload: TaskUploads['upload']): MenuItem[] {
+  return [
+    { key: 'library', label: t('相册'), icon: Images, onPress: () => upload('library') },
+    { key: 'camera', label: t('拍摄'), icon: Camera, onPress: () => upload('camera') },
+    { key: 'file', label: t('文件'), icon: FolderOpen, onPress: () => upload('file') },
+  ];
+}
+
 /**
  * 附件：图片点开画廊，其他文件下载后用系统打开（下载中再点取消）；右侧更多里在线预览、分享、删除。
  * 能编辑时标题右侧加号上传（相册、拍摄、文件）；没有附件时只在能编辑时显示，为「添加附件」
  */
-export function TaskFiles({ taskId, files, fileNum, editable, language, colors, openMenu }: {
-  taskId: number;
+export function TaskFiles({ files, fileNum, uploads, editable, language, colors, openMenu }: {
   files: TaskFile[];
   fileNum: number;
+  uploads: TaskUploads;
   editable: boolean;
   language: string;
   colors: Colors;
   openMenu: (request: MenuRequest) => void;
 }) {
-  const { pending, upload } = useUploads(taskId);
+  const { pending, upload } = uploads;
   const addRef = useRef<ComponentRef<typeof View>>(null);
   const addRowRef = useRef<ComponentRef<typeof View>>(null);
 
@@ -103,11 +115,7 @@ export function TaskFiles({ taskId, files, fileNum, editable, language, colors, 
     anchor,
     align,
     inset: spacing.page,
-    groups: [[
-      { key: 'library', label: t('相册'), icon: Images, onPress: () => upload('library') },
-      { key: 'camera', label: t('拍摄'), icon: Camera, onPress: () => upload('camera') },
-      { key: 'file', label: t('文件'), icon: FolderOpen, onPress: () => upload('file') },
-    ]],
+    groups: [uploadSources(upload)],
   });
   const pressAdd = (ref: RefObject<ComponentRef<typeof View> | null>, align: 'left' | 'right') => {
     if (ref.current) measureInWindow(ref.current).then((anchor) => pickSource(anchor, align)).catch(() => {});
