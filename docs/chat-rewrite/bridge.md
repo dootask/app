@@ -353,7 +353,8 @@
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
-| `user.profile` | `{userid}` | 资料、`online`、`tags`、`tagTotal`、`groups`（共同群组数）、`chat`、`works`（能否看其项目与任务）、`language` |
+| `user.profile` | `{userid}` | 基本资料（网页缓存里有就不请求）：`nickname`、`userimg`、`bot`、`online`、`profession`、`department`、`email`、`tel`、`self`、`chat`（能否与其聊天）、`language` |
+| `user.profileMore` | `{userid}` | 要另外请求的部分：`birthday`、`introduction`、`tags`、`tagTotal`、`groups`（共同群组数）、`works`（能否看其项目与任务）；资料页先显示基本资料，这部分到了再补上 |
 | `user.tags` / `user.tagAdd` / `user.tagUpdate` / `user.tagDelete` / `user.tagRecognize` | `{userid, name?, tagId?}` | `{list, total, msg}`：都回完整列表，同时更新网页资料缓存 |
 | `user.groups` | `{userid, page}` | `{list, hasMore}` |
 | `user.workCounts` | `{userid, owner}` | `{project, todo, done}`；`owner` 为 1 负责、0 协作、null 全部（只影响任务数） |
@@ -412,6 +413,18 @@
 | 「新会议」（加号菜单、应用页、通讯录长按「发起会议」；不在会话里发起的才改） | `meetingCreate` → `/meeting-create` | `{self, userids}`：自己与默认邀请的人（逗号分隔，不含自己）；开始走 `user.meetingStart` |
 
 `/group-create`、`/meeting-create` 是透明页，只有底部弹窗，下面露出网页，不盖 WebView。
+
+### 首屏数据 `preload`
+
+`openNative` 消息可带 `preload`：网页缓存里现成的首屏数据，原生页挂载时直接用来渲染第一帧，不必等一次通道往返（入场动画期间就有内容）。网页用 `registerShellPreload(name, build)` 按原生页登记，`build(params)` 返回 null 表示缓存里没有，原生页照常等数据、先显示占位。
+- 原生端只留最近一次打开带来的那份，由页面按名称与参数取走（`takeNativePreload`），取一次即清
+- 页面之后照常订阅（`task.watch` / `dialog.open`），返回的数据替换首屏数据
+
+| 原生页 | `preload` |
+|---|---|
+| `task` | 同 `task.watch` 的返回（不含 `receive`）；任务与主任务都在缓存里才有 |
+| `dialog` | 同 `dialog.open` 的返回；有 `msgId`（要定位消息）时不带 |
+| `userProfile` | `{userid, nickname, userimg, bot}`：头像、名字先显示。原生页之间打开资料页时由原生自己带上 |
 
 ## 原生页盖住时 WebView 冻结
 

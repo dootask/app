@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { AlignLeft, Ellipsis, ListChecks, Paperclip } from 'lucide-react-native';
 import { useCallback, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Dimensions, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { KeyboardController, KeyboardEvents, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { Extrapolation, interpolate, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -56,17 +56,47 @@ export function TaskScreen({ id }: { id: number }) {
   if (!session.task) {
     // 没打开成功（不存在、无权限、网络错误），或打开后任务被删除
     const message = session.opened ? t('任务不存在或已被删除') : session.error;
-    return (
-      <View style={[styles.page, { backgroundColor: colors.bg }]}>
-        <PageHeader title={t('任务详情')} colors={colors} onBack={() => router.back()} />
-        {message
-          ? <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{message}</Text>
-          : <ActivityIndicator style={styles.placeholder} color={colors.text3} />}
-      </View>
-    );
+    if (message) {
+      return (
+        <View style={[styles.page, { backgroundColor: colors.bg }]}>
+          <PageHeader title={t('任务详情')} colors={colors} onBack={() => router.back()} />
+          <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{message}</Text>
+        </View>
+      );
+    }
+    return <TaskBlank colors={colors} />;
   }
   return <TaskDetail task={session.task} session={session} colors={colors} />;
 }
+
+/** 网页缓存里没有、要等网络取回时的占位：与详情页同样的色块、标题栏和卡片，卡片里先摆几条灰条 */
+function TaskBlank({ colors }: { colors: Colors }) {
+  const insets = useSafeAreaInsets();
+  const { themeName } = useAppTheme();
+  const named = useSharedValue(0);
+  const palette = heroPalette([], '', themeName === 'dark', colors);
+  const headerHeight = insets.top + size.navBar + CRUMB_SPACE + SHEET_RADIUS;
+  const bar = { backgroundColor: colors.fill };
+  return (
+    <View style={[styles.page, { backgroundColor: colors.surface }]}>
+      <TaskHeaderBackground height={headerHeight} palette={palette} />
+      <View style={[styles.blankSheet, { marginTop: insets.top + size.navBar + CRUMB_SPACE, backgroundColor: colors.surface }]}>
+        <View style={[styles.blankTitle, bar]} />
+        <View style={[styles.blankTitleShort, bar]} />
+        {BLANK_ROWS.map((width) => (
+          <View key={width} style={styles.blankRow}>
+            <View style={[styles.blankLabel, bar]} />
+            <View style={[styles.blankValue, { width }, bar]} />
+          </View>
+        ))}
+      </View>
+      <TaskNav title="" named={named} top={insets.top} bgHeight={headerHeight} palette={palette} onBack={() => router.back()} />
+    </View>
+  );
+}
+
+/** 占位属性行的值宽度 */
+const BLANK_ROWS = [120, 88, 144, 72];
 
 function TaskDetail({ task, session, colors }: { task: WebTask; session: TaskSession; colors: Colors }) {
   const insets = useSafeAreaInsets();
@@ -383,5 +413,11 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1 },
   sheet: { flexGrow: 1, paddingTop: spacing.xl },
   sheetTail: { position: 'absolute', top: '100%', left: 0, right: 0, height: 800 },
+  blankSheet: { flex: 1, borderTopLeftRadius: SHEET_RADIUS, borderTopRightRadius: SHEET_RADIUS, paddingTop: spacing.xl, paddingHorizontal: spacing.page, gap: spacing.md },
+  blankTitle: { height: 20, borderRadius: 6 },
+  blankTitleShort: { width: '55%', height: 20, borderRadius: 6, marginBottom: spacing.lg },
+  blankRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xl, height: 28 },
+  blankLabel: { width: 56, height: 12, borderRadius: 6 },
+  blankValue: { height: 12, borderRadius: 6 },
   barButton: { width: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center' },
 });

@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useCallback } from 'react';
 import { Linking } from 'react-native';
 
@@ -6,6 +5,7 @@ import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { t } from '../../../ui/i18n';
 import { useBackToWeb } from '../../shared-webview/useBackToWeb';
 import { taskApi } from '../../task/api';
+import { openUserProfile } from '../../user/openUserProfile';
 import { dialogInfoApi } from '../info/api';
 import type { Run } from './types';
 
@@ -32,7 +32,7 @@ export function useRunPress(onFill?: (text: string, how: 'set' | 'insert') => vo
       return;
     }
     if ((run.mention === 'user' || run.mention === 'me') && run.id) {
-      router.push({ pathname: '/user-profile', params: { userid: run.id } });
+      openUserProfile(run.id);
       return;
     }
     if (run.mention === 'task' && run.id) {

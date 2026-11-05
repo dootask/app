@@ -131,11 +131,26 @@ function backToSamePage(name: string, params: Record<string, string>): boolean {
   return true;
 }
 
-/** 打开网页可打开的原生页：当前页认领了就留在原地，上一页就是它就返回，否则压新页 */
-export function openNativePage(name: string, params: Record<string, string>): void {
+/** 新页的首屏数据（入口已有的），新页挂载时取走；只留最近一次，见 takeNativePreload */
+let preload: { name: string; params: Record<string, string>; data: unknown } | null = null;
+
+/**
+ * 打开网页可打开的原生页：当前页认领了就留在原地，上一页就是它就返回，否则压新页。
+ * data 为首屏数据（网页缓存里已有的，或原生入口手上的），新页先用它显示，不必等第一次请求
+ */
+export function openNativePage(name: string, params: Record<string, string>, data?: unknown): void {
   const route = NATIVE_PAGES[name];
   if (!route || claims.get(name)?.(params) || backToSamePage(name, params)) return;
+  preload = data ? { name, params, data } : null;
   router.push({ pathname: route, params } as never);
+}
+
+/** 新页取走打开时随带的首屏数据：name 与 key 对应的参数都对上才算（不是这次打开的就不要） */
+export function takeNativePreload<T>(name: string, key: string, value: string | number): T | null {
+  if (preload?.name !== name || String(preload.params[key]) !== String(value)) return null;
+  const { data } = preload;
+  preload = null;
+  return data as T;
 }
 
 let hostSeq = 0;
@@ -193,7 +208,7 @@ function ensureListener() {
   requireModule().addListener('onMessage', ({ data, channel }) => {
     // bridge 通道是 eeui 桥接调用，由 SharedBridgeWebView 处理
     if (channel !== 'shell') return;
-    let msg: Partial<LayerState> & { type?: string; token?: string; cancel?: boolean; name?: string; params?: Record<string, string> };
+    let msg: Partial<LayerState> & { type?: string; token?: string; cancel?: boolean; name?: string; params?: Record<string, string>; preload?: unknown };
     try {
       msg = JSON.parse(data);
     } catch {
@@ -219,7 +234,7 @@ function ensureListener() {
     } else if (msg.type === 'openLayer' && msg.token) {
       void openWebLayer(toLayerState(msg), msg.token);
     } else if (msg.type === 'openNative') {
-      openNativePage(msg.name ?? 'test', msg.params ?? {});
+      openNativePage(msg.name ?? 'test', msg.params ?? {}, msg.preload);
     }
   });
 }

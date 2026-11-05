@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 import type { ChatMessage } from '../../../packages/chat-ui/src';
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
 import { t } from '../../ui/i18n';
+import { takeNativePreload } from '../shared-webview/coordinator';
 import { onShellBoot, onShellEvent, shellRequest } from '../shared-webview/shellRpc';
 import { sameCompose, type ComposeValue } from './composer/compose';
 import type { Emoticon } from './composer/emojiData';
@@ -15,7 +16,7 @@ import type { MeetingStart } from './MeetingSheet';
 
 /**
  * 原生会话页的数据：经共享 WebView 向网页端 store 取（网页端见 utils/sharedWebViewDialog.js，协议见 docs/chat-rewrite/bridge.md）
- * 打开时拿到缓存里的数据立即显示，之后由网页推送增量；发送中的消息由原生自己持有，成功后换成网页回传的消息。
+ * 网页打开本页时随带缓存里的数据（首屏数据），第一帧即可显示；没有时等打开请求返回，之后由网页推送增量；发送中的消息由原生自己持有，成功后换成网页回传的消息。
  * 文件消息由原生上传（文件在原生侧），成功后把接口返回的消息交给网页存入缓存。
  */
 
@@ -230,7 +231,10 @@ export interface ForwardTarget {
  */
 export function useDialogSession(dialogId: number, thread = 0) {
   const [session] = useState(() => `${Date.now().toString(36)}-${++sessionSeq}`);
-  const [state, dispatch] = useReducer(reducer, initialState);
+  const [state, dispatch] = useReducer(reducer, null, () => {
+    const data = thread > 0 ? null : takeNativePreload<OpenResult>('dialog', 'dialogId', dialogId);
+    return data ? reducer(initialState, { type: 'open', result: data }) : initialState;
+  });
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [loadingNewer, setLoadingNewer] = useState(false);
   /** 显示这条消息所在的段；null 为最新的段 */

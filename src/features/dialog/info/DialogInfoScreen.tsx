@@ -11,13 +11,15 @@ import { Icon } from '../../../ui/Icon';
 import { t, useTranslations } from '../../../ui/i18n';
 import { ListRow, ListSection } from '../../../ui/List';
 import { PageHeader } from '../../../ui/PageHeader';
-import { type Colors, inputTypography, pressed, radius, spacing, typography, useColors } from '../../../ui/tokens';
+import { type Colors, inputTypography, pressed, radius, size, spacing, typography, useColors } from '../../../ui/tokens';
 import { openMediaPreview } from '../../media';
 import { useBackToWeb } from '../../shared-webview/useBackToWeb';
 import { useCoverTopLayer } from '../../shared-webview/useCoverTopLayer';
 import { userApi, type UserTag } from '../../user/api';
 import { CREATE_GROUP_TEXTS, CreateGroupSheet } from '../../user/CreateGroupSheet';
+import { openUserProfile } from '../../user/openUserProfile';
 import { dialogInfoApi as api, GROUP_TYPE_TEXTS, type DialogInfo, type Member } from './api';
+import { dialogInfoCache } from './infoCache';
 import { AnonSheet } from './AnonSheet';
 import { LINKED_ICONS } from '../msgTypeIcons';
 import { pickAvatar } from './pickAvatar';
@@ -57,13 +59,19 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const backToWeb = useBackToWeb();
-  const [info, setInfo] = useState<DialogInfo | null>(null);
+  // 首帧先用会话页预取的（或上次看到的），聚焦后再刷新
+  const [info, setInfoState] = useState(() => dialogInfoCache.info(dialogId));
   const [error, setError] = useState(false);
   /** null 为还没取到（成员区显示骨架） */
-  const [members, setMembers] = useState<Member[] | null>(null);
-  const [peerTags, setPeerTags] = useState<UserTag[]>([]);
+  const [members, setMembers] = useState(() => dialogInfoCache.members(dialogId));
+  const [peerTags, setPeerTags] = useState<UserTag[]>(() => info?.peer?.bot === false ? info.peer.tags.slice(0, PEER_TAGS) : []);
   const [sheet, setSheet] = useState<'rename' | 'color' | 'anon' | 'avatar' | 'createGroup' | null>(null);
   const [uploading, setUploading] = useState(false);
+
+  const setInfo = useCallback((next: DialogInfo) => {
+    dialogInfoCache.saveInfo(dialogId, next);
+    setInfoState(next);
+  }, [dialogId]);
 
   // 从成员页回来时成员、群主可能变了，每次回到本页都刷新
   useFocusEffect(useCallback(() => {
@@ -72,7 +80,12 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
       if (stale) return;
       setInfo(data);
       setError(false);
-      if (data.type === 'group') api.members(dialogId).then((list) => !stale && setMembers(list)).catch(() => !stale && setMembers((prev) => prev ?? []));
+      if (data.type === 'group') {
+        api.members(dialogId).then((list) => {
+          dialogInfoCache.saveMembers(dialogId, list);
+          if (!stale) setMembers(list);
+        }).catch(() => !stale && setMembers((prev) => prev ?? []));
+      }
       // 先显示缓存的标签再取最新；从对方资料页改了标签再回来也要更新
       if (data.peer && !data.peer.bot) {
         setPeerTags(data.peer.tags.slice(0, PEER_TAGS));
@@ -82,21 +95,19 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
     return () => {
       stale = true;
     };
-  }, [dialogId]));
+  }, [dialogId, setInfo]));
 
   const apply = useCallback((request: Promise<{ info: DialogInfo }>) => {
     request.then(({ info: next }) => setInfo(next)).catch(failed);
-  }, []);
+  }, [setInfo]);
 
   if (!info) {
-    return (
+    return error ? (
       <View style={[styles.page, { backgroundColor: colors.bg }]}>
         <PageHeader title="" divider={false} colors={colors} onBack={() => router.back()} />
-        {error
-          ? <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>
-          : <ActivityIndicator style={styles.placeholder} color={colors.text3} />}
+        <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>
       </View>
-    );
+    ) : <InfoBlank colors={colors} />;
   }
 
   const group = info.type === 'group';
@@ -164,7 +175,7 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
           // 单聊：点资料卡看对方资料
           <Pressable
             disabled={!peer}
-            onPress={() => peer && router.push({ pathname: '/user-profile', params: { userid: peer.userid } })}
+            onPress={() => peer && openUserProfile(peer.userid, { userid: peer.userid, nickname: info.name, userimg: info.avatar, bot: peer.bot })}
             style={({ pressed: down }) => [styles.profile, down && { backgroundColor: colors.fillPressed }]}
           >
             <UserAvatar userid={peer?.userid ?? 0} uri={info.avatar} name={info.name} bot={peer?.bot} size={64} />
@@ -196,7 +207,7 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
             canAdd={can.addMember}
             colors={colors}
             onAll={() => openMembers()}
-            onMember={(userid) => router.push({ pathname: '/user-profile', params: { userid } })}
+            onMember={(member) => openUserProfile(member.userid, member)}
             onAdd={() => router.push({ pathname: '/dialog-members', params: { dialogId, mode: 'add' } })}
           />
         )}
@@ -331,9 +342,43 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
   );
 }
 
+/** 没有缓存时的首帧：资料卡与两组设置行的占位，取到后原地换成内容 */
+function InfoBlank({ colors }: { colors: Colors }) {
+  const bar = { backgroundColor: colors.fill };
+  return (
+    <View style={[styles.page, { backgroundColor: colors.surface }]}>
+      <PageHeader title="" divider={false} colors={colors} onBack={() => router.back()} />
+      <View style={styles.profile}>
+        <View style={[styles.blankAvatar, bar]} />
+        <View style={styles.profileTexts}>
+          <View style={[styles.blankLine, { height: typography.title2.lineHeight }]}>
+            <View style={[styles.blankBar, { width: 140 }, bar]} />
+          </View>
+          <View style={[styles.blankLine, { height: typography.footnote.lineHeight }]}>
+            <View style={[styles.blankBar, { width: 72 }, bar]} />
+          </View>
+        </View>
+      </View>
+      {BLANK_SECTIONS.map((widths, section) => (
+        <View key={section} style={[styles.blankSection, { borderTopColor: colors.bg }]}>
+          {widths.map((width) => (
+            <View key={width} style={styles.blankRow}>
+              <View style={[styles.blankIcon, bar]} />
+              <View style={[styles.blankBar, { width }, bar]} />
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** 占位行的文字宽度（每组一行一个，宽度互不相同，兼作 key） */
+const BLANK_SECTIONS = [[96, 80, 72, 56], [88, 64, 104]];
+
 /** 成员预览：前几位成员头像 + 添加，点头像看资料，标题行点开全部成员（移出、设管理员等操作在全部成员里） */
 function MemberGrid({ members, people, canAdd, colors, onAll, onAdd, onMember }: {
-  members: Member[] | null; people: number; canAdd: boolean; colors: Colors; onAll: () => void; onAdd: () => void; onMember: (userid: number) => void;
+  members: Member[] | null; people: number; canAdd: boolean; colors: Colors; onAll: () => void; onAdd: () => void; onMember: (member: Member) => void;
 }) {
   const slots = GRID_COLUMNS * GRID_ROWS - (canAdd ? 1 : 0);
   const shown = members?.slice(0, slots) ?? [];
@@ -346,7 +391,7 @@ function MemberGrid({ members, people, canAdd, colors, onAll, onAdd, onMember }:
         {shown.map((member) => (
           <Pressable
             key={member.userid}
-            onPress={() => onMember(member.userid)}
+            onPress={() => onMember(member)}
             style={({ pressed: down }) => [styles.tile, down && { opacity: pressed.iconOpacity }]}
           >
             <UserAvatar userid={member.userid} uri={member.userimg} name={member.nickname} bot={member.bot} size={48} />
@@ -437,6 +482,12 @@ const styles = StyleSheet.create({
   skeletonNameBox: { height: typography.caption.lineHeight, justifyContent: 'center' },
   skeletonName: { width: 36, height: 10, borderRadius: 5 },
   addTile: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
+  blankAvatar: { width: 64, height: 64, borderRadius: 32 },
+  blankLine: { justifyContent: 'center' },
+  blankBar: { height: 10, borderRadius: 5 },
+  blankSection: { borderTopWidth: spacing.sm, paddingVertical: spacing.xs },
+  blankRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, minHeight: size.rowSingle },
+  blankIcon: { width: 22, height: 22, borderRadius: 6 },
   colorDot: { width: 12, height: 12, borderRadius: 6 },
   colorDotLarge: { width: 20, height: 20, borderRadius: 10 },
   sheetBody: { paddingHorizontal: spacing.page, paddingBottom: spacing.md, gap: spacing.md },

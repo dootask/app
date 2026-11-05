@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 
 import type { Block, WebUser } from '../dialog/message/types';
+import { takeNativePreload } from '../shared-webview/coordinator';
 import { onShellBoot, onShellEvent, shellRequest } from '../shared-webview/shellRpc';
 
 /**
  * 原生任务详情页的数据：经共享 WebView 订阅网页端 store 里的任务（网页端见 utils/sharedWebViewTaskSession.js，
- * 协议见 docs/chat-rewrite/bridge.md「任务」）。打开时拿到缓存里的数据立即显示，之后由网页推送变化。
+ * 协议见 docs/chat-rewrite/bridge.md「任务」）。网页打开本页时随带缓存里的数据（首屏数据），第一帧即可显示；
+ * 没有时等订阅返回，之后由网页推送变化。
  */
 
 /** 工作流状态；status 为 start / progress / test / end */
@@ -208,7 +210,10 @@ export interface TaskSession extends TaskState {
 /** id 可为子任务：打开它的主任务并定位到它（见 focusId） */
 export function useTaskSession(id: number): TaskSession {
   const [session] = useState(() => `task-${Date.now().toString(36)}-${++sessionSeq}`);
-  const [state, dispatch] = useReducer(reducer, initialState);
+  const [state, dispatch] = useReducer(reducer, id, (taskId) => {
+    const data = takeNativePreload<Omit<WatchResult, 'receive'>>('task', 'taskId', taskId);
+    return data ? reducer(initialState, { type: 'open', result: { ...data, receive: false } }) : initialState;
+  });
 
   useEffect(() => {
     let alive = true;

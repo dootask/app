@@ -12,6 +12,7 @@ import { t, useTranslations } from '../../../ui/i18n';
 import { PageHeader } from '../../../ui/PageHeader';
 import { type Colors, inputTypography, pressed, radius, size, spacing, typography, useColors } from '../../../ui/tokens';
 import { useCoverTopLayer } from '../../shared-webview/useCoverTopLayer';
+import { openUserProfile } from '../../user/openUserProfile';
 import { dialogInfoApi as api, type Candidate, type DialogInfo, type Member } from './api';
 
 const TEXTS = [
@@ -178,7 +179,7 @@ function MemberActions({ dialogId, member, info, colors, onChanged, onClose }: {
   const canKick = !self && (amOwner || (amDeputy && !member.role));
   const canDeputy = amOwner && !self && !member.bot;
   const actions = [
-    { icon: UserRound, label: t('查看资料'), run: () => router.push({ pathname: '/user-profile', params: { userid: member.userid } }) },
+    { icon: UserRound, label: t('查看资料'), run: () => openUserProfile(member.userid, member) },
     !self && { icon: MessageCircle, label: t('发送消息'), run: () => api.openUser(member.userid).catch(failed) },
     canDeputy && {
       icon: member.role === 'deputy' ? ShieldOff : ShieldCheck,

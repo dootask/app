@@ -28,6 +28,13 @@ export interface UserProfile {
   department: string;
   email: string;
   tel: string;
+  /** 能否与其聊天 */
+  chat: boolean;
+  language: string;
+}
+
+/** 资料里要另外请求的部分（网络），先于它显示基本资料 */
+export interface UserProfileMore {
   birthday: string;
   introduction: string;
   /** 前几个标签（按认可数），总数见 tagTotal */
@@ -35,11 +42,8 @@ export interface UserProfile {
   tagTotal: number;
   /** 共同群组数（自己则为我的群组数） */
   groups: number;
-  /** 能否与其聊天 */
-  chat: boolean;
   /** 能否看其参与的项目与任务 */
   works: boolean;
-  language: string;
 }
 
 export interface CommonGroup {
@@ -85,7 +89,9 @@ interface Page<T> { list: T[]; hasMore: boolean }
 interface Tags { list: UserTag[]; total: number; msg?: string }
 
 export const userApi = {
+  /** 基本资料（网页缓存里有就不请求） */
   profile: (userid: number) => shellRequest<UserProfile>('user.profile', { userid }),
+  profileMore: (userid: number) => shellRequest<UserProfileMore>('user.profileMore', { userid }),
   tags: (userid: number) => shellRequest<Tags>('user.tags', { userid }),
   tagAdd: (userid: number, name: string) => shellRequest<Tags>('user.tagAdd', { userid, name }),
   tagUpdate: (userid: number, tagId: number, name: string) => shellRequest<Tags>('user.tagUpdate', { userid, tagId, name }),

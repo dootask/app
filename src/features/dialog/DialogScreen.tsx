@@ -17,7 +17,9 @@ import { openMediaPreview } from '../media';
 import { claimNativeOpen } from '../shared-webview/coordinator';
 import { useBackToWeb } from '../shared-webview/useBackToWeb';
 import { dialogInfoApi } from './info/api';
+import { prefetchDialogInfo } from './info/infoCache';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
+import { openUserProfile } from '../user/openUserProfile';
 import { startTaskAdd } from '../task/addForm';
 import { TaskQuickAdd } from '../task/TaskQuickAdd';
 import { DIALOG_AI_TEXTS, useDialogAi } from './ai/useDialogAi';
@@ -97,11 +99,6 @@ const LEADING_WIDTH = 40;
 const rowStyles = createRowStyles();
 
 /** 消息操作失败：网页给的原因直接提示 */
-/** 看某人的资料（点群聊头像、@某人） */
-function openProfile(userid: number) {
-  router.push({ pathname: '/user-profile', params: { userid } });
-}
-
 function failed(error: unknown) {
   showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
 }
@@ -133,6 +130,10 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
   const { ids: selected, active: selecting, enter: enterSelection } = selection;
 
   const isGroup = dialog?.type === 'group';
+  // 网页那边会话已载入后预取会话信息，点进群组设置 / 聊天资料首帧就有内容
+  useEffect(() => {
+    if (opened) prefetchDialogInfo(dialogId);
+  }, [opened, dialogId]);
   // 切换或新建了 AI 会话：网页已换成新会话的消息，回到底部
   const onAiReset = useCallback(() => {
     jumpToLatest();
@@ -342,7 +343,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       onReadList: (msg: WebMsg) => setSheet({ kind: 'read', id: msg.id, counts: [msg.readCount ?? 0, msg.unreadCount ?? 0] }),
       onTodoList: openTodoList,
       onReactionUsers: (msg: WebMsg, symbol: string) => setSheet({ kind: 'reaction', id: msg.id, symbol, count: msg.reactions.find((item) => item.symbol === symbol)?.count ?? 0 }),
-      onAvatar: openProfile,
+      onAvatar: (userid: number) => openUserProfile(userid, users[userid]),
       onTagInfo: (msg: WebMsg) => {
         const name = users[msg.tag]?.nickname;
         showToast(name ? { message: t('(*) 标注了这条消息', name) } : { message: t('标注人员不存在'), type: 'error' });
