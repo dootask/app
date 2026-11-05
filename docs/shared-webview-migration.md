@@ -67,7 +67,7 @@
 
 ## 6. 开关与回退
 
-- 开关：原生模块存在 且 本地开关打开时用 `SharedBridgeWebView`，否则 `BridgeWebView`；开发期默认开，正式发布前决定默认值。
+- 开关：已取消（2026-11-05）。主页面固定用 `SharedBridgeWebView`，开发包、正式包一致；`BridgeWebView` 只留给二级网页页（`web.tsx`）和桥接自测页。
 - 数据连续性（**首要验证**）：同源 `localhost:22223`，iOS 两者都用 `WKWebsiteDataStore.default()`，Android 同一应用数据目录。切换前后登录态、localStorage、IndexedDB 不能丢。
 
 ## 实施顺序与验收

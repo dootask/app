@@ -43,7 +43,7 @@ function load(mod: SharedWebViewModule, url: string) {
 /**
  * 共享 WebView 版的 BridgeWebView：对外接口（ref.page / ref.webview、事件 props）一致，
  * WebView 由原生模块 DooTaskSharedWebView 常驻持有，这里只渲染占位并转接事件。
- * 暂只用于主页面，同一时间只能有一个实例。未支持的 WebView props 会被忽略。
+ * 主页面固定使用，同一时间只能有一个实例。未支持的 WebView props 会被忽略。
  */
 export const SharedBridgeWebView = forwardRef<BridgeWebViewHandle, SharedBridgeWebViewProps>(function SharedBridgeWebView(
   { info, url, onPage, onCreateTarget, style, hostId = 'main', ...rest },
