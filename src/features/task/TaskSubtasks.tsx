@@ -297,7 +297,7 @@ function SubtaskEditor({ subtask, mainEndAt, defaultTime, language, users, color
       )}
       {step === 'owners' && (
         <MemberSheet
-          taskId={subtask.id}
+          members={() => taskApi.members(subtask.id)}
           title={t('修改负责人')}
           initial={subtask.owners}
           limit={MEMBER_LIMIT}

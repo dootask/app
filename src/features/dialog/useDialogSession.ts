@@ -733,8 +733,8 @@ export function useDialogSession(dialogId: number, thread = 0) {
   const played = useCallback((id: number) => shellRequest('msg.played', { session, id }), [session]);
   /** 文件消息的下载地址（带身份）与文件名 */
   const fileUrl = useCallback((id: number) => shellRequest<{ url: string; name: string }>('msg.download', { session, id }), [session]);
-  /** 用文本消息新建任务：网页弹出新建任务窗口，resolve 的 leave 表示要退出原生页才看得到 */
-  const newTask = useCallback((id: number) => shellRequest<{ leave: boolean }>('msg.newTask', { session, id }), [session]);
+  /** 用文本消息新建任务：取消息正文（HTML）作新建任务的描述 */
+  const newTask = useCallback((id: number) => shellRequest<{ content: string }>('msg.newTask', { session, id }), [session]);
   /** 设待办时可一键勾选的人 */
   const todoQuick = useCallback(
     (id: number) => shellRequest<{ quick: number[] }>('msg.todoOptions', { session, id }).then(({ quick }) => quick),

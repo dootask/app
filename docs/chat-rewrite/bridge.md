@@ -65,7 +65,7 @@
 | `msg.withdraw` | `{session, id}` | —：撤回自己的消息，成功后随推送移除 |
 | `msg.top` | `{session, id}` | —：置顶 / 取消置顶（`id` 为当前置顶时即取消），结果随 `dialog.update` 的 `top` 到达 |
 | `msg.download` | `{session, id}` | `{url, name}`：文件消息的下载地址（带身份）与文件名，原生下载到缓存后交给系统分享 |
-| `msg.newTask` | `{session, id}` | `{leave}`：用文本消息新建任务，网页弹出新建任务窗口；`leave` 为真时原生页退到下面的 H5 层 |
+| `msg.newTask` | `{session, id}` | `{content}`：文本消息正文转成的任务描述 HTML（待办、列表改成编辑器的格式），原生带着它打开新建任务页 `/task-add` |
 | `msg.todoOptions` | `{session, id}` | `{quick: number[]}`：设待办时默认列出的人（自己、单聊对方（非机器人）、消息里 @ 到的人） |
 | `msg.todo` | `{session, id, type, userids?, remind?}` | `{msg}`：`type` 为 `all` 所有成员、`user` 指定成员（`userids`）、`cancel` 取消待办；`remind` 为 `1h` / `tonight` / `tomorrow`，或本机选的 `YYYY-MM-DD HH:mm`，空为不提醒，不传则不动已有成员的提醒（编辑成员）；结果与提示消息随推送到达，`msg` 为接口提示 |
 | `msg.todoList` | `{session, id}` | `{undone: TodoUser[], done: TodoUser[]}`：待办名单，`TodoUser` 为 `User` 加 `time`（未完成为提醒时间，已完成为完成时间，毫秒，0 为没有） |
@@ -267,7 +267,7 @@
 | `task.upgrade` | `{id}` | `{msg}`：子任务升级为主任务 |
 | `task.favorited` | `{id}` | 是否已收藏 |
 | `task.favorite` | `{id}` | `{favorited, msg}`：切换收藏 |
-| `task.editorPage` | `{id}` | `{page, html, base}`：描述编辑页（第二个 WebView 以 `base` 为 baseUrl 加载 `page`，脚本见网页端 `utils/sharedWebViewTaskEditorPage.js`）与要编辑的描述原文 |
+| `task.editorPage` | `{id}` | `{page, html, base}`：描述编辑页（第二个 WebView 以 `base` 为 baseUrl 加载 `page`，脚本见网页端 `utils/sharedWebViewTaskEditorPage.js`）与要编辑的描述原文；`id` 为 0 时是新建任务，`html` 为空，原文由原生自带 |
 | `task.saveContent` | `{id, content}` | `{msg}`：保存描述 HTML，成功后同步内容缓存（订阅中的原生页经 `task.update` 更新） |
 | `task.check` | `{id, index, checked}` | `{msg}`：勾选 / 取消描述里的待办，`index` 为块结构里待办项的 `index` |
 | `task.contentHistory` | `{id, page}` | `{list: [{id, createdAt, desc, userid}], users, hasMore}`：描述历史版本，新的在前，第一页第一条为当前版本 |
@@ -276,9 +276,9 @@
 | `task.saveTag` | `{id, name, desc?, color}` | `{tag: {name, desc, color}, msg}`：新建项目标签 |
 | `task.exampleTags` | — | `[{name, desc, color}]`：新建标签可用的示例标签 |
 | `task.setTags` | `{id, tags}` | `{msg}`：`tags` 为 `[{name, color}]`，按名称识别 |
-| `task.priorities` | — | `[{level, name, color}]`：系统设置的优先级 |
+| `task.priorities` | — | `[{level, name, color, days, isDefault}]`：系统设置的优先级；`days` 为新建任务选它时自动设的计划天数（0 为不限时），`isDefault` 为新建任务的默认项 |
 | `task.setPriority` | `{id, level}` | `{msg}` |
-| `task.members` | `{id, projectId?}` | `[{userid, nickname, userimg, bot, online, key}]`：任务所在项目（传 `projectId` 时为该项目，移动、复制选人用）的成员（选负责人、协助人员、可见成员用），`key` 为搜索用的昵称、邮箱、拼音 |
+| `task.members` | `{id?, projectId?}` | `[{userid, nickname, userimg, bot, online, key}]`：任务所在项目（传 `projectId` 时为该项目，移动、复制选人用；新建任务只传 `projectId`）的成员（选负责人、协助人员、可见成员用），`key` 为搜索用的昵称、邮箱、拼音 |
 | `task.setOwners` | `{id, owners}` | `{msg}`：空数组为清空负责人 |
 | `task.setAssists` | `{id, assists}` | `{msg}`：空数组为清空协助人员 |
 | `task.setVisibility` | `{id, visibility, users?}` | `{msg}`：1 项目人员 / 2 任务人员 / 3 指定成员（`users` 为指定的人） |
@@ -303,8 +303,13 @@
 | `task.moveColumns` | `{projectId}` | `[{id, name}]`：项目的列表 |
 | `task.moveFlow` | `{id, projectId}` | `[{id, name, color, status}]`：目标项目的工作流状态，没有工作流时为空 |
 | `task.move` | `{id, copy, projectId, columnId, flowItemId, complete?, owners, assists}` | `{msg}`：移动（`copy` 为复制）任务；目标项目有工作流时 `flowItemId` 必填，没有时 `complete` 改完成 / 未完成，不传为不变 |
+| `taskAdd.init` | — | `{place, userId, users, defaultTime, language}`：新建任务的默认值。`place` 为 `{projectId, projectName, columnId, columnName}`（当前项目 → 上次新建用的 → 第一个项目，列表为上次用的 → 第一个），没有项目时为 null；`users` 为自己（结构同 `task.members`）；`defaultTime`、`language` 同 `task.watch` |
+| `taskAdd.templates` | `{projectId}` | `{list, more, defaultId}`：名称下一排的模板，本项目有模板时列全部，否则其他项目使用最多的前 3 个（项目关闭共享模板时只列本项目的）。`list` 每条 `{id, name, title, content, projectId, projectName}`（`title` 填名称、`content` 为描述 HTML）；`more` 为还有没列出的（显示「更多」）；`defaultId` 为本项目的默认模板（0 为没有） |
+| `taskAdd.searchTemplates` | `{projectId, keyword, page}` | `{list, hasMore}`：「更多」里搜索可用模板，`page` 从 1 开始，每页 20 个 |
+| `taskAdd.conflicts` | `{owners, start, end}` | 同 `task.conflicts`：这些负责人在这段时间里已有的任务 |
+| `taskAdd.submit` | `{projectId, columnId, name, content?, owners?, assists?, start?, end?, priority?, visibility?, visibilityUsers?, subtasks?, templateId?}` | `{msg, id}`：添加任务，成功后记住本次的项目与列表。`priority` 为优先级 `level`（0 为不设）；`visibility` 1 / 2 / 3 同 `task.setVisibility`（3 时 `visibilityUsers` 为指定的人）；`subtasks` 每条 `{name, owner, start, end}`（`owner` 0 为不设，没有时间时跟主任务）；`templateId` 为用了的模板（统计使用次数，0 为没用） |
 
-网页端 `utils/sharedWebViewTaskSession.js`（订阅）、`utils/sharedWebViewTaskOps.js`（操作）、`utils/sharedWebViewTaskProps.js`（属性）、`utils/sharedWebViewTaskContent.js`（描述）、`utils/sharedWebViewTaskItems.js`（附件、子任务、关联任务）、`utils/sharedWebViewTaskMove.js`（发送、移动、复制）与 `utils/sharedWebViewTaskLogs.js`（动态、流转、指派）。事件 `task.receive`：`{session}`，已打开的原生页里网页点了「领取任务」，要弹出领取。事件 `task.update`：`{session, task?, content?, users?, error?}`，只带变化的部分；`task` 每次整份推送（为 null 表示被删除），`users` 为任务里用到的成员（负责人、协助人、可见成员、附件上传人、子任务负责人）中变化或新取回的；`error` 为打开后刷新失败。
+网页端 `utils/sharedWebViewTaskSession.js`（订阅）、`utils/sharedWebViewTaskOps.js`（操作）、`utils/sharedWebViewTaskProps.js`（属性）、`utils/sharedWebViewTaskContent.js`（描述）、`utils/sharedWebViewTaskItems.js`（附件、子任务、关联任务）、`utils/sharedWebViewTaskMove.js`（发送、移动、复制）、`utils/sharedWebViewTaskLogs.js`（动态、流转、指派）与 `utils/sharedWebViewTaskAdd.js`（新建任务 `taskAdd.*`）。事件 `task.receive`：`{session}`，已打开的原生页里网页点了「领取任务」，要弹出领取。事件 `task.update`：`{session, task?, content?, users?, error?}`，只带变化的部分；`task` 每次整份推送（为 null 表示被删除），`users` 为任务里用到的成员（负责人、协助人、可见成员、附件上传人、子任务负责人）中变化或新取回的；`error` 为打开后刷新失败。
 
 `task` 字段（时间均为毫秒时间戳，0 为未设置）：`id`、`name`、`projectId`、`projectName`、`columnId`、`columnName`、`color`、`completeAt`、`archivedAt`、`startAt`、`endAt`、`flow {id, name, color, status}|null`、`priority {name, color, level}|null`、`tags [{name, color}]`、`owners`、`assists`（userid 数组）、`visibility`（1 项目人员 / 2 任务人员 / 3 指定成员）、`visibilityUsers`、`loop`（空为不重复）、`loopAt`、`msgNum`、`dialogId`、`fileNum`、`readonly`（部门只读）、`projectInvalid`（`deleted` / `archived` / 空）、`files [{id, name, ext, size, path, thumb, userid, createdAt}]`（新的在前）、`subtasks [{id, name, completeAt, startAt, endAt, flow, owners}]`、`related [{id, name, projectId, projectName, columnName, completeAt, archivedAt, flow, mention, mentionedBy}]`。
 

@@ -191,7 +191,7 @@ export function useTaskProps(task: WebTask, userId: number, defaultTime: [string
       {sheet === 'tags' && <TagSheet taskId={id} current={task.tags} colors={colors} onClose={close} />}
       {sheet === 'owners' && (
         <MemberSheet
-          taskId={id}
+          members={() => taskApi.members(id)}
           title={t('修改负责人')}
           initial={task.owners}
           limit={MEMBER_LIMIT}
@@ -202,7 +202,7 @@ export function useTaskProps(task: WebTask, userId: number, defaultTime: [string
       )}
       {sheet === 'assists' && (
         <MemberSheet
-          taskId={id}
+          members={() => taskApi.members(id)}
           title={t('修改协助人员')}
           initial={task.assists}
           limit={MEMBER_LIMIT}
@@ -217,7 +217,7 @@ export function useTaskProps(task: WebTask, userId: number, defaultTime: [string
       )}
       {sheet === 'visibility' && (
         <MemberSheet
-          taskId={id}
+          members={() => taskApi.members(id)}
           title={t('选择指定人员')}
           initial={task.visibility === 3 ? task.visibilityUsers : []}
           required
@@ -294,19 +294,14 @@ export function TaskProps({ task, users, editable, colors, actions, sections, on
       key: 'time', icon: CalendarClock, label: t('计划时间'), set: hasTime, onPress: actions.pressTime,
       content: (
         <>
-          <Text style={[typography.callout, styles.valueText, { color: colors.text }]}>{formatRange(task.startAt, task.endAt)}</Text>
+          <PropText colors={colors}>{formatRange(task.startAt, task.endAt)}</PropText>
           <Deadline endAt={task.endAt} completed={task.completeAt > 0} colors={colors} />
         </>
       ),
     },
     {
       key: 'priority', icon: Flag, label: t('优先级'), set: !!task.priority, onPress: actions.pressPriority,
-      content: task.priority && (
-        <View style={[styles.pill, { backgroundColor: colors.fill }]}>
-          <View style={[styles.dot, { backgroundColor: task.priority.color || colors.text3 }]} />
-          <Text style={[typography.subhead, { color: colors.text }]} numberOfLines={1}>{task.priority.name}</Text>
-        </View>
-      ),
+      content: task.priority && <PriorityPill name={task.priority.name} color={task.priority.color} colors={colors} />,
     },
     {
       key: 'tags', icon: Tag, label: t('标签'), set: task.tags.length > 0, onPress: actions.pressTags,
@@ -317,13 +312,13 @@ export function TaskProps({ task, users, editable, colors, actions, sections, on
       key: 'visibility', icon: Eye, label: t('可见性'), set: task.visibility > 1, onPress: actions.pressVisibility,
       content: task.visibility === 3
         ? <People ids={task.visibilityUsers} users={users} colors={colors} />
-        : <Text style={[typography.callout, styles.valueText, { color: colors.text }]}>{t('任务人员可见')}</Text>,
+        : <PropText colors={colors}>{t('任务人员可见')}</PropText>,
     },
     {
       key: 'loop', icon: Repeat, label: t('重复周期'), set: !!loop, onPress: actions.pressLoop,
       content: (
         <>
-          <Text style={[typography.callout, styles.valueText, { color: colors.text }]}>{loopLabel(loop)}</Text>
+          <PropText colors={colors}>{loopLabel(loop)}</PropText>
           {task.loopAt > 0 && (
             <Text style={[typography.footnote, { color: colors.text3 }]}>
               {`${t('下个周期')} ${formatDay(task.loopAt)} ${formatTime(task.loopAt)}`}
@@ -386,7 +381,8 @@ export function TaskProps({ task, users, editable, colors, actions, sections, on
   );
 }
 
-function PropRow({ icon, label, editable, colors, onPress, children }: {
+/** 一行属性：图标、名称，右侧内容（多行时图标、名称对着第一行）；点按时 anchor 为内容那一列 */
+export function PropRow({ icon, label, editable, colors, onPress, children }: {
   icon: LucideIcon; label: string; editable: boolean; colors: Colors; onPress: (anchor: Rect) => void; children: ReactNode;
 }) {
   const ref = useRef<ComponentRef<typeof View>>(null);
@@ -407,8 +403,23 @@ function PropRow({ icon, label, editable, colors, onPress, children }: {
   );
 }
 
+/** 属性的文字值，muted 为未设置之类的占位 */
+export function PropText({ muted, colors, children }: { muted?: boolean; colors: Colors; children: ReactNode }) {
+  return <Text style={[typography.callout, styles.valueText, { color: muted ? colors.text4 : colors.text }]}>{children}</Text>;
+}
+
+/** 优先级：色点加名称的胶囊 */
+export function PriorityPill({ name, color, colors }: { name: string; color: string; colors: Colors }) {
+  return (
+    <View style={[styles.pill, { backgroundColor: colors.fill }]}>
+      <View style={[styles.dot, { backgroundColor: color || colors.text3 }]} />
+      <Text style={[typography.subhead, styles.pillText, { color: colors.text }]} numberOfLines={1}>{name}</Text>
+    </View>
+  );
+}
+
 /** 人员：一个人显示头像与名字，多人只显示头像（最多 5 个，其余为 +N） */
-function People({ ids, users, colors }: { ids: number[]; users: Record<number, WebUser>; colors: Colors }) {
+export function People({ ids, users, colors }: { ids: number[]; users: Record<number, WebUser>; colors: Colors }) {
   const shown = ids.length === 1 ? ids : ids.slice(0, 5);
   return (
     <View style={styles.inline}>
@@ -461,30 +472,32 @@ function Badge({ text, color }: { text: string; color: string }) {
 
 /**
  * 选人（负责人、协助人员、指定可见的人）：从项目成员里勾选，确定后提交；
- * limit 为最多几个，required 为不能一个不选
+ * limit 为最多几个，single 为只选一个（点别人即换成别人），required 为不能一个不选
  */
-export function MemberSheet({ taskId, title, initial, limit, required, loaded, colors, onSubmit, onClose }: {
-  taskId: number; title: string; initial: number[]; limit?: number; required?: boolean; colors: Colors;
-  /** 已取好的成员（如移动时目标项目的），不传时取任务所在项目的 */
-  loaded?: WebMember[];
+export function MemberSheet({ members: source, title, initial, limit, single, required, colors, onSubmit, onClose }: {
+  /** 可选的成员：已取好的（如移动时目标项目的），或打开时再取 */
+  members: WebMember[] | (() => Promise<WebMember[]>);
+  title: string; initial: number[]; limit?: number; single?: boolean; required?: boolean; colors: Colors;
   /** resolve 后关闭，reject 留着弹窗 */
   onSubmit: (userids: number[]) => Promise<unknown>;
   onClose: () => void;
 }) {
-  const [members, setMembers] = useState<WebMember[] | null>(loaded ?? null);
+  const [members, setMembers] = useState<WebMember[] | null>(Array.isArray(source) ? source : null);
+  const [loader] = useState(() => source);
   const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState(initial);
   const [saving, setSaving] = useState(false);
   const valid = !required || selected.length > 0;
 
   useEffect(() => {
-    if (loaded) return;
-    taskApi.members(taskId).then(setMembers).catch(() => setFailed(true));
-  }, [taskId, loaded]);
+    if (!Array.isArray(loader)) loader().then(setMembers).catch(() => setFailed(true));
+  }, [loader]);
 
   const toggle = (userid: number) => {
     if (selected.includes(userid)) {
       setSelected(selected.filter((item) => item !== userid));
+    } else if (single) {
+      setSelected([userid]);
     } else if (limit && selected.length >= limit) {
       showToast({ message: t('最多只能选择(*)个', limit), type: 'error' });
     } else {

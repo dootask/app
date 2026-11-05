@@ -48,7 +48,8 @@ export function TaskDescription({ taskId, content, editable, language, colors, o
   onEdit: () => void;
   onHistory: () => void;
 }) {
-  const [height, setHeight] = useState(0);
+  // 折叠后量到的高度会被截短：同一份内容只认量到过的最大值，内容换了重新量
+  const [measured, setMeasured] = useState<{ content: Block[] | null; height: number }>({ content: null, height: 0 });
   const [expanded, setExpanded] = useState(false);
   const onPressRun = useRunPress();
   const tone = useMemo(() => descriptionTone(colors), [colors]);
@@ -71,7 +72,7 @@ export function TaskDescription({ taskId, content, editable, language, colors, o
   }), [onPressRun, content, language, editable, taskId]);
 
   if (!content || content.length === 0) return null;
-  const collapsible = height > COLLAPSED_HEIGHT;
+  const collapsible = measured.content === content && measured.height > COLLAPSED_HEIGHT;
   const clipped = collapsible && !expanded;
 
   return (
@@ -87,7 +88,12 @@ export function TaskDescription({ taskId, content, editable, language, colors, o
     >
       <View style={styles.body}>
         <View style={clipped && { maxHeight: COLLAPSED_HEIGHT, overflow: 'hidden' }}>
-          <View onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
+          <View
+            onLayout={(event) => {
+              const { height } = event.nativeEvent.layout;
+              setMeasured((prev) => (prev.content !== content ? { content, height } : height > prev.height ? { content, height } : prev));
+            }}
+          >
             <RichBlocks blocks={content} tone={tone} handlers={handlers} />
           </View>
         </View>

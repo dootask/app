@@ -56,6 +56,10 @@ export interface Priority {
   level: number;
   name: string;
   color: string;
+  /** 新建任务时选它自动设的计划天数，0 为不限时 */
+  days: number;
+  /** 新建任务的默认优先级 */
+  isDefault: boolean;
 }
 
 /** 某个负责人在这段时间里已有的任务，按项目分组 */
@@ -146,6 +150,69 @@ export interface HandoffOptions {
   version: string;
 }
 
+/** 任务模板：选了填入名称（title）与描述（content） */
+export interface TaskTemplate {
+  id: number;
+  name: string;
+  title: string;
+  content: string;
+  projectId: number;
+  projectName: string;
+}
+
+/** 新建任务的项目与列表 */
+export interface AddPlace {
+  projectId: number;
+  projectName: string;
+  columnId: number;
+  columnName: string;
+}
+
+export interface AddSubtask {
+  name: string;
+  /** 0 为不设负责人 */
+  owner: number;
+  start: number;
+  end: number;
+}
+
+export interface AddParams {
+  projectId: number;
+  columnId: number;
+  name: string;
+  content: string;
+  owners: number[];
+  assists: number[];
+  start: number;
+  end: number;
+  /** 优先级 level，0 为不设 */
+  priority: number;
+  /** 1 项目人员 / 2 任务人员 / 3 指定成员 */
+  visibility: number;
+  visibilityUsers: number[];
+  subtasks: AddSubtask[];
+  templateId: number;
+}
+
+/** 新建任务（网页端见 utils/sharedWebViewTaskAdd.js） */
+export const taskAddApi = {
+  /** 默认的项目与列表（没有项目时为 null），自己的用户信息、时间设置 */
+  init: () => shellRequest<{ place: AddPlace | null; userId: number; users: WebUser[]; defaultTime: [string, string]; language: string }>('taskAdd.init'),
+  /** 名称下一排的模板；more 为还有没列出的，defaultId 为本项目的默认模板（0 为没有） */
+  templates: (projectId: number) => shellRequest<{ list: TaskTemplate[]; more: boolean; defaultId: number }>('taskAdd.templates', { projectId }),
+  searchTemplates: (projectId: number, keyword: string, page: number) =>
+    shellRequest<{ list: TaskTemplate[]; hasMore: boolean }>('taskAdd.searchTemplates', { projectId, keyword, page }),
+  members: (projectId: number) => shellRequest<WebMember[]>('task.members', { projectId }),
+  projects: () => shellRequest<Place[]>('task.moveProjects'),
+  columns: (projectId: number) => shellRequest<Place[]>('task.moveColumns', { projectId }),
+  /** 负责人在这段时间里已有的任务，list 为空即没有冲突 */
+  conflicts: (owners: number[], start: number, end: number) =>
+    shellRequest<{ list: Conflict[]; users: WebUser[] }>('taskAdd.conflicts', { owners, start, end }),
+  submit: (params: AddParams) => shellRequest<Msg & { id: number }>('taskAdd.submit', { ...params }),
+  /** 描述 HTML 转成块结构（预览用） */
+  preview: (html: string) => shellRequest<Block[]>('dialog.richPreview', { html }),
+};
+
 export const taskApi = {
   open: (id: number) => shellRequest('task.open', { id }),
   /** 有工作流时为可流转的状态（current 为当前状态，0 为没有），否则为是否已完成 */
@@ -183,7 +250,6 @@ export const taskApi = {
   setTags: (id: number, tags: { name: string; color: string }[]) => shellRequest<Msg>('task.setTags', { id, tags }),
   priorities: () => shellRequest<Priority[]>('task.priorities'),
   setPriority: (id: number, level: number) => shellRequest<Msg>('task.setPriority', { id, level }),
-  /** 任务所在项目的成员 */
   /** 项目成员，projectId 不传为任务所在项目（移动、复制时取目标项目） */
   members: (id: number, projectId?: number) => shellRequest<WebMember[]>('task.members', { id, projectId }),
   setOwners: (id: number, owners: number[]) => shellRequest<Msg>('task.setOwners', { id, owners }),

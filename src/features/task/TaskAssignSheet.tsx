@@ -69,11 +69,10 @@ export function TaskAssignSheet({ taskId, colors, onClose }: { taskId: number; c
   if (picking && options) {
     return (
       <MemberSheet
-        taskId={taskId}
+        members={options.members.filter((member) => !kept.includes(member.userid))}
         title={t('负责人')}
         initial={selected}
         limit={MEMBER_LIMIT - kept.length}
-        loaded={options.members.filter((member) => !kept.includes(member.userid))}
         colors={colors}
         onSubmit={async (ids) => setSelected(ids)}
         onClose={() => setPicking(false)}

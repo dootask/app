@@ -18,7 +18,7 @@ export const TIMES_CHANGE_TEXTS = [
 /** 时间变化不到这么多不算修改（同网页） */
 const SAME_THRESHOLD = 60 * 1000;
 
-interface ConflictPrompt {
+export interface ConflictPrompt {
   list: Conflict[];
   users: Record<number, WebUser>;
   resolve: () => void;
@@ -107,7 +107,8 @@ export function useTimesChange(target: TimesTarget, colors: Colors) {
   return { change, sheet };
 }
 
-function ConflictSheet({ prompt, colors, onContinue, onClose }: {
+/** 计划时间冲突：列出负责人在这段时间里已有的任务，「忽略并继续」或关闭取消 */
+export function ConflictSheet({ prompt, colors, onContinue, onClose }: {
   prompt: ConflictPrompt; colors: Colors; onContinue: () => void; onClose: () => void;
 }) {
   return (

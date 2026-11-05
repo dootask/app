@@ -134,6 +134,7 @@ export function TaskMoveSheet({ task, copy, colors, openMenu, onClose }: {
         selected={project.id}
         colors={colors}
         onPick={pickProject}
+        onClose={back}
         onBack={back}
       />
     );
@@ -150,6 +151,7 @@ export function TaskMoveSheet({ task, copy, colors, openMenu, onClose }: {
           setColumn(next);
           back();
         }}
+        onClose={back}
         onBack={back}
       />
     );
@@ -158,11 +160,10 @@ export function TaskMoveSheet({ task, copy, colors, openMenu, onClose }: {
     const owner = step === 'owners';
     return (
       <MemberSheet
-        taskId={origin.id}
+        members={target.members}
         title={t(owner ? '修改负责人' : '修改协助人员')}
         initial={owner ? owners : assists}
         limit={MEMBER_LIMIT}
-        loaded={target.members}
         colors={colors}
         onSubmit={async (ids) => {
           // 同一个人不能既是负责人又是协助人员
@@ -239,14 +240,17 @@ export function TaskMoveSheet({ task, copy, colors, openMenu, onClose }: {
 }
 
 /** 选项目 / 列表：单选列表，项目可搜索 */
-function PlaceSheet({ title, searchable, load, selected, colors, onPick, onBack }: {
+export function PlaceSheet({ title, searchable, load, selected, colors, onPick, onClose, onBack }: {
   title: string;
   searchable?: boolean;
   load: () => Promise<Place[]>;
   selected: number;
   colors: Colors;
   onPick: (place: Place) => void;
-  onBack: () => void;
+  /** 关闭（右上角、下滑） */
+  onClose: () => void;
+  /** 有上一步时给：左上角显示返回 */
+  onBack?: () => void;
 }) {
   const [list, setList] = useState<Place[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -264,8 +268,8 @@ function PlaceSheet({ title, searchable, load, selected, colors, onPick, onBack 
     <BottomSheet
       title={title}
       fill
-      onClose={onBack}
-      left={(
+      onClose={onClose}
+      left={onBack && (
         <Pressable onPress={onBack} hitSlop={10} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
           <Icon icon={ChevronLeft} color={colors.text2} size={24} />
         </Pressable>

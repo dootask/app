@@ -18,6 +18,7 @@ import { claimNativeOpen } from '../shared-webview/coordinator';
 import { useBackToWeb } from '../shared-webview/useBackToWeb';
 import { dialogInfoApi } from './info/api';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
+import { openTaskAdd } from '../task/addDraft';
 import { DIALOG_AI_TEXTS, useDialogAi } from './ai/useDialogAi';
 import { ActionMenu, type MenuItem, type MenuRequest } from './ActionMenu';
 import { BARS_TEXTS, DialogBars, QuickBar, TodoSheet, UserListSheet } from './bars';
@@ -454,7 +455,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
           label: t('新任务'),
           icon: SquarePlus,
           // 新建任务是网页的弹窗，退出原生页才看得到
-          onPress: () => newTask(msg.id).then(({ leave }) => leave && backToWeb()).catch(failed),
+          onPress: () => newTask(msg.id).then(({ content }) => openTaskAdd(content)).catch(failed),
         });
       }
       // ③ 理解这条消息
@@ -492,7 +493,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     });
   }, [
     thread, setFilter, onQuote, inputBlocked, isGroup, enterSelection, dialog?.top?.id, previewContext, emojis, startReply, startEdit, openFile, fileUrl, toggleTop, setTodo, openTodoList, newTask,
-    voice2text, translate, hideTranslation, tag, favorited, favorite, favoriteRemark, withdraw, onReact, backToWeb,
+    voice2text, translate, hideTranslation, tag, favorited, favorite, favoriteRemark, withdraw, onReact,
   ]);
 
   // 打开时定位一次（最新一页同步完才做，否则同步回来的数据会把位置冲掉）：
@@ -686,7 +687,10 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
                     onForward={() => setSheet({ kind: 'forward', ids: sortedSelection, merge: false })}
                     onMerge={() => setSheet({ kind: 'forward', ids: sortedSelection, merge: true })}
                     onFavorite={favoriteSelected}
-                    onNewTask={() => newTask(sortedSelection[0]).then(({ leave }) => leave && backToWeb()).catch(failed)}
+                    onNewTask={() => newTask(sortedSelection[0]).then(({ content }) => {
+                      selection.exit();
+                      openTaskAdd(content);
+                    }).catch(failed)}
                   />
                 )}
                 {/* 多选时只藏不卸，输入框里没发的内容还在 */}
