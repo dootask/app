@@ -106,6 +106,14 @@ export const tileColors = {
   meeting: '#4A86E8',
 };
 
+/** 任务标签：新建时可选的颜色（同网页示例标签的配色），没设颜色的标签用 fallback；文字按底色深浅取 onDark / onLight */
+export const tagColors = {
+  palette: ['#007BFF', '#17A2B8', '#20C997', '#28A745', '#FFC107', '#FD7E14', '#DC3545', '#E83E8C', '#6F42C1', '#6C757D'],
+  fallback: '#84C56A',
+  onDark: '#FFFFFF',
+  onLight: '#1F2329',
+};
+
 const font = (fontSize: number, lineHeight: number, fontWeight: TextStyle['fontWeight']): TextStyle => ({ fontSize, lineHeight, fontWeight });
 
 export const typography = {

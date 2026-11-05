@@ -19,7 +19,7 @@
 
 | # | 入口 | 页面 | 建议 |
 |---|---|---|---|
-| B1 | `#任务`、任务卡片、关联任务、AI 生成的任务 | 任务层 `openLayer`（无层时 `openAppChildPage` → `/single/task/:id`） | 任务详情很复杂，暂留 H5 |
+| B1 | `#任务`、任务卡片、关联任务、AI 生成的任务 | 原生任务页（`task.open` → 网页 `openTask` → `shellOpenNative('task')`） | 任务详情原生化进行中，见 [`../task-rewrite/features.md`](../task-rewrite/features.md) |
 | B2 | 文件消息、聊天内容里的文件、合并转发里的文件 | `openAppChildPage` → `/single/file/msg/:id` | 可做原生文件页：图片/视频已有原生预览，其余用 QuickLook / 系统分享打开；中 |
 | B3 | `dootask://file/<base64>` | `window.open` 单文件页 | 随 B2 |
 

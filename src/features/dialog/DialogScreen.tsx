@@ -731,7 +731,9 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       )}
       {sheet?.kind === 'forward' && (
         <ForwardPicker
-          merge={sheet.merge}
+          title={t(sheet.merge ? '合并转发' : '转发')}
+          action={t('转发')}
+          sourceOption={!sheet.merge}
           colors={colors}
           loadTargets={forwardTargets}
           onSubmit={(options) => forward(sheet.ids, { merge: sheet.merge, ...options }).then((res) => {

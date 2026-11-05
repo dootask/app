@@ -1,9 +1,10 @@
-import { Check, ChevronLeft, ChevronRight, Search } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Search } from 'lucide-react-native';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { UserAvatar } from '../../ui/Avatar';
-import { BottomSheet } from '../../ui/BottomSheet';
+import { BottomSheet, type SheetControl } from '../../ui/BottomSheet';
+import { CheckMark, Chip } from '../../ui/Chip';
 import { DateTimePicker } from '../../ui/DateTimePicker';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
@@ -226,36 +227,15 @@ export function RemindOptions({ remind, custom, current = 0, withNone = true, la
   );
 }
 
-function CheckMark({ checked, colors }: { checked: boolean; colors: Colors }) {
-  return (
-    <View style={[styles.check, checked ? { backgroundColor: colors.primary, borderColor: colors.primary } : { borderColor: colors.text4 }]}>
-      {checked && <Icon icon={Check} color={colors.surface} size={14} />}
-    </View>
-  );
-}
-
-function Chip({ label, active, colors, onPress }: {
-  label: string; active: boolean; colors: Colors; onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed: down }) => [
-        styles.chip,
-        { backgroundColor: active ? colors.primarySoft : colors.fill, borderColor: active ? colors.primary : 'transparent' },
-        down && { opacity: pressed.iconOpacity },
-      ]}
-    >
-      <Text style={[typography.subhead, { color: active ? colors.primaryText : colors.text }]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 /**
- * 从会话成员里勾选指定成员（可搜索）；右上角默认「完成」即返回，right 可换成提交操作
+ * 勾选成员（可搜索）；右上角默认「完成」即返回，right 可换成提交操作。
+ * 默认是上一步弹窗的下一级（左上返回）；standalone 为直接弹出（左上取消）
  */
-export function MemberPicker({ members, failed, selected, colors, right, onToggle, onBack }: {
-  members: WebMember[] | null; failed: boolean; selected: number[]; colors: Colors; right?: ReactNode;
+export function MemberPicker({ title, standalone, members, failed, selected, colors, right, onToggle, onBack }: {
+  /** 默认「选择成员」 */
+  title?: string;
+  standalone?: boolean;
+  members: WebMember[] | null; failed: boolean; selected: number[]; colors: Colors; right?: ReactNode | ((control: SheetControl) => ReactNode);
   onToggle: (userid: number) => void; onBack: () => void;
 }) {
   const [keyword, setKeyword] = useState('');
@@ -266,10 +246,10 @@ export function MemberPicker({ members, failed, selected, colors, right, onToggl
 
   return (
     <BottomSheet
-      title={t('选择成员')}
+      title={title ?? t('选择成员')}
       fill
       onClose={onBack}
-      left={(
+      left={standalone ? undefined : (
         <Pressable onPress={onBack} hitSlop={10} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
           <Icon icon={ChevronLeft} color={colors.text2} size={24} />
         </Pressable>
@@ -326,10 +306,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   name: { flex: 1 },
   self: { paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.pill, overflow: 'hidden' },
-  check: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   label: { marginHorizontal: spacing.page, marginTop: spacing.xs },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.page },
-  chip: { height: 36, paddingHorizontal: spacing.md, borderRadius: radius.pill, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   picker: { paddingHorizontal: spacing.page },
   pickBody: { flex: 1, gap: spacing.sm },
   search: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, height: 36, marginHorizontal: spacing.page, paddingHorizontal: spacing.md, borderRadius: radius.block },

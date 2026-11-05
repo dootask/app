@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { CircleCheck, Circle, ClockFading, MessageCirclePlus } from 'lucide-react-native';
+import { ClockFading, MessageCirclePlus } from 'lucide-react-native';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert } from 'react-native';
 
@@ -10,19 +10,17 @@ import { spacing, type Colors } from '../../../ui/tokens';
 import type { MenuItem, MenuRequest } from '../ActionMenu';
 import { IconButton, type ViewRef } from '../parts';
 import type { WebDialog } from '../message/types';
-import { AI_TEXTS, flowColor, type AiActions } from './AiBody';
+import { STATUS_MENU_TEXTS, toastError as failed, useTaskStatusMenu } from '../../task/useTaskStatusMenu';
+import { taskApi } from '../../task/api';
+import { AI_TEXTS, type AiActions } from './AiBody';
 import { AiComposeSheet, COMPOSE_TEXTS } from './AiComposeSheet';
 import { AiHistorySheet, HISTORY_TEXTS } from './AiHistorySheet';
-import { dialogAi, taskApi, type FlowItem } from './api';
+import { dialogAi } from './api';
 
 export const DIALOG_AI_TEXTS = [
-  ...AI_TEXTS, ...HISTORY_TEXTS, ...COMPOSE_TEXTS, '确定要停止生成吗？', '停止', '取消', '操作失败', '创建成功', '完成', '标记未完成',
+  ...AI_TEXTS, ...HISTORY_TEXTS, ...COMPOSE_TEXTS, ...STATUS_MENU_TEXTS, '确定要停止生成吗？', '停止', '取消', '创建成功',
   '部分任务创建失败，失败原因见各条提示', '任务创建失败，失败原因见各条提示',
 ] as const;
-
-function failed(error: unknown) {
-  showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
-}
 
 /** 输入区 AI 生成要用的输入栏内容，生成结果替换输入栏 */
 export interface ComposeTarget {
@@ -53,26 +51,7 @@ export function useDialogAi({ session, dialog, colors, openMenu, onReset }: {
     openMenu({ anchor, align, inset: Math.max(spacing.sm, anchor.x), groups: [items] });
   }, [openMenu]);
 
-  const setTaskStatus = useCallback((taskId: number, params: { flowItemId?: number; complete?: boolean }, anchor: MenuRequest['anchor']) => {
-    const done = (res: { msg: string } | { choose: FlowItem[] }) => {
-      if ('msg' in res && res.msg) showToast({ message: res.msg, type: 'success' });
-    };
-    taskApi.setStatus(taskId, params).then((res) => {
-      if (!('choose' in res)) {
-        done(res);
-        return;
-      }
-      // 多个结束（或开始）状态：再选一个
-      anchorMenu(anchor, res.choose.map((item) => ({
-        key: String(item.id),
-        label: item.name,
-        dot: flowColor(item.color, item.status, colors),
-        onPress: () => {
-          taskApi.setStatus(taskId, { flowItemId: item.id, complete: item.status === 'end' }).then(done, failed);
-        },
-      })));
-    }).catch(failed);
-  }, [anchorMenu, colors]);
+  const openStatusMenu = useTaskStatusMenu(colors, openMenu);
 
   const actions = useMemo<AiActions>(() => ({
     stop: (msgId) => {
@@ -96,27 +75,9 @@ export function useDialogAi({ session, dialog, colors, openMenu, onReset }: {
       taskApi.open(taskId).catch(failed);
     },
     taskStatus: (taskId, view) => {
-      Promise.all([taskApi.statusMenu(taskId), measureInWindow(view)]).then(([menu, anchor]) => {
-        const items: MenuItem[] = 'flow' in menu
-          ? menu.flow.map((item: FlowItem) => ({
-            key: String(item.id),
-            label: item.name,
-            dot: flowColor(item.color, item.status, colors),
-            checked: item.id === menu.current,
-            onPress: () => {
-              if (item.id !== menu.current) setTaskStatus(taskId, { flowItemId: item.id }, anchor);
-            },
-          }))
-          : [{
-            key: 'complete',
-            label: t(menu.complete ? '标记未完成' : '完成'),
-            icon: menu.complete ? Circle : CircleCheck,
-            onPress: () => setTaskStatus(taskId, { complete: !menu.complete }, anchor),
-          }];
-        anchorMenu(anchor, items);
-      }).catch(failed);
+      measureInWindow(view).then((anchor) => openStatusMenu(taskId, anchor)).catch(() => {});
     },
-  }), [api, colors, anchorMenu, setTaskStatus]);
+  }), [api, openStatusMenu]);
 
   const models = dialog?.ai?.models;
   const modelLabel = models?.list.find((item) => item.value === models.current)?.label ?? models?.current;

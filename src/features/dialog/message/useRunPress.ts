@@ -5,7 +5,7 @@ import { Linking } from 'react-native';
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { t } from '../../../ui/i18n';
 import { useBackToWeb } from '../../shared-webview/useBackToWeb';
-import { taskApi } from '../ai/api';
+import { taskApi } from '../../task/api';
 import { dialogInfoApi } from '../info/api';
 import type { Run } from './types';
 

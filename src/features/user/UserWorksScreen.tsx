@@ -7,10 +7,9 @@ import { showToast } from '../../bridge/modules/eeui/ToastHost';
 import { t, useTranslations } from '../../ui/i18n';
 import { PageHeader } from '../../ui/PageHeader';
 import { radius, spacing, typography, useColors, type Colors } from '../../ui/tokens';
-import { flowColor } from '../dialog/ai/AiBody';
-import { taskApi } from '../dialog/ai/api';
 import { useBackToWeb } from '../shared-webview/useBackToWeb';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
+import { flowColor, taskApi } from '../task/api';
 import { userApi, type WorkCounts, type WorkOwner, type WorkProject, type WorkTask } from './api';
 
 const TEXTS = [

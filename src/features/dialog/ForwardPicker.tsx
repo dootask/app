@@ -17,10 +17,12 @@ const MAX_TARGETS = 50;
 const SEARCH_DELAY = 300;
 
 /**
- * 转发选择页：最近会话 + 搜索、多选，底部可写留言、开关原发送者
+ * 会话选择页（转发消息、发送任务共用）：最近会话 + 搜索、多选，底部可写留言；sourceOption 时可开关原发送者
  */
-export function ForwardPicker({ merge, colors, loadTargets, onSubmit, onClose }: {
-  merge: boolean;
+export function ForwardPicker({ title, action, sourceOption, colors, loadTargets, onSubmit, onClose }: {
+  title: string;
+  action: string;
+  sourceOption: boolean;
   colors: Colors;
   loadTargets: (key: string) => Promise<{ targets: ForwardTarget[]; showSource: boolean }>;
   onSubmit: (options: { targets: string[]; showSource: boolean; message: string }) => Promise<void>;
@@ -78,7 +80,7 @@ export function ForwardPicker({ merge, colors, loadTargets, onSubmit, onClose }:
           <Pressable hitSlop={8} onPress={onClose} accessibilityLabel={t('关闭')} style={styles.barButton}>
             <Icon icon={X} color={colors.text} size={24} />
           </Pressable>
-          <Text style={[typography.title2, styles.title, { color: colors.text }]} numberOfLines={1}>{t(merge ? '合并转发' : '转发')}</Text>
+          <Text style={[typography.title2, styles.title, { color: colors.text }]} numberOfLines={1}>{title}</Text>
           <View style={styles.barButton} />
         </View>
         <TextInput
@@ -114,7 +116,7 @@ export function ForwardPicker({ merge, colors, loadTargets, onSubmit, onClose }:
           />
         )}
         <View style={[styles.footer, { borderTopColor: colors.separator, paddingBottom: insets.bottom + spacing.sm }]}>
-          {!merge && (
+          {sourceOption && (
             <View style={styles.option}>
               <Text style={[typography.subhead, styles.name, { color: colors.text2 }]}>{t('不显示原发送者信息')}</Text>
               <Switch value={!!hideSource} onValueChange={setHideSource} trackColor={{ true: colors.primary }} />
@@ -131,7 +133,7 @@ export function ForwardPicker({ merge, colors, loadTargets, onSubmit, onClose }:
             <Pressable disabled={!canSend} onPress={submit} style={[styles.sendButton, { backgroundColor: canSend ? colors.primary : colors.fill }]}>
               {sending
                 ? <ActivityIndicator color="#FFFFFF" />
-                : <Text style={[typography.subhead, { color: canSend ? '#FFFFFF' : colors.text3 }]}>{t('转发')}{selected.length > 0 ? ` ${selected.length}` : ''}</Text>}
+                : <Text style={[typography.subhead, { color: canSend ? '#FFFFFF' : colors.text3 }]}>{action}{selected.length > 0 ? ` ${selected.length}` : ''}</Text>}
             </Pressable>
           </View>
         </View>

@@ -12,10 +12,10 @@ import { openMediaPreview } from '../media';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
 import { shellRequest } from '../shared-webview/shellRpc';
 import { findInBlocks } from './message/findInBlocks';
-import { galleryOf } from './message/gallery';
+import { imageUrls } from './message/gallery';
 import { bubbleTones } from './message/MessageRow';
 import { RICH_TEXTS, RichBlocks, type RichHandlers } from './message/RichText';
-import type { Block, WebMsg } from './message/types';
+import type { Block } from './message/types';
 import { useRunPress } from './message/useRunPress';
 
 const TEXTS = [...RICH_TEXTS, '消息详情', '搜索', '未找到内容', '加载失败', '操作失败'] as const;
@@ -59,7 +59,7 @@ export function LongTextScreen({ id }: { id: number }) {
     onPressRun,
     onPressImage: (block) => {
       if (!block.url || !doc) return;
-      const paths = galleryOf([{ body: { kind: 'rich', blocks: doc.blocks } }] as unknown as WebMsg[]);
+      const paths = imageUrls(doc.blocks);
       openMediaPreview({ kind: 'pictures', paths, position: Math.max(0, paths.indexOf(block.url)), language: doc.language });
     },
   }), [doc, onPressRun]);

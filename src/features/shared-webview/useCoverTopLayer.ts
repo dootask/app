@@ -1,5 +1,5 @@
 import { useNavigation } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 
 import { coverTopLayer } from './coordinator';
@@ -18,15 +18,19 @@ const COVER_EVENT = Platform.OS === 'ios' ? 'transitionStart' : 'transitionEnd';
  */
 export function useCoverTopLayer(): void {
   const navigation = useNavigation();
+  // 入场动画已结束过：effect 重跑（如开发时热更新）不会再有入场事件，要立即重新盖上，否则 WebView 留在被盖住的层里冻结
+  const entered = useRef(false);
   useEffect(() => {
-    let release: (() => void) | null = null;
+    let release: (() => void) | null = entered.current ? coverTopLayer() : null;
     const uncover = () => {
       release?.();
       release = null;
     };
     const stack = navigation as unknown as StackEvents;
     const offCover = stack.addListener(COVER_EVENT, ({ data }) => {
-      if (!data.closing && !release) release = coverTopLayer();
+      if (data.closing || release) return;
+      entered.current = true;
+      release = coverTopLayer();
     });
     const offRemove = stack.addListener('beforeRemove', uncover);
     return () => {

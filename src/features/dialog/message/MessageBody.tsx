@@ -223,7 +223,7 @@ const FILE_KINDS: [keyof typeof tileColors, LucideIcon, string[]][] = [
   ['code', FileCode, ['js', 'ts', 'json', 'php', 'py', 'java', 'go', 'html', 'css', 'sh', 'xml', 'yml', 'yaml', 'sql', 'c', 'cpp', 'swift', 'kt']],
 ];
 
-function fileKind(ext: string): [string, LucideIcon] {
+export function fileKind(ext: string): [string, LucideIcon] {
   const found = FILE_KINDS.find(([, , exts]) => exts.includes(ext));
   return found ? [tileColors[found[0]], found[1]] : [tileColors.other, File];
 }

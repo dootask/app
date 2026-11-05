@@ -28,8 +28,9 @@ export function PageHeader({ title, titleHidden = false, right, colors, onBack, 
     <View style={[styles.header, { paddingTop: insets.top, backgroundColor: colors.surface, borderBottomColor: colors.separator }]}>
       <View style={styles.bar}>
         <View style={[styles.side, { minWidth: sideWidth }]}>
+          {/* 图标外层不拍平：按下时 opacity 变化会让图标换父节点，与键盘收起的动画同帧时 Android 会崩溃 */}
           <Pressable style={styles.back} hitSlop={8} onPress={onBack}>
-            {({ pressed: down }) => <View style={{ opacity: down ? pressed.iconOpacity : 1 }}><Icon icon={ChevronLeft} color={colors.text} /></View>}
+            {({ pressed: down }) => <View collapsable={false} style={{ opacity: down ? pressed.iconOpacity : 1 }}><Icon icon={ChevronLeft} color={colors.text} /></View>}
           </Pressable>
         </View>
         <Animated.Text style={[typography.title2, styles.title, { color: colors.text }, titleStyle]} numberOfLines={1}>{title}</Animated.Text>

@@ -253,9 +253,58 @@
 
 | method | params | 返回 |
 |---|---|---|
-| `task.open` | `{id}` | —：打开任务详情。网页发 `{type: 'openLayer', taskId}`，原生推入一层 H5（`/web-layer`，沿用下层路由）并在其中打开网页的任务弹窗，任务关闭且层内没有别的历史时自动退出该层；旧安装包（`__shellSetup` 未带 `taskLayer`）仍用子页面打开单任务页 |
+| `task.open` | `{id}` | —：打开任务详情，走网页 `openTask`（竖屏为原生任务页，见「打开原生页」；横屏为网页任务弹窗） |
+| `task.watch` | `{session, id}` | `{taskId, focusId, receive, userId, language, defaultTime, colorList, handoff, task, content, users}`：订阅任务详情。`id` 为子任务时改订它的主任务，`focusId` 为该子任务（否则 0）；`receive` 为要弹出领取（网页刚点了「领取任务」）；`language` 为日历用的语言；`defaultTime` 为系统设置的默认开始、结束时刻（如 `['09:00', '18:00']`）；`colorList` 为可选任务颜色 `[{name, value, swatch}]`（`value` 存进任务 `color`，空为默认）；`handoff` 为系统开启了任务流转（有「流转」记录与指派）；`task` 为 null 表示任务已不在；`content` 为描述的块结构（同消息体 `blocks`，待办项带 `index`），null 表示还没取回。先回缓存，再取最新数据，变化经事件 `task.update` 推送；取不到任务时抛错（服务器提示） |
+| `task.unwatch` | `{session}` | — |
 | `task.statusMenu` | `{id}` | 有工作流时 `{flow, current}`（`current` 为 0 表示没有），否则 `{complete}` |
 | `task.setStatus` | `{id, flowItemId?, complete?}` | `{msg}`；有多个结束（或开始）状态时 `{choose}`，选一个后带上 `flowItemId` 与 `complete` 再调用 |
+| `task.update` | `{id, name?, color?}` | `{msg}`：改名、改颜色 |
+| `task.setTimes` | `{id, start, end, desc?, confirmed?}` | `{msg}`，或需要确认时 `{confirm: {title, content}}`（原生弹确认后带 `confirmed: true` 再调用）；时间为毫秒时间戳，0 为清除 |
+| `task.receive` | `{id, start, end, confirmed?}` | 同 `task.setTimes`：领取任务（自己成为负责人并设计划时间） |
+| `task.archive` | `{id, restore}` | `{msg}`：归档（仅已完成的任务）/ 还原归档 |
+| `task.remove` | `{id}` | `{msg}` |
+| `task.upgrade` | `{id}` | `{msg}`：子任务升级为主任务 |
+| `task.favorited` | `{id}` | 是否已收藏 |
+| `task.favorite` | `{id}` | `{favorited, msg}`：切换收藏 |
+| `task.editorPage` | `{id}` | `{page, html, base}`：描述编辑页（第二个 WebView 以 `base` 为 baseUrl 加载 `page`，脚本见网页端 `utils/sharedWebViewTaskEditorPage.js`）与要编辑的描述原文 |
+| `task.saveContent` | `{id, content}` | `{msg}`：保存描述 HTML，成功后同步内容缓存（订阅中的原生页经 `task.update` 更新） |
+| `task.check` | `{id, index, checked}` | `{msg}`：勾选 / 取消描述里的待办，`index` 为块结构里待办项的 `index` |
+| `task.contentHistory` | `{id, page}` | `{list: [{id, createdAt, desc, userid}], users, hasMore}`：描述历史版本，新的在前，第一页第一条为当前版本 |
+| `task.contentVersion` | `{id, historyId}` | 某个历史版本的描述块结构 |
+| `task.tags` | `{id}` | `[{name, desc, color}]`：任务所在项目的标签 |
+| `task.saveTag` | `{id, name, desc?, color}` | `{tag: {name, desc, color}, msg}`：新建项目标签 |
+| `task.exampleTags` | — | `[{name, desc, color}]`：新建标签可用的示例标签 |
+| `task.setTags` | `{id, tags}` | `{msg}`：`tags` 为 `[{name, color}]`，按名称识别 |
+| `task.priorities` | — | `[{level, name, color}]`：系统设置的优先级 |
+| `task.setPriority` | `{id, level}` | `{msg}` |
+| `task.members` | `{id, projectId?}` | `[{userid, nickname, userimg, bot, online, key}]`：任务所在项目（传 `projectId` 时为该项目，移动、复制选人用）的成员（选负责人、协助人员、可见成员用），`key` 为搜索用的昵称、邮箱、拼音 |
+| `task.setOwners` | `{id, owners}` | `{msg}`：空数组为清空负责人 |
+| `task.setAssists` | `{id, assists}` | `{msg}`：空数组为清空协助人员 |
+| `task.setVisibility` | `{id, visibility, users?}` | `{msg}`：1 项目人员 / 2 任务人员 / 3 指定成员（`users` 为指定的人） |
+| `task.setLoop` | `{id, loop}` | `{msg}`：`never` / `day` / `weekdays` / `week` / `twoweeks` / `month` / `year`，或每几天（数字字符串） |
+| `task.conflicts` | `{id, start, end}` | `{list: [{userid, projects: [{name, tasks: [{id, name, startAt, endAt}]}]}], users}`：负责人在这段时间里已有的其他任务，`list` 为空即没有冲突 |
+| `task.fileUrl` | `{id}` | `{url, name}`：附件（`id` 为附件 id）的下载地址，已带身份 |
+| `task.openFile` | `{id}` | —：用网页的文件预览页打开附件 |
+| `task.deleteFile` | `{id}` | 是否成功：先从附件列表移除，失败时重新取回 |
+| `task.uploadTarget` | `{id}` | 同 `msg.uploadTarget`：上传附件即往任务对话发文件消息，任务还没有对话时先创建 |
+| `task.fileSent` | `{data}` | —：原生上传成功后把接口返回的消息存入网页缓存（附件随之刷新） |
+| `task.dialog` | `{id}` | `{dialogId}`：任务对话，还没有时先创建（讨论栏进会话页用） |
+| `task.logs` | `{id, page}` | `{list, users, hasMore}`：任务动态（新的在前，每页 20 条）。`list` 每条 `{id, userid, at, detail, changes, historyId, subtask, resetTo}`：`userid` 0 为系统；`changes` 为变化的各项 `{type: 'value', text} \| {type: 'tags', tags: [{name, color}]} \| {type: 'users', ids, names}`（两项为前后值，更多项并列）；`historyId` 为修改描述时的历史版本（0 为没有）；`subtask` 为关联的子任务 `{id, name}` 或 null；`resetTo` 为可重置回的工作流状态名（空为不可重置）；`users` 为记录里出现的成员 |
+| `task.resetFromLog` | `{logId}` | `{msg}`：按动态把工作流状态重置回当时 |
+| `task.handoffs` | `{id, beforeId}` | `{list, users, hasMore, canAssign}`：流转记录（新的在前），`beforeId` 为已加载的最后一条（0 为第一页）。`list` 每条 `{id, userid, at, label, owners, flow, states, note}`：`label` 为来源（已翻译）；`owners` 为负责人变化 `{before, after}`（`before` 为 null 即新建时）或 null；`flow` 为状态变化 `[前, 后]` 或 null；`states` 为完成、归档的变化（已翻译）；`note` 为留言。`canAssign` 为可以指派 |
+| `task.handoffOptions` | `{id}` | `{owners, protected, members, noteRequired, version}`：指派负责人的选项。`protected` 为管理范围外不可移除的负责人；`members` 为可选成员（含当前负责人，结构同 `dialog.members` 的成员）；`version` 为并发校验值，指派时带回 |
+| `task.assign` | `{id, owners, version, note}` | `{msg}`：指派负责人，`owners` 为完整的目标负责人（含不可移除的） |
+| `task.addSub` | `{id, name}` | `{id}`：添加子任务，返回新子任务 id |
+| `task.removeRelated` | `{id, relatedId}` | 是否成功：解除与关联任务的关联 |
+| `task.send` | `{id, targets, message}` | `{msg}`：发送任务到会话，`targets` 为 `forward.targets` 给的 id，`message` 为附言 |
+| `task.moveProjects` | `{id}` | `[{id, name}]`：移动、复制可选的项目（置顶的在前） |
+| `task.moveColumns` | `{projectId}` | `[{id, name}]`：项目的列表 |
+| `task.moveFlow` | `{id, projectId}` | `[{id, name, color, status}]`：目标项目的工作流状态，没有工作流时为空 |
+| `task.move` | `{id, copy, projectId, columnId, flowItemId, complete?, owners, assists}` | `{msg}`：移动（`copy` 为复制）任务；目标项目有工作流时 `flowItemId` 必填，没有时 `complete` 改完成 / 未完成，不传为不变 |
+
+网页端 `utils/sharedWebViewTaskSession.js`（订阅）、`utils/sharedWebViewTaskOps.js`（操作）、`utils/sharedWebViewTaskProps.js`（属性）、`utils/sharedWebViewTaskContent.js`（描述）、`utils/sharedWebViewTaskItems.js`（附件、子任务、关联任务）、`utils/sharedWebViewTaskMove.js`（发送、移动、复制）与 `utils/sharedWebViewTaskLogs.js`（动态、流转、指派）。事件 `task.receive`：`{session}`，已打开的原生页里网页点了「领取任务」，要弹出领取。事件 `task.update`：`{session, task?, content?, users?, error?}`，只带变化的部分；`task` 每次整份推送（为 null 表示被删除），`users` 为任务里用到的成员（负责人、协助人、可见成员、附件上传人、子任务负责人）中变化或新取回的；`error` 为打开后刷新失败。
+
+`task` 字段（时间均为毫秒时间戳，0 为未设置）：`id`、`name`、`projectId`、`projectName`、`columnId`、`columnName`、`color`、`completeAt`、`archivedAt`、`startAt`、`endAt`、`flow {id, name, color, status}|null`、`priority {name, color, level}|null`、`tags [{name, color}]`、`owners`、`assists`（userid 数组）、`visibility`（1 项目人员 / 2 任务人员 / 3 指定成员）、`visibilityUsers`、`loop`（空为不重复）、`loopAt`、`msgNum`、`dialogId`、`fileNum`、`readonly`（部门只读）、`projectInvalid`（`deleted` / `archived` / 空）、`files [{id, name, ext, size, path, thumb, userid, createdAt}]`（新的在前）、`subtasks [{id, name, completeAt, startAt, endAt, flow, owners}]`、`related [{id, name, projectId, projectName, columnName, completeAt, archivedAt, flow, mention, mentionedBy}]`。
 
 ## 会话信息与成员（dialog.info / group.*）
 
@@ -325,11 +374,12 @@
 
 ## 打开原生页
 
-网页 `openDialog` 在以下条件都满足时，交给原生页打开，不再打开网页会话窗口：
+网页 `openDialog` / `openTask` 在以下条件都满足时，交给原生页打开，不再打开网页会话窗口 / 任务弹窗：
 - App 竖屏
-- 安装包声明了原生 `dialog` 页（`__shellSetup` 的 `nativePages`）
+- 安装包声明了对应的原生页（`__shellSetup` 的 `nativePages` 含 `dialog` / `task`）
 
-路由参数 `{dialogId, msgId}`：`msgId` 为要定位的消息（搜索结果、消息链接、推送），没有时为 0。
+会话页路由参数 `{dialogId, msgId}`：`msgId` 为要定位的消息（搜索结果、消息链接、推送），没有时为 0。
+任务页路由参数 `{taskId}`：可为子任务 id，原生页经 `task.watch` 换成主任务并定位到该子任务。
 
 ## 原生页盖住时 WebView 冻结
 

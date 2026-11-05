@@ -1,0 +1,221 @@
+import { shellRequest } from '../shared-webview/shellRpc';
+import type { Colors } from '../../ui/tokens';
+import type { Block, WebMember, WebUser } from '../dialog/message/types';
+import type { UploadTarget } from '../dialog/upload';
+import type { ForwardTarget } from '../dialog/useDialogSession';
+
+/**
+ * 任务的网页接口（网页端见 utils/sharedWebViewTask*.js，协议见 docs/chat-rewrite/bridge.md「任务」）
+ * 失败时 reject 网页给的原因，由调用方提示；成功的提示文字（msg）由调用方显示
+ */
+
+export interface FlowItem {
+  id: number;
+  name: string;
+  color: string;
+  status: string;
+}
+
+/** 工作流状态的颜色：没设颜色时按状态取（结束为品牌色、开始为蓝、其余为橙） */
+export function flowColor(color: string, status: string, colors: Colors): string {
+  if (color) return color;
+  if (status === 'end') return colors.primaryText;
+  return status === 'start' ? colors.link : colors.warning;
+}
+
+export interface Msg {
+  msg: string;
+}
+
+/** 改计划时间要先让用户确认（同步修改主任务 / 子任务、清除时间），确认后带 confirmed 再调一次 */
+export interface TimesConfirm {
+  confirm: { title: string; content: string };
+}
+
+export interface TimesParams {
+  /** 毫秒时间戳，都为 0 是清除 */
+  start: number;
+  end: number;
+  confirmed?: boolean;
+}
+
+export interface ContentVersion {
+  id: number;
+  createdAt: number;
+  desc: string;
+  userid: number;
+}
+
+export interface TaskTag {
+  name: string;
+  desc: string;
+  color: string;
+}
+
+export interface Priority {
+  level: number;
+  name: string;
+  color: string;
+}
+
+/** 某个负责人在这段时间里已有的任务，按项目分组 */
+export interface Conflict {
+  userid: number;
+  projects: { name: string; tasks: { id: number; name: string; startAt: number; endAt: number }[] }[];
+}
+
+/** 移动、复制的目标项目 / 列表 */
+export interface Place {
+  id: number;
+  name: string;
+}
+
+export interface MoveParams {
+  copy: boolean;
+  projectId: number;
+  columnId: number;
+  /** 目标项目有工作流时必填 */
+  flowItemId: number;
+  /** 没有工作流时改为完成 / 未完成，不传为不变 */
+  complete?: boolean;
+  owners: number[];
+  assists: number[];
+}
+
+/** 动态里的变化：值、标签、成员（ids 为用户 id，names 为没有 id 的名字） */
+export type LogChange =
+  | { type: 'value'; text: string }
+  | { type: 'tags'; tags: { name: string; color: string }[] }
+  | { type: 'users'; ids: number[]; names: string[] };
+
+/** 一条动态 */
+export interface TaskLog {
+  id: number;
+  /** 0 为系统 */
+  userid: number;
+  at: number;
+  detail: string;
+  changes: LogChange[];
+  /** 修改描述时的历史版本，0 为没有 */
+  historyId: number;
+  /** 关联的子任务 */
+  subtask: { id: number; name: string } | null;
+  /** 可重置回的工作流状态名，空为不可重置 */
+  resetTo: string;
+}
+
+/** 一条流转记录 */
+export interface TaskHandoff {
+  id: number;
+  userid: number;
+  at: number;
+  /** 来源（创建、指派、状态流转……） */
+  label: string;
+  /** 负责人变化，before 为 null 即新建时的负责人 */
+  owners: { before: number[] | null; after: number[] } | null;
+  /** 状态变化 [前, 后] */
+  flow: [string, string] | null;
+  /** 完成、归档的变化 */
+  states: string[];
+  note: string;
+}
+
+export interface Page<T> {
+  list: T[];
+  users: WebUser[];
+  hasMore: boolean;
+}
+
+/** 指派负责人的选项 */
+export interface HandoffOptions {
+  owners: number[];
+  /** 管理范围外，不可移除 */
+  protected: number[];
+  /** 可选的成员（含当前负责人） */
+  members: WebMember[];
+  noteRequired: boolean;
+  /** 并发校验值，指派时带回 */
+  version: string;
+}
+
+export const taskApi = {
+  open: (id: number) => shellRequest('task.open', { id }),
+  /** 有工作流时为可流转的状态（current 为当前状态，0 为没有），否则为是否已完成 */
+  statusMenu: (id: number) => shellRequest<{ flow: FlowItem[]; current: number } | { complete: boolean }>('task.statusMenu', { id }),
+  /** choose：有多个结束（或开始）状态，选一个后带上 flowItemId 与 complete 再调用 */
+  setStatus: (id: number, params: { flowItemId?: number; complete?: boolean }) => shellRequest<Msg | { choose: FlowItem[] }>(
+    'task.setStatus', { id, ...params },
+  ),
+  update: (id: number, fields: { name?: string; color?: string }) => shellRequest<Msg>('task.update', { id, ...fields }),
+  /** desc：修改备注 */
+  setTimes: (id: number, params: TimesParams & { desc?: string }) => shellRequest<Msg | TimesConfirm>('task.setTimes', { id, ...params }),
+  /** 领取：自己成为负责人并设好计划时间 */
+  receive: (id: number, params: TimesParams) => shellRequest<Msg | TimesConfirm>('task.receive', { id, ...params }),
+  archive: (id: number, restore: boolean) => shellRequest<Msg>('task.archive', { id, restore }),
+  remove: (id: number) => shellRequest<Msg>('task.remove', { id }),
+  /** 子任务升为主任务 */
+  upgrade: (id: number) => shellRequest<Msg>('task.upgrade', { id }),
+  favorited: (id: number) => shellRequest<boolean>('task.favorited', { id }),
+  favorite: (id: number) => shellRequest<{ favorited: boolean; msg: string }>('task.favorite', { id }),
+  /** 描述编辑页：页面 HTML、要编辑的原文、TinyMCE 插件与皮肤的地址 */
+  editorPage: (id: number) => shellRequest<{ page: string; html: string; base: string }>('task.editorPage', { id }),
+  saveContent: (id: number, content: string) => shellRequest<Msg>('task.saveContent', { id, content }),
+  /** 勾选描述里的待办：index 为块结构里该项的序号 */
+  check: (id: number, index: number, checked: boolean) => shellRequest<Msg>('task.check', { id, index, checked }),
+  /** 描述历史版本，新的在前；第一页第一条为当前版本 */
+  contentHistory: (id: number, page: number) =>
+    shellRequest<{ list: ContentVersion[]; users: WebUser[]; hasMore: boolean }>('task.contentHistory', { id, page }),
+  contentVersion: (id: number, historyId: number) => shellRequest<Block[]>('task.contentVersion', { id, historyId }),
+  /** 项目的标签 */
+  tags: (id: number) => shellRequest<TaskTag[]>('task.tags', { id }),
+  /** 新建项目标签 */
+  saveTag: (id: number, tag: TaskTag) => shellRequest<{ tag: TaskTag; msg: string }>('task.saveTag', { id, ...tag }),
+  /** 示例标签（按网页当前语言） */
+  exampleTags: () => shellRequest<TaskTag[]>('task.exampleTags'),
+  setTags: (id: number, tags: { name: string; color: string }[]) => shellRequest<Msg>('task.setTags', { id, tags }),
+  priorities: () => shellRequest<Priority[]>('task.priorities'),
+  setPriority: (id: number, level: number) => shellRequest<Msg>('task.setPriority', { id, level }),
+  /** 任务所在项目的成员 */
+  /** 项目成员，projectId 不传为任务所在项目（移动、复制时取目标项目） */
+  members: (id: number, projectId?: number) => shellRequest<WebMember[]>('task.members', { id, projectId }),
+  setOwners: (id: number, owners: number[]) => shellRequest<Msg>('task.setOwners', { id, owners }),
+  setAssists: (id: number, assists: number[]) => shellRequest<Msg>('task.setAssists', { id, assists }),
+  /** 1 项目人员 / 2 任务人员 / 3 指定成员（users 不能为空） */
+  setVisibility: (id: number, visibility: number, users: number[] = []) => shellRequest<Msg>('task.setVisibility', { id, visibility, users }),
+  /** never / day / weekdays / week / twoweeks / month / year，或每几天 */
+  setLoop: (id: number, loop: string | number) => shellRequest<Msg>('task.setLoop', { id, loop }),
+  /** 负责人在这段时间里已有的其他任务，list 为空即没有冲突 */
+  conflicts: (id: number, start: number, end: number) =>
+    shellRequest<{ list: Conflict[]; users: WebUser[] }>('task.conflicts', { id, start, end }),
+  /** 附件的下载地址（带身份） */
+  fileUrl: (fileId: number) => shellRequest<{ url: string; name: string }>('task.fileUrl', { id: fileId }),
+  /** 用网页的文件预览页打开附件 */
+  openFile: (fileId: number) => shellRequest<boolean>('task.openFile', { id: fileId }),
+  deleteFile: (fileId: number) => shellRequest<boolean>('task.deleteFile', { id: fileId }),
+  /** 任务对话的 id（进入讨论用）；还没有对话时网页先创建 */
+  dialog: (id: number) => shellRequest<{ dialogId: number }>('task.dialog', { id }),
+  /** 上传附件的请求（发到任务对话，同 msg.uploadTarget）；任务还没有对话时网页先创建 */
+  uploadTarget: (id: number) => shellRequest<UploadTarget>('task.uploadTarget', { id }),
+  /** 上传成功：接口返回的消息交给网页存入缓存并刷新附件 */
+  fileSent: (data: unknown) => shellRequest<boolean>('task.fileSent', { data }),
+  addSub: (id: number, name: string) => shellRequest<{ id: number }>('task.addSub', { id, name }),
+  /** 解除关联任务 */
+  removeRelated: (id: number, relatedId: number) => shellRequest<boolean>('task.removeRelated', { id, relatedId }),
+  /** 发送任务可选的会话（同转发） */
+  sendTargets: (key: string) => shellRequest<{ targets: ForwardTarget[]; showSource: boolean }>('forward.targets', { key }),
+  /** 发送任务到会话，targets 为 sendTargets 给的 id */
+  send: (id: number, targets: string[], message: string) => shellRequest<Msg>('task.send', { id, targets, message }),
+  moveProjects: (id: number) => shellRequest<Place[]>('task.moveProjects', { id }),
+  moveColumns: (projectId: number) => shellRequest<Place[]>('task.moveColumns', { projectId }),
+  /** 目标项目的工作流状态，没有工作流时为空 */
+  moveFlow: (id: number, projectId: number) => shellRequest<FlowItem[]>('task.moveFlow', { id, projectId }),
+  move: (id: number, params: MoveParams) => shellRequest<Msg>('task.move', { id, ...params }),
+  /** 动态（新的在前），page 从 1 开始 */
+  logs: (id: number, page: number) => shellRequest<Page<TaskLog>>('task.logs', { id, page }),
+  resetFromLog: (logId: number) => shellRequest<Msg>('task.resetFromLog', { logId }),
+  /** 流转记录（新的在前），beforeId 为已加载的最后一条 */
+  handoffs: (id: number, beforeId: number) => shellRequest<Page<TaskHandoff> & { canAssign: boolean }>('task.handoffs', { id, beforeId }),
+  handoffOptions: (id: number) => shellRequest<HandoffOptions>('task.handoffOptions', { id }),
+  /** owners 为完整的目标负责人（含不可移除的） */
+  assign: (id: number, params: { owners: number[]; version: string; note: string }) => shellRequest<Msg>('task.assign', { id, ...params }),
+};

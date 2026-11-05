@@ -14,6 +14,7 @@ import { ShimmerText } from '../../../ui/ShimmerText';
 import { t } from '../../../ui/i18n';
 import { useKeepTop } from '../../../../packages/chat-ui/src';
 import { type Colors, inputTypography, monoFont, pressed, radius, spacing, typography } from '../../../ui/tokens';
+import { flowColor } from '../../task/api';
 import type { ViewRef } from '../parts';
 import { RichBlocks, type BubbleTone, type RichHandlers } from '../message/RichText';
 import type { AiBlock, AiBody, AiCard, AiConfirm, AiRow, AiTaskRow, WebUser } from '../message/types';
@@ -392,12 +393,6 @@ function CardView({ card, ctx }: { card: AiCard; ctx: Ctx }) {
   );
 }
 
-/** 工作流状态的颜色：没有设置时按开始 / 进行中 / 结束取默认色 */
-export function flowColor(color: string, status: string, colors: Colors): string {
-  if (color) return color;
-  if (status === 'end') return colors.primaryText;
-  return status === 'start' ? colors.link : colors.warning;
-}
 
 /** 任务列表卡片：状态圈（点开切换状态）、工作流状态、名称、负责人、备注与截止时间；点行打开任务 */
 function TaskRows({ rows, ctx }: { rows: AiTaskRow[]; ctx: Ctx }) {

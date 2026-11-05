@@ -13,6 +13,13 @@ function blockImages(blocks: Block[], out: string[]) {
   }
 }
 
+/** 一段正文里有原图的图片 */
+export function imageUrls(blocks: Block[]): string[] {
+  const out: string[] = [];
+  blockImages(blocks, out);
+  return out;
+}
+
 /** 会话画廊：图片消息与正文图片的原图及所属消息，按时间从早到晚；msgs 为从新到旧 */
 export function galleryItems(msgs: readonly WebMsg[]): { url: string; id: number }[] {
   const items: { url: string; id: number }[] = [];

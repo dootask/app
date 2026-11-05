@@ -1,7 +1,7 @@
 import { onShellEvent, shellRequest } from '../../shared-webview/shellRpc';
 
 /**
- * AI 会话与任务的网页接口（网页端见 utils/sharedWebViewDialogAi.js、sharedWebViewTask.js，协议见 docs/chat-rewrite/bridge.md）
+ * AI 会话的网页接口（网页端见 utils/sharedWebViewDialogAi.js，协议见 docs/chat-rewrite/bridge.md）
  * 失败时 reject 网页给的原因，由调用方提示
  */
 
@@ -56,20 +56,3 @@ export function dialogAi(session: string) {
 }
 
 export type DialogAi = ReturnType<typeof dialogAi>;
-
-export interface FlowItem {
-  id: number;
-  name: string;
-  color: string;
-  status: string;
-}
-
-export const taskApi = {
-  open: (id: number) => shellRequest('task.open', { id }),
-  /** 有工作流时为可流转的状态（current 为当前状态，0 为没有），否则为是否已完成 */
-  statusMenu: (id: number) => shellRequest<{ flow: FlowItem[]; current: number } | { complete: boolean }>('task.statusMenu', { id }),
-  /** choose：有多个结束（或开始）状态，选一个后带上 flowItemId 与 complete 再调用 */
-  setStatus: (id: number, params: { flowItemId?: number; complete?: boolean }) => shellRequest<{ msg: string } | { choose: FlowItem[] }>(
-    'task.setStatus', { id, ...params },
-  ),
-};

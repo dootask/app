@@ -224,7 +224,8 @@ export function FullEditor({ value, append, chars, botCommands, title, edit, col
   );
 }
 
-function LinkSheet({ colors, onSubmit, onClose }: { colors: Colors; onSubmit: (url: string) => void; onClose: () => void }) {
+/** 插入链接：输入网址的底部弹窗（会话全屏编辑、任务描述编辑共用） */
+export function LinkSheet({ colors, onSubmit, onClose }: { colors: Colors; onSubmit: (url: string) => void; onClose: () => void }) {
   const [url, setUrl] = useState('');
   const trimmed = url.trim();
   return (

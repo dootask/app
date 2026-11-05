@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
-import { ActivityIndicator, BackHandler, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, type KeyboardTypeOptions } from 'react-native';
 import Animated, { FadeIn, FadeOut, Keyframe } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FullWindowOverlay } from 'react-native-screens';
@@ -23,6 +23,8 @@ export interface InputModalOptions {
   /** 多行输入（3–6 行自动增高），回车换行；单行时回车即确定 */
   multiline?: boolean;
   maxLength?: number;
+  /** 单行时的键盘类型（如只填数字） */
+  keyboardType?: KeyboardTypeOptions;
   /**
    * 点确定，按钮转圈直到结果回来：resolve 关闭弹窗；reject 留着弹窗继续改，
    * 带错误信息时提示出来（校验不通过就 reject(new Error('请输入…'))）
@@ -164,6 +166,7 @@ function InputModal({ options, loading }: { options: InputModalOptions; loading:
             placeholder={options.placeholder}
             placeholderTextColor={colors.text4}
             maxLength={options.maxLength}
+            keyboardType={multiline ? undefined : options.keyboardType}
             multiline={multiline}
             textAlignVertical={multiline ? 'top' : 'center'}
             returnKeyType={multiline ? 'default' : 'done'}

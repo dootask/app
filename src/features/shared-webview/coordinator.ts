@@ -23,8 +23,6 @@ export interface LayerState {
 
 export interface H5Layer extends LayerState {
   hostId: string;
-  /** 为打开任务推入的层：任务关闭且层内没有别的历史时自动退出 */
-  closeWithTask?: boolean;
 }
 
 export interface TransferResult {
@@ -38,6 +36,7 @@ const READY_TIMEOUT = 800;
 const NATIVE_PAGES: Record<string, string> = {
   test: '/shared-native-test',
   dialog: '/dialog',
+  task: '/task',
 };
 
 /** 只从原生页里打开的下级页（如会话信息页），退回网页时与所属的原生页一起弹出 */
@@ -146,9 +145,6 @@ function ensureListener() {
     } else if (msg.type === 'exitLayer') {
       // 上层 H5 在层底返回：弹出该层页面，卸载时由 scheduleCloseH5Layer 换层
       if (layers.length > 1 && router.canGoBack()) router.back();
-    } else if (msg.type === 'openLayer') {
-      const taskId = Number((msg as { taskId?: unknown }).taskId) || 0;
-      if (taskId > 0) void openTaskLayer(taskId);
     } else if (msg.type === 'openNative') {
       const name = msg.name ?? 'test';
       const route = NATIVE_PAGES[name];
@@ -159,7 +155,7 @@ function ensureListener() {
 }
 
 function setupWeb() {
-  const config = { depth: Math.max(layers.length - 1, 0), nativePages: Object.keys(NATIVE_PAGES), taskLayer: true };
+  const config = { depth: Math.max(layers.length - 1, 0), nativePages: Object.keys(NATIVE_PAGES) };
   return requireModule().evaluate(`window.__shellSetup&&window.__shellSetup(${JSON.stringify(config)});true;`);
 }
 
@@ -191,12 +187,6 @@ export function coverTopLayer(): () => void {
 export function isTopLayerAtBottom(): boolean {
   const top = layers[layers.length - 1];
   return !top || (top.history.length <= 1 && !top.dialogId && !top.taskId);
-}
-
-/** 该层是为打开任务推入的、且任务已关闭（层内没有别的历史）：应退出该层 */
-export function isTaskLayerDone(hostId: string): boolean {
-  const top = layers[layers.length - 1];
-  return layers.length > 1 && top?.hostId === hostId && !!top.closeWithTask && isTopLayerAtBottom();
 }
 
 /** 主页面的桥接页面，上层 H5 的 Android 返回键经它交给网页处理 */
@@ -284,30 +274,6 @@ export async function openH5Layer(route: string): Promise<TransferResult> {
   await requireModule().setActiveHost(hostId);
   router.push({ pathname: '/shared-web-test', params: { hostId } });
   return { readyMs };
-}
-
-let openingTask = false;
-
-/**
- * 原生页 → 网页任务详情：推入一层 H5，沿用下层的路由并打开任务弹窗；任务关闭时自动退出该层。
- * 任务详情原生化之前用它，网页的任务弹窗在原生页下面看不见
- */
-async function openTaskLayer(taskId: number): Promise<void> {
-  // 连点只推一层
-  if (openingTask) return;
-  openingTask = true;
-  try {
-    const below = layers[layers.length - 1]?.history;
-    const state = { ...emptyState(below?.length ? [below[below.length - 1]] : recentRoutes.slice(0, 1)), taskId };
-    await navigateParked(state, layers.length);
-    const hostId = nextHostId();
-    layers.push({ hostId, ...state, closeWithTask: true });
-    notify();
-    await requireModule().setActiveHost(hostId);
-    router.push({ pathname: '/web-layer', params: { hostId } });
-  } finally {
-    openingTask = false;
-  }
 }
 
 const pendingCloses = new Map<string, ReturnType<typeof setTimeout>>();
