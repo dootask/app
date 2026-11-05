@@ -31,14 +31,14 @@ export function TranslateSheet({ loadLanguages, colors, onPick, onRetranslate, o
   }, [loadLanguages]);
 
   return (
-    <BottomSheet title={t('翻译')} onClose={onClose}>
-      {({ close }) => {
+    <BottomSheet title={t('翻译')} onClose={onClose} list>
+      {({ close, bottom }) => {
         const run = (action: () => void) => () => {
           close();
           action();
         };
         return (
-          <ScrollView contentContainerStyle={styles.body}>
+          <ScrollView contentContainerStyle={[styles.body, { paddingBottom: spacing.md + bottom }]}>
             {data ? data.languages.length > 0 && (
               <View style={[styles.group, { backgroundColor: colors.surface2 }]}>
                 {data.languages.map(({ value, label }) => (

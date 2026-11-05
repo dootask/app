@@ -1,7 +1,6 @@
-import * as Haptics from 'expo-haptics';
 import { router, usePreventRemove } from 'expo-router';
-import { AlignLeft, CalendarClock, ChevronDown, Eye, Flag, FolderKanban, ListPlus, PencilLine, SquarePen, Trash2, UserRound, UsersRound } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { AlignLeft, CalendarClock, ChevronDown, Eye, Flag, ListPlus, SquarePen, UserRound, UsersRound } from 'lucide-react-native';
+import { useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,337 +10,71 @@ import { UserAvatar } from '../../ui/Avatar';
 import { Chip } from '../../ui/Chip';
 import { Icon } from '../../ui/Icon';
 import { t, useTranslations } from '../../ui/i18n';
-import { showInputModal } from '../../ui/InputModal';
 import { PageHeader } from '../../ui/PageHeader';
 import { inputTypography, pressed, radius, size, spacing, typography, useColors, type Colors } from '../../ui/tokens';
 import { measureInWindow } from '../../../packages/chat-ui/src';
-import { ActionMenu, type MenuItem, type MenuRequest, type Rect } from '../dialog/ActionMenu';
+import type { Rect } from '../dialog/ActionMenu';
 import { RichBlocks } from '../dialog/message/RichText';
-import type { Block, WebMember, WebUser } from '../dialog/message/types';
+import type { Block, WebUser } from '../dialog/message/types';
 import { formatDay, formatTime } from '../dialog/parts';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
-import { addDraft, useAddDraftContent } from './addDraft';
-import { taskAddApi, taskApi, type AddPlace, type Place, type Priority, type TaskTemplate } from './api';
-import { CONFIRM_TEXTS, confirmAlert } from './confirm';
+import { addForm, canSubmit, isAddDirty, submitTaskAdd, useAddForm, useContentPreview, type DraftSubtask } from './addForm';
+import { ADD_PICKER_TEXTS, NAME_MAX, useAddPickers } from './AddPickers';
+import { taskApi } from './api';
+import { toastFailure } from './confirm';
 import { DESCRIPTION_TEXTS, descriptionTone } from './TaskDescription';
-import { MOVE_TEXTS, PlaceSheet } from './TaskMoveSheet';
-import { MEMBER_LIMIT, MemberSheet, People, PriorityPill, PROPS_TEXTS, PropRow, PropText } from './TaskProps';
+import { People, PriorityPill, PropRow, PropText } from './TaskProps';
 import { AddRow, RowSeparator, SectionButton, TaskSection } from './TaskSection';
-import { TaskTimeSheet } from './TaskTimeSheet';
-import { TEMPLATE_SHEET_TEXTS, TemplateSheet } from './TemplateSheet';
-import { atTime, formatRange } from './times';
-import { toastError } from './useTaskStatusMenu';
-import { ConflictSheet, type ConflictPrompt } from './useTimesChange';
+import { formatRange } from './times';
 
 const TEXTS = [
-  ...PROPS_TEXTS, ...MOVE_TEXTS, ...DESCRIPTION_TEXTS, ...TEMPLATE_SHEET_TEXTS, ...CONFIRM_TEXTS,
-  '新建任务', '添加', '任务名称', '添加描述', '暂无项目', '更多', '查看', '添加成功', '选择项目', '选择列表', '子任务', '添加子任务',
-  '修改名称', '删除', '(*)天', '无时间限制', '当前已有修改的内容，是否要覆盖？', '确定要放弃新建任务吗？', '放弃', '加载失败',
+  ...ADD_PICKER_TEXTS, ...DESCRIPTION_TEXTS,
+  '新建任务', '添加', '任务名称', '添加描述', '暂无项目', '更多', '查看', '添加成功', '子任务', '添加子任务',
+  '确定要放弃新建任务吗？', '放弃', '加载失败',
 ] as const;
 
-const NAME_MAX = 255;
 const SUBTASK_INDENT = spacing.lg + 22 + spacing.md;
 /** 描述预览超过这个高度先折叠，点「展开」看完整 */
 const PREVIEW_MAX = 240;
 
-interface Init {
-  userId: number;
-  self: WebUser[];
-  defaultTime: [string, string];
-  language: string;
-}
-
-interface DraftSubtask {
-  key: number;
-  name: string;
-  owner: number;
-  start: number;
-  end: number;
-}
-
-type Sheet =
-  | { kind: 'project' }
-  | { kind: 'column'; project: Place; columns: Place[] }
-  | { kind: 'owners' | 'assists' | 'visibility' | 'time' | 'templates' }
-  | { kind: 'subOwner' | 'subTime'; key: number };
-
-/** 优先级自带的计划时间：今天上班 → days 天后下班，0 天为不限时（同网页 choosePriority） */
-function priorityTimes(priority: Priority, defaultTime: [string, string]) {
-  if (priority.days <= 0) return { start: 0, end: 0 };
-  const today = new Date();
-  const last = new Date(today.getFullYear(), today.getMonth(), today.getDate() + priority.days);
-  return { start: atTime(today, defaultTime[0]).getTime(), end: atTime(last, defaultTime[1]).getTime() };
-}
-
 /**
- * 原生新建任务页（/task-add，由 openTaskAdd 打开，描述初值取自 addDraft）：
- * 项目与列表、名称、模板、属性（负责人 / 协助人员 / 计划时间 / 优先级 / 可见性）、描述、子任务，能力同网页 TaskAdd
+ * 原生新建任务整页（/task-add，从半屏快速添加「展开」或网页「添加任务」进入，表单见 addForm）：
+ * 标题下为项目与列表，名称、模板、属性（负责人 / 协助人员 / 计划时间 / 优先级 / 可见性）、描述、子任务，能力同网页 TaskAdd
+ * 返回直接回到打开它的页面（会话或网页）
  */
 export function TaskAddScreen() {
   useTranslations(TEXTS);
   useCoverTopLayer();
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const content = useAddDraftContent();
-  const [initialContent] = useState(content);
-
-  const [init, setInit] = useState<Init | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [place, setPlace] = useState<AddPlace | null>(null);
-  const [name, setName] = useState('');
-  const [members, setMembers] = useState<{ projectId: number; list: WebMember[] } | null>(null);
-  const [owners, setOwners] = useState<number[]>([]);
-  const [assists, setAssists] = useState<number[]>([]);
-  const [times, setTimes] = useState({ start: 0, end: 0 });
-  const [priorities, setPriorities] = useState<Priority[]>([]);
-  const [priority, setPriority] = useState<Priority | null>(null);
-  const [visibility, setVisibility] = useState(1);
-  const [visibilityUsers, setVisibilityUsers] = useState<number[]>([]);
-  const [subtasks, setSubtasks] = useState<DraftSubtask[]>([]);
-  const [templates, setTemplates] = useState<{ projectId: number; list: TaskTemplate[]; more: boolean; defaultId: number } | null>(null);
-  const [templateId, setTemplateId] = useState(0);
-  // 套用模板时的名称与描述：之后改过（且不为空）再换模板要先确认覆盖
-  const [baseline, setBaseline] = useState({ name: '', content: '' });
-  const [preview, setPreview] = useState<{ html: string; blocks: Block[] } | null>(null);
-  const [sheet, setSheet] = useState<Sheet | null>(null);
-  const [conflict, setConflict] = useState<ConflictPrompt | null>(null);
+  const form = useAddForm();
+  const pickers = useAddPickers(colors);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
-  const subtaskSeq = useRef(0);
   const nameInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const { init, place, content } = form;
 
-  // 菜单：每次打开换个 key
-  const [menu, setMenu] = useState<{ key: number; request: MenuRequest } | null>(null);
-  const menuSeq = useRef(0);
-  const openMenu = useCallback((anchor: Rect, items: MenuItem[] | MenuItem[][]) => {
-    Haptics.selectionAsync().catch(() => {});
-    const groups = Array.isArray(items[0]) ? items as MenuItem[][] : [items as MenuItem[]];
-    setMenu({ key: ++menuSeq.current, request: { anchor, align: 'left', inset: anchor.x, groups } });
-  }, []);
+  const preview = useContentPreview(content);
 
-  useEffect(() => {
-    Promise.all([taskAddApi.init(), taskApi.priorities()]).then(([res, list]) => {
-      setInit({ userId: res.userId, self: res.users, defaultTime: res.defaultTime, language: res.language });
-      setPlace(res.place);
-      setOwners([res.userId]);
-      setPriorities(list);
-      const first = list.find((item) => item.isDefault) ?? list[0];
-      if (first) {
-        setPriority(first);
-        setTimes(priorityTimes(first, res.defaultTime));
-      }
-    }, () => setFailed(true));
-  }, []);
-
-  const projectId = place?.projectId ?? 0;
-
-  // 换了项目：取新项目的成员，不在其中的人从负责人、协助人员、指定可见、子任务负责人里去掉
-  useEffect(() => {
-    if (!projectId) return undefined;
-    let alive = true;
-    taskAddApi.members(projectId).then((list) => {
-      if (!alive) return;
-      setMembers({ projectId, list });
-      const inProject = (userid: number) => list.some((member) => member.userid === userid);
-      setOwners((prev) => prev.filter(inProject));
-      setAssists((prev) => prev.filter(inProject));
-      setVisibilityUsers((prev) => prev.filter(inProject));
-      setSubtasks((prev) => prev.map((item) => (item.owner && !inProject(item.owner) ? { ...item, owner: 0 } : item)));
-    }, () => {});
-    return () => {
-      alive = false;
-    };
-  }, [projectId]);
-
-
-  const users = useMemo(() => {
-    const map: Record<number, WebUser> = {};
-    init?.self.forEach((user) => { map[user.userid] = user; });
-    members?.list.forEach((member) => { map[member.userid] = member; });
-    return map;
-  }, [init, members]);
-
-  const applyTemplate = useCallback((template: TaskTemplate) => {
-    setTemplateId(template.id);
-    setName(template.title);
-    addDraft.set(template.content);
-    setBaseline({ name: template.title, content: template.content });
-  }, []);
-
-  // 模板随项目取；本项目有默认模板时，表单还是空的才自动套用
-  const nameRef = useRef(name);
-  useEffect(() => {
-    nameRef.current = name;
-  }, [name]);
-  useEffect(() => {
-    if (!projectId) return undefined;
-    let alive = true;
-    taskAddApi.templates(projectId).then((res) => {
-      if (!alive) return;
-      setTemplates({ projectId, ...res });
-      const template = res.list.find((item) => item.id === res.defaultId);
-      if (template && !nameRef.current.trim() && !addDraft.get()) applyTemplate(template);
-    }, () => {});
-    return () => {
-      alive = false;
-    };
-  }, [projectId, applyTemplate]);
-
-  const pickTemplate = (template: TaskTemplate) => {
-    const changed = (name !== baseline.name && name !== '') || (content !== baseline.content && content !== '');
-    (changed ? confirmAlert({ title: template.name, message: t('当前已有修改的内容，是否要覆盖？') }) : Promise.resolve())
-      .then(() => applyTemplate(template), () => {});
-  };
-
-  // 描述的预览：取回的是哪段 HTML 的，与当前的不同时显示加载中
-  useEffect(() => {
-    if (!content) return undefined;
-    let alive = true;
-    taskAddApi.preview(content).then((blocks) => alive && setPreview({ html: content, blocks }), () => {});
-    return () => {
-      alive = false;
-    };
-  }, [content]);
-
-  const dirty = !done && (!!name.trim() || content !== initialContent || subtasks.length > 0);
-  const disablePrevention = usePreventRemove(dirty, ({ repeat }) => {
+  const disablePrevention = usePreventRemove(!done && isAddDirty(form), ({ repeat }) => {
     Alert.alert(t('确定要放弃新建任务吗？'), undefined, [
       { text: t('取消'), style: 'cancel' },
       { text: t('放弃'), style: 'destructive', onPress: repeat },
     ]);
   });
 
-  const close = () => setSheet(null);
-
-  const pickProject = (project: Place) => {
-    taskAddApi.columns(project.id).then((columns) => {
-      // 只有一个列表时不用再选
-      if (columns.length === 1) {
-        setPlace({ projectId: project.id, projectName: project.name, columnId: columns[0].id, columnName: columns[0].name });
-        close();
-      } else {
-        setSheet({ kind: 'column', project, columns });
-      }
-    }, toastError);
-  };
-
-  const setOwnerList = (list: number[]) => {
-    setOwners(list);
-    // 负责人不再兼任协助人员；自己不是负责人且没有协助人员时，自己当协助人员（同网页）
-    const rest = assists.filter((userid) => !list.includes(userid));
-    setAssists(rest.length === 0 && init && !list.includes(init.userId) ? [init.userId] : rest);
-    return Promise.resolve();
-  };
-
-  const pressTime = (anchor: Rect) => {
-    if (!(times.start > 0)) {
-      setSheet({ kind: 'time' });
-      return;
-    }
-    openMenu(anchor, [
-      [{ key: 'edit', label: t('修改时间'), icon: PencilLine, onPress: () => setSheet({ kind: 'time' }) }],
-      [{ key: 'clear', label: t('清除时间'), icon: Trash2, danger: true, onPress: () => setTimes({ start: 0, end: 0 }) }],
-    ]);
-  };
-
-  const pressPriority = (anchor: Rect) => {
-    if (!init) return;
-    openMenu(anchor, priorities.map((item) => ({
-      key: String(item.level),
-      label: `${item.name} · ${item.days > 0 ? t('(*)天', item.days) : t('无时间限制')}`,
-      dot: item.color,
-      checked: item.level === priority?.level,
-      onPress: () => {
-        setPriority(item);
-        setTimes(priorityTimes(item, init.defaultTime));
-      },
-    })));
-  };
-
-  const pressVisibility = (anchor: Rect) => {
-    openMenu(anchor, [
-      ...[1, 2].map((value) => ({
-        key: String(value),
-        label: t(value === 1 ? '项目人员' : '任务人员'),
-        checked: visibility === value,
-        onPress: () => setVisibility(value),
-      })),
-      { key: '3', label: t('指定成员'), checked: visibility === 3, onPress: () => setSheet({ kind: 'visibility' }) },
-    ]);
-  };
-
-  const updateSubtask = (key: number, change: Partial<DraftSubtask>) => {
-    setSubtasks((prev) => prev.map((item) => (item.key === key ? { ...item, ...change } : item)));
-  };
-
-  const pressSubtask = (item: DraftSubtask, anchor: Rect) => {
-    openMenu(anchor, [
-      [
-        {
-          key: 'rename', label: t('修改名称'), icon: PencilLine, onPress: () => showInputModal({
-            title: t('修改名称'),
-            value: item.name,
-            maxLength: NAME_MAX,
-            onOk: (value) => {
-              if (!value.trim()) return Promise.reject(new Error(''));
-              updateSubtask(item.key, { name: value.trim() });
-              return Promise.resolve();
-            },
-          }),
-        },
-        { key: 'owner', label: t('修改负责人'), icon: UserRound, onPress: () => setSheet({ kind: 'subOwner', key: item.key }) },
-        { key: 'time', label: t('计划时间'), icon: CalendarClock, onPress: () => setSheet({ kind: 'subTime', key: item.key }) },
-      ],
-      [{ key: 'remove', label: t('删除'), icon: Trash2, danger: true, onPress: () => setSubtasks((prev) => prev.filter((sub) => sub.key !== item.key)) }],
-    ]);
-  };
-
-  const addSubtask = (subtaskName: string) => {
-    if (!init) return;
-    setSubtasks((prev) => [...prev, { key: ++subtaskSeq.current, name: subtaskName, owner: init.userId, start: 0, end: 0 }]);
-  };
-
-  // 负责人在这段时间里已有任务：列出来让用户决定是否继续
-  const checkConflicts = () => {
-    if (!(owners.length > 0 && times.start > 0)) return Promise.resolve();
-    return taskAddApi.conflicts(owners, times.start, times.end).then(({ list, users: people }) => {
-      if (list.length === 0) return undefined;
-      return new Promise<void>((resolve, reject) => {
-        setConflict({ list, users: Object.fromEntries(people.map((user) => [user.userid, user])), resolve, reject });
-      });
-    });
-  };
-
-  const valid = !!place && !!name.trim() && !saving;
+  const valid = canSubmit(form) && !saving;
   const submit = () => {
-    if (!place || !valid) return;
+    if (!valid) return;
     setSaving(true);
-    checkConflicts()
-      .then(() => taskAddApi.submit({
-        projectId: place.projectId,
-        columnId: place.columnId,
-        name: name.trim(),
-        content,
-        owners,
-        assists,
-        start: times.start,
-        end: times.end,
-        priority: priority?.level ?? 0,
-        visibility,
-        visibilityUsers,
-        subtasks: subtasks.map(({ name: subName, owner, start, end }) => ({ name: subName, owner, start, end })),
-        templateId,
-      }))
+    submitTaskAdd(pickers.checkConflicts)
       .then(({ msg, id }) => {
         setDone(true);
         disablePrevention();
         showToast({ message: msg || t('添加成功'), type: 'success', duration: 5000 }, { label: t('查看'), onPress: () => taskApi.open(id).catch(() => {}) });
         router.back();
       })
-      .catch((error: unknown) => {
-        if (error instanceof Error && !error.message) return;
-        toastError(error);
-      })
+      .catch(toastFailure)
       .finally(() => setSaving(false));
   };
 
@@ -350,6 +83,20 @@ export function TaskAddScreen() {
       title={t('新建任务')}
       colors={colors}
       onBack={() => router.back()}
+      subtitle={init && place && (
+        <Pressable
+          onPress={() => pickers.open('place')}
+          hitSlop={{ top: 4, bottom: 8, left: 8, right: 8 }}
+          style={({ pressed: down }) => [styles.place, down && { opacity: pressed.iconOpacity }]}
+        >
+          <Text style={[typography.caption, styles.placeText, { color: colors.text2 }]} numberOfLines={1}>
+            {place.projectName}
+            <Text style={{ color: colors.text3 }}>{'  /  '}</Text>
+            {place.columnName}
+          </Text>
+          <Icon icon={ChevronDown} color={colors.text3} size={12} />
+        </Pressable>
+      )}
       right={init && place && (
         <Pressable
           disabled={!valid}
@@ -365,7 +112,7 @@ export function TaskAddScreen() {
   );
 
   if (!init || !place) {
-    const message = failed ? t('加载失败') : init ? t('暂无项目') : '';
+    const message = form.status === 'failed' ? t('加载失败') : init ? t('暂无项目') : '';
     return (
       <View style={[styles.page, { backgroundColor: colors.surface }]}>
         {header}
@@ -376,9 +123,9 @@ export function TaskAddScreen() {
     );
   }
 
-  const memberLoader = () => (members?.projectId === projectId ? Promise.resolve(members.list) : taskAddApi.members(projectId));
-  const editing = sheet && (sheet.kind === 'subOwner' || sheet.kind === 'subTime') ? subtasks.find((item) => item.key === sheet.key) : undefined;
-  const templateList = templates?.projectId === projectId ? templates : null;
+  const { owners, assists, times, priority, visibility, visibilityUsers, subtasks, templateId } = form;
+  const users: Record<number, WebUser> = Object.fromEntries([...init.self, ...(form.members?.list ?? [])].map((user) => [user.userid, user]));
+  const templateList = form.templates?.projectId === place.projectId ? form.templates : null;
   const openContent = () => router.push({ pathname: '/task-content', params: { id: 0 } });
 
   return (
@@ -390,26 +137,14 @@ export function TaskAddScreen() {
         contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl }}
       >
         <View style={styles.hero}>
-          <Pressable
-            onPress={() => setSheet({ kind: 'project' })}
-            hitSlop={6}
-            style={({ pressed: down }) => [styles.place, { backgroundColor: colors.fill }, down && { opacity: pressed.iconOpacity }]}
-          >
-            <Icon icon={FolderKanban} color={colors.text3} size={14} />
-            <Text style={[typography.footnote, styles.placeText, { color: colors.text2 }]} numberOfLines={1}>
-              {`${place.projectName} › ${place.columnName}`}
-            </Text>
-            <Icon icon={ChevronDown} color={colors.text3} size={14} />
-          </Pressable>
           <TextInput
             ref={nameInput}
-            value={name}
+            value={form.name}
             onChangeText={(text) => {
               // 回车当作完成（名称不换行）
               if (text.includes('\n')) nameInput.current?.blur();
-              setName(text.replace(/\n/g, ' '));
+              addForm.update({ name: text.replace(/\n/g, ' ') });
             }}
-            autoFocus
             multiline
             submitBehavior="blurAndSubmit"
             returnKeyType="done"
@@ -423,28 +158,28 @@ export function TaskAddScreen() {
         {!!templateList && (templateList.list.length > 0 || templateList.more) && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.templates}>
             {templateList.list.map((item) => (
-              <Chip key={item.id} label={item.name} active={item.id === templateId} colors={colors} onPress={() => pickTemplate(item)} />
+              <Chip key={item.id} label={item.name} active={item.id === templateId} colors={colors} onPress={() => pickers.pickTemplate(item)} />
             ))}
-            {templateList.more && <Chip label={t('更多')} active={false} colors={colors} onPress={() => setSheet({ kind: 'templates' })} />}
+            {templateList.more && <Chip label={t('更多')} active={false} colors={colors} onPress={() => pickers.open('templates')} />}
           </ScrollView>
         )}
 
         <View style={styles.props}>
-          <PropRow icon={UserRound} label={t('负责人')} editable colors={colors} onPress={() => setSheet({ kind: 'owners' })}>
+          <PropRow icon={UserRound} label={t('负责人')} editable colors={colors} onPress={() => pickers.open('owners')}>
             {owners.length > 0 ? <People ids={owners} users={users} colors={colors} /> : <Unset colors={colors} />}
           </PropRow>
-          <PropRow icon={UsersRound} label={t('协助人员')} editable colors={colors} onPress={() => setSheet({ kind: 'assists' })}>
+          <PropRow icon={UsersRound} label={t('协助人员')} editable colors={colors} onPress={() => pickers.open('assists')}>
             {assists.length > 0 ? <People ids={assists} users={users} colors={colors} /> : <Unset colors={colors} />}
           </PropRow>
-          <PropRow icon={CalendarClock} label={t('计划时间')} editable colors={colors} onPress={pressTime}>
+          <PropRow icon={CalendarClock} label={t('计划时间')} editable colors={colors} onPress={pickers.pressTime}>
             {times.start > 0 ? <PropText colors={colors}>{formatRange(times.start, times.end)}</PropText> : <Unset colors={colors} />}
           </PropRow>
-          {priorities.length > 0 && (
-            <PropRow icon={Flag} label={t('优先级')} editable colors={colors} onPress={pressPriority}>
+          {form.priorities.length > 0 && (
+            <PropRow icon={Flag} label={t('优先级')} editable colors={colors} onPress={pickers.pressPriority}>
               {priority ? <PriorityPill name={priority.name} color={priority.color} colors={colors} /> : <Unset colors={colors} />}
             </PropRow>
           )}
-          <PropRow icon={Eye} label={t('可见性')} editable colors={colors} onPress={pressVisibility}>
+          <PropRow icon={Eye} label={t('可见性')} editable colors={colors} onPress={pickers.pressVisibility}>
             {visibility === 3
               ? <People ids={visibilityUsers} users={users} colors={colors} />
               : <PropText colors={colors}>{t(visibility === 1 ? '项目人员可见' : '任务人员可见')}</PropText>}
@@ -459,8 +194,8 @@ export function TaskAddScreen() {
           {content
             ? (
               <View style={styles.preview}>
-                {preview?.html === content
-                  ? <DraftPreview blocks={preview.blocks} colors={colors} onPress={openContent} />
+                {preview
+                  ? <DraftPreview blocks={preview} colors={colors} onPress={openContent} />
                   : <ActivityIndicator color={colors.text3} />}
               </View>
             )
@@ -471,133 +206,14 @@ export function TaskAddScreen() {
           {subtasks.map((item, index) => (
             <View key={item.key}>
               {index > 0 && <RowSeparator left={SUBTASK_INDENT} colors={colors} />}
-              <SubtaskRow subtask={item} users={users} colors={colors} onPress={(anchor) => pressSubtask(item, anchor)} />
+              <SubtaskRow subtask={item} users={users} colors={colors} onPress={(anchor) => pickers.pressSubtask(item, anchor)} />
             </View>
           ))}
           {subtasks.length > 0 && <RowSeparator left={SUBTASK_INDENT} colors={colors} />}
-          <SubtaskInput colors={colors} onAdd={addSubtask} />
+          <SubtaskInput colors={colors} onAdd={addForm.addSubtask} />
         </TaskSection>
       </KeyboardAwareScrollView>
-
-      {sheet?.kind === 'project' && (
-        <PlaceSheet
-          title={t('选择项目')}
-          searchable
-          load={taskAddApi.projects}
-          selected={place.projectId}
-          colors={colors}
-          onPick={pickProject}
-          onClose={close}
-        />
-      )}
-      {sheet?.kind === 'column' && (
-        <PlaceSheet
-          title={t('选择列表')}
-          load={() => Promise.resolve(sheet.columns)}
-          selected={sheet.project.id === place.projectId ? place.columnId : 0}
-          colors={colors}
-          onPick={(column) => {
-            setPlace({ projectId: sheet.project.id, projectName: sheet.project.name, columnId: column.id, columnName: column.name });
-            close();
-          }}
-          onBack={() => setSheet({ kind: 'project' })}
-          onClose={close}
-        />
-      )}
-      {sheet?.kind === 'owners' && (
-        <MemberSheet members={memberLoader} title={t('修改负责人')} initial={owners} limit={MEMBER_LIMIT} colors={colors} onSubmit={setOwnerList} onClose={close} />
-      )}
-      {sheet?.kind === 'assists' && (
-        <MemberSheet
-          members={memberLoader}
-          title={t('修改协助人员')}
-          initial={assists}
-          limit={MEMBER_LIMIT}
-          colors={colors}
-          onSubmit={(list) => {
-            setAssists(list);
-            setOwners(owners.filter((userid) => !list.includes(userid)));
-            return Promise.resolve();
-          }}
-          onClose={close}
-        />
-      )}
-      {sheet?.kind === 'visibility' && (
-        <MemberSheet
-          members={memberLoader}
-          title={t('选择指定人员')}
-          initial={visibilityUsers}
-          required
-          colors={colors}
-          onSubmit={(list) => {
-            setVisibilityUsers(list);
-            setVisibility(3);
-            return Promise.resolve();
-          }}
-          onClose={close}
-        />
-      )}
-      {sheet?.kind === 'time' && (
-        <TaskTimeSheet
-          title={t('计划时间')}
-          start={times.start}
-          end={times.end}
-          defaultTime={init.defaultTime}
-          language={init.language}
-          clearable={times.start > 0}
-          colors={colors}
-          onSubmit={(range) => {
-            setTimes(range);
-            return Promise.resolve();
-          }}
-          onClose={close}
-        />
-      )}
-      {sheet?.kind === 'templates' && (
-        <TemplateSheet projectId={projectId} selected={templateId} colors={colors} onPick={pickTemplate} onClose={close} />
-      )}
-      {sheet?.kind === 'subOwner' && editing && (
-        <MemberSheet
-          members={memberLoader}
-          title={t('修改负责人')}
-          initial={editing.owner ? [editing.owner] : []}
-          single
-          colors={colors}
-          onSubmit={(list) => {
-            updateSubtask(editing.key, { owner: list[0] ?? 0 });
-            return Promise.resolve();
-          }}
-          onClose={close}
-        />
-      )}
-      {sheet?.kind === 'subTime' && editing && (
-        <TaskTimeSheet
-          title={t('计划时间')}
-          start={editing.start}
-          end={editing.end}
-          defaultTime={init.defaultTime}
-          language={init.language}
-          clearable={editing.start > 0}
-          colors={colors}
-          onSubmit={(range) => {
-            updateSubtask(editing.key, range);
-            return Promise.resolve();
-          }}
-          onClose={close}
-        />
-      )}
-      {conflict && (
-        <ConflictSheet
-          prompt={conflict}
-          colors={colors}
-          onContinue={() => conflict.resolve()}
-          onClose={() => {
-            conflict.reject(new Error(''));
-            setConflict(null);
-          }}
-        />
-      )}
-      {menu && <ActionMenu key={menu.key} request={menu.request} colors={colors} onClose={() => setMenu(null)} />}
+      {pickers.element}
     </View>
   );
 }
@@ -686,11 +302,8 @@ const styles = StyleSheet.create({
   placeholder: { marginTop: spacing.xxl * 2, textAlign: 'center' },
   submit: { minWidth: 56, height: 30, marginRight: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   submitText: { fontWeight: '600' },
-  hero: { paddingHorizontal: spacing.page, paddingTop: spacing.md, gap: spacing.md },
-  place: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start', maxWidth: '100%', height: 28,
-    paddingHorizontal: spacing.sm + 2, borderRadius: radius.pill,
-  },
+  hero: { paddingHorizontal: spacing.page, paddingTop: spacing.lg, paddingBottom: spacing.sm },
+  place: { flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: '100%' },
   placeText: { flexShrink: 1 },
   name: { padding: 0, margin: 0, textAlignVertical: 'top' },
   templates: { gap: spacing.sm, paddingHorizontal: spacing.page, paddingTop: spacing.md },

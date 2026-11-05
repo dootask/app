@@ -74,13 +74,13 @@ export function AiHistorySheet({ api, colors, onOpened, onClose }: {
   };
 
   return (
-    <BottomSheet title={t('历史会话')} onClose={onClose} fill>
-      {({ close }) => (
+    <BottomSheet title={t('历史会话')} onClose={onClose} fill list>
+      {({ close, bottom }) => (
         <FlatList
           data={list}
           keyExtractor={(item) => String(item.id)}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[styles.content, { paddingBottom: spacing.lg + bottom }]}
           ListEmptyComponent={empty()}
           ListFooterComponent={list.length > 0 && loading ? <ActivityIndicator style={styles.footer} color={colors.text3} /> : undefined}
           onEndReachedThreshold={0.5}

@@ -109,7 +109,8 @@ export function EmojiPanel({ colors, onInsert, onDelete, onSend, onSearch }: {
   );
 }
 
-function StickerGrid({ items, colors, onPick }: { items: Emoticon[]; colors: Colors; onPick: (item: Emoticon) => void }) {
+/** bottom：放在列表弹窗里时底部要留出的空白（见 BottomSheet list） */
+function StickerGrid({ items, colors, bottom = 0, onPick }: { items: Emoticon[]; colors: Colors; bottom?: number; onPick: (item: Emoticon) => void }) {
   const { width } = useWindowDimensions();
   const size = (width - spacing.sm * 2) / STICKER_COLUMNS;
   return (
@@ -118,7 +119,7 @@ function StickerGrid({ items, colors, onPick }: { items: Emoticon[]; colors: Col
       numColumns={STICKER_COLUMNS}
       keyExtractor={(item, index) => `${index}${item.src}`}
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={styles.stickers}
+      contentContainerStyle={[styles.stickers, { paddingBottom: spacing.sm + bottom }]}
       renderItem={({ item }) => (
         <Pressable
           accessibilityLabel={item.name}
@@ -152,8 +153,8 @@ export function StickerSearchSheet({ colors, onPick, onClose }: { colors: Colors
   }, [keyword]);
 
   return (
-    <BottomSheet title={t('搜索表情')} onClose={onClose} fill>
-      {({ close }) => (
+    <BottomSheet title={t('搜索表情')} onClose={onClose} fill list>
+      {({ close, bottom }) => (
         <View style={styles.fill}>
           <TextInput
             value={key}
@@ -168,7 +169,7 @@ export function StickerSearchSheet({ colors, onPick, onClose }: { colors: Colors
             ? <ActivityIndicator style={styles.placeholder} color={colors.text3} />
             : result.items.length === 0
               ? <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('没有搜索到任何表情')}</Text>
-              : <StickerGrid items={result.items} colors={colors} onPick={(item) => { onPick(item); close(); }} />}
+              : <StickerGrid items={result.items} colors={colors} bottom={bottom} onPick={(item) => { onPick(item); close(); }} />}
         </View>
       )}
     </BottomSheet>

@@ -37,6 +37,7 @@ const NATIVE_PAGES: Record<string, string> = {
   test: '/shared-native-test',
   dialog: '/dialog',
   task: '/task',
+  taskAdd: '/task-add',
 };
 
 /** 判断栈里的页面是否就是要打开的那一页的参数键，各页按自己的主键比对 */

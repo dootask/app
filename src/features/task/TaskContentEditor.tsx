@@ -17,7 +17,7 @@ import { useAppTheme } from '../../bridge/messages/theme';
 import { FULL_EDITOR_TEXTS, LinkSheet } from '../dialog/composer/FullEditor';
 import { encodeImage, pickImages } from '../dialog/info/pickAvatar';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
-import { addDraft } from './addDraft';
+import { addForm } from './addForm';
 import { taskApi } from './api';
 import { toastError, toastMsg } from './useTaskStatusMenu';
 
@@ -57,7 +57,7 @@ type PageMessage =
 /**
  * 任务描述编辑页：第二个 WebView 里运行与网页任务描述相同的 TinyMCE，保存的 HTML 与网页一致；
  * 工具栏贴着键盘，图片从相册选（保存时服务器转存），有改动时离开要确认。
- * id 为 0 时编辑新建任务的描述：原文取自 addDraft，保存只写回 addDraft（提交任务时才上传）
+ * id 为 0 时编辑新建任务的描述：原文取自新建表单（addForm），保存只写回表单（提交任务时才上传）
  */
 export function TaskContentEditor({ id }: { id: number }) {
   useTranslations(TEXTS);
@@ -82,7 +82,7 @@ export function TaskContentEditor({ id }: { id: number }) {
   const pendingContent = useRef<((html: string) => void) | null>(null);
 
   useEffect(() => {
-    taskApi.editorPage(id).then((res) => setPage(id > 0 ? res : { ...res, html: addDraft.get() })).catch(() => setFailed(true));
+    taskApi.editorPage(id).then((res) => setPage(id > 0 ? res : { ...res, html: addForm.get().content })).catch(() => setFailed(true));
   }, [id]);
 
   const call = useCallback((method: string, arg?: unknown) => {
@@ -172,7 +172,7 @@ export function TaskContentEditor({ id }: { id: number }) {
     })
       .then((html) => {
         if (id > 0) return taskApi.saveContent(id, html).then(toastMsg);
-        addDraft.set(html);
+        addForm.update({ content: html });
         return undefined;
       })
       .then(() => leave(() => router.back()))

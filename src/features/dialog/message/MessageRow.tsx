@@ -59,8 +59,10 @@ export interface RowContext {
   onTranslation?: (msg: WebMsg) => void;
   /** 点撤回占位上的"重新编辑" */
   onReEdit?: (id: number) => void;
-  /** 点群聊里对方的头像 */
+  /** 点人（群聊里对方的头像、转发消息的原发送人）：打开资料页 */
   onAvatar?: (userid: number) => void;
+  /** 点消息上的标注图标：提示标注人 */
+  onTagInfo?: (msg: WebMsg) => void;
   /** AI 回复里的操作（停止、确认、卡片、任务） */
   ai?: AiActions;
 }
@@ -300,10 +302,10 @@ function MsgRow({ info, msg, busy, ctx }: { info: MessageRenderInfo<MsgData>; ms
     <View style={[rowStyles.header, media && rowStyles.mediaPad]}>
       {showName && <Text style={styles.senderName} numberOfLines={1}>{name}</Text>}
       {msg.forward && (
-        <View style={rowStyles.forward}>
+        <TapPressable disabled={!ctx.onAvatar || msg.forward.userid <= 0} hitSlop={4} onPress={() => msg.forward && ctx.onAvatar?.(msg.forward.userid)} style={rowStyles.forward}>
           <Icon icon={Forward} color={tone.muted} size={14} />
           <Text style={[typography.caption, { color: tone.muted }]} numberOfLines={1}>{userName(ctx, msg.forward.userid)}</Text>
-        </View>
+        </TapPressable>
       )}
       {msg.reply && <ReplyQuote reply={msg.reply} tone={tone} ctx={ctx} />}
     </View>
@@ -437,7 +439,11 @@ function Meta({ msg, own, busy, tone, ctx, onMedia, spaced }: {
   return (
     <View style={[rowStyles.meta, spaced && rowStyles.metaSpaced, onMedia && [rowStyles.metaOnMedia, { backgroundColor: tone.scrim }]]}>
       {busy && <ActivityIndicator size="small" color={color} style={rowStyles.busy} />}
-      {msg.tag && <Icon icon={Bookmark} color={color} size={12} />}
+      {!!msg.tag && (
+        <TapPressable disabled={!ctx.onTagInfo} hitSlop={READ_HIT_SLOP} onPress={() => ctx.onTagInfo?.(msg)}>
+          <Icon icon={Bookmark} color={color} size={12} />
+        </TapPressable>
+      )}
       {!!msg.todo && (
         <TapPressable disabled={!ctx.onTodoList} hitSlop={READ_HIT_SLOP} onPress={() => ctx.onTodoList?.(msg)}>
           <TodoMark id={msg.id} done={msg.todo === 'done'} color={color} mineColor={ctx.colors.warning} />
@@ -460,7 +466,7 @@ export function createRowStyles() {
     system: { alignSelf: 'center', maxWidth: '80%', marginTop: SYSTEM_GAP, paddingHorizontal: spacing.page },
     header: { gap: spacing.xs, marginBottom: spacing.xs },
     mediaPad: { paddingHorizontal: spacing.sm, paddingTop: spacing.xs },
-    forward: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+    forward: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: spacing.xs },
     reply: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderLeftWidth: 3, borderRadius: radius.bubbleTight, paddingLeft: spacing.sm, paddingRight: spacing.xs, paddingVertical: spacing.xs },
     replyText: { flexShrink: 1, flexGrow: 1 },
     replyName: { fontWeight: '600' },

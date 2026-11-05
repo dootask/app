@@ -29,6 +29,10 @@ const openSheets = { count: 0 };
 export interface SheetControl {
   /** 滑出后调用 onClose */
   close: () => void;
+  /** 用户要关（同点遮罩）：有 beforeClose 时先问 */
+  dismiss: () => void;
+  /** 列表弹窗（list）里列表要留出的底部空白：加到 contentContainerStyle 的 paddingBottom，让内容能滚过底部安全区 */
+  bottom: number;
 }
 
 /**
@@ -36,19 +40,24 @@ export interface SheetControl {
  * 顶栏：有确认操作（right）时左上「取消」（cancelText 可换）、右上确认；只是查看或选一下就关的弹窗右上角为圆形 ×
  * 盖在页面之上的浮层（不是新页面），由使用方按条件渲染；键盘弹出时整体抬到键盘上方
  * children 可以是函数，拿到 close 在操作完成后关闭
+ * 不给 title 时没有顶栏，只留拖拽条（内容自己排，如半屏快速添加）
+ * beforeClose：用户要关（点遮罩、下拉、返回键、取消）时先问，resolve 才关；close 控制不经过它
+ * list：内容以可滚动的列表收尾，弹窗底部不垫安全区，由列表把 control.bottom 加进 contentContainerStyle（滚到底时最后一项仍在安全区之上）
  */
-export function BottomSheet({ title, left, cancelText, right, onClose, children, fill }: {
-  title: string;
-  /** 标题左侧的操作，替换默认的「取消」（如二级页的返回） */
-  left?: ReactNode;
+export function BottomSheet({ title, left, cancelText, right, onClose, beforeClose, children, fill, list }: {
+  title?: string;
+  /** 标题左侧的操作，替换默认的「取消」（如二级页的返回）；函数形式拿到 dismiss 等 */
+  left?: ReactNode | ((control: SheetControl) => ReactNode);
   /** 默认左上按钮的文字，不传为「取消」（只是查看的弹窗用「关闭」） */
   cancelText?: string;
   /** 右上角的确认操作（如「发送」「完成」），有它时不显示 ×；函数形式拿到 close，操作完成后关闭 */
   right?: ReactNode | ((control: SheetControl) => ReactNode);
   onClose: () => void;
+  beforeClose?: () => Promise<void>;
   children: ReactNode | ((control: SheetControl) => ReactNode);
   /** 占满可用高度（内容是会变长的列表时，避免加载后跳高） */
   fill?: boolean;
+  list?: boolean;
 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -80,6 +89,17 @@ export function BottomSheet({ title, left, cancelText, right, onClose, children,
     }));
   }, [closing, backdrop, offset, height, finish]);
 
+  // 用户发起的关闭：有 beforeClose 时先弹回原位再问
+  const requestClose = useCallback(() => {
+    if (closing.get()) return;
+    if (!beforeClose) {
+      close();
+      return;
+    }
+    offset.set(withSpring(0, SPRING));
+    beforeClose().then(close, () => {});
+  }, [closing, beforeClose, close, offset]);
+
   // 只在打开时收起页面的键盘：弹窗高度变化会换 close，不能跟着再收一次（会把弹窗内输入框的键盘收掉）
   useEffect(() => {
     Keyboard.dismiss();
@@ -87,11 +107,11 @@ export function BottomSheet({ title, left, cancelText, right, onClose, children,
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      close();
+      requestClose();
       return true;
     });
     return () => sub.remove();
-  }, [close]);
+  }, [requestClose]);
 
   const onLayout = (layoutHeight: number) => {
     setHeight(layoutHeight);
@@ -115,7 +135,7 @@ export function BottomSheet({ title, left, cancelText, right, onClose, children,
     onDeactivate: (event) => {
       'worklet';
       if (!event.canceled && (event.translationY > DISMISS_DISTANCE || event.velocityY > DISMISS_VELOCITY)) {
-        runOnJS(close)();
+        runOnJS(requestClose)();
         return;
       }
       offset.set(withSpring(0, SPRING));
@@ -125,14 +145,15 @@ export function BottomSheet({ title, left, cancelText, right, onClose, children,
   const backdropStyle = useAnimatedStyle(() => ({ opacity: backdrop.get() }));
   const sheetStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: offset.get() }],
-    paddingBottom: Math.max(insets.bottom, -keyboard.height.get()) + spacing.sm,
+    paddingBottom: list ? -keyboard.height.get() : Math.max(insets.bottom, -keyboard.height.get()) + spacing.sm,
   }));
+  const control = { close, dismiss: requestClose, bottom: insets.bottom + spacing.sm };
 
   const maxHeight = screenHeight - insets.top - TOP_GAP;
   return (
     <GestureHandlerRootView style={StyleSheet.absoluteFill}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }, backdropStyle]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={close} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={requestClose} />
       </Animated.View>
       <Animated.View
         style={[styles.sheet, { backgroundColor: colors.surface, maxHeight }, fill && { height: maxHeight }, sheetStyle]}
@@ -140,29 +161,31 @@ export function BottomSheet({ title, left, cancelText, right, onClose, children,
       >
         <GestureDetector gesture={pan}>
           <View collapsable={false}>
-            <View style={[styles.grabber, { backgroundColor: colors.text4 }]} />
-            <View style={styles.bar}>
-              <View style={styles.side}>
-                {left ?? (!!right && (
-                  <Pressable onPress={close} hitSlop={8} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
-                    <Text style={[typography.callout, { color: colors.text2 }]}>{cancelText ?? t('取消')}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              <Text style={[typography.title2, styles.title, { color: colors.text }]} numberOfLines={1}>{title}</Text>
-              <View style={[styles.side, styles.sideRight]}>
-                {right
-                  ? (typeof right === 'function' ? right({ close }) : right)
-                  : (
-                    <Pressable onPress={close} hitSlop={10} style={({ pressed: down }) => [styles.close, { backgroundColor: colors.fill }, down && { opacity: pressed.iconOpacity }]}>
-                      <Icon icon={X} color={colors.text2} size={18} />
+            <View style={[styles.grabber, { backgroundColor: colors.text4 }, title === undefined && styles.grabberOnly]} />
+            {title !== undefined && (
+              <View style={styles.bar}>
+                <View style={styles.side}>
+                  {(typeof left === 'function' ? left(control) : left) ?? (!!right && (
+                    <Pressable onPress={requestClose} hitSlop={8} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
+                      <Text style={[typography.callout, { color: colors.text2 }]}>{cancelText ?? t('取消')}</Text>
                     </Pressable>
-                  )}
+                  ))}
+                </View>
+                <Text style={[typography.title2, styles.title, { color: colors.text }]} numberOfLines={1}>{title}</Text>
+                <View style={[styles.side, styles.sideRight]}>
+                  {right
+                    ? (typeof right === 'function' ? right(control) : right)
+                    : (
+                      <Pressable onPress={requestClose} hitSlop={10} style={({ pressed: down }) => [styles.close, { backgroundColor: colors.fill }, down && { opacity: pressed.iconOpacity }]}>
+                        <Icon icon={X} color={colors.text2} size={18} />
+                      </Pressable>
+                    )}
+                </View>
               </View>
-            </View>
+            )}
           </View>
         </GestureDetector>
-        <View style={[styles.content, fill && styles.contentFill]}>{typeof children === 'function' ? children({ close }) : children}</View>
+        <View style={[styles.content, fill && styles.contentFill]}>{typeof children === 'function' ? children(control) : children}</View>
       </Animated.View>
     </GestureHandlerRootView>
   );
@@ -179,6 +202,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   grabber: { alignSelf: 'center', width: 36, height: 5, borderRadius: 2.5, marginTop: spacing.sm },
+  // 没有顶栏时拖拽条下面留出可拖的空白
+  grabberOnly: { marginBottom: spacing.md },
   // 标题与内容之间留出空白，不贴着
   bar: { flexDirection: 'row', alignItems: 'center', height: 48, paddingHorizontal: spacing.page, marginBottom: spacing.sm },
   side: { flex: 1, flexDirection: 'row', alignItems: 'center' },

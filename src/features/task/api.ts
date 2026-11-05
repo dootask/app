@@ -168,6 +168,11 @@ export interface AddPlace {
   columnName: string;
 }
 
+/** 选择器里的项目：带上它的全部列表 */
+export interface PickProject extends Place {
+  columns: Place[];
+}
+
 export interface AddSubtask {
   name: string;
   /** 0 为不设负责人 */
@@ -196,15 +201,16 @@ export interface AddParams {
 
 /** 新建任务（网页端见 utils/sharedWebViewTaskAdd.js） */
 export const taskAddApi = {
-  /** 默认的项目与列表（没有项目时为 null），自己的用户信息、时间设置 */
-  init: () => shellRequest<{ place: AddPlace | null; userId: number; users: WebUser[]; defaultTime: [string, string]; language: string }>('taskAdd.init'),
+  /** 默认的项目与列表（优先用给定的；没有项目时为 null），自己的用户信息、时间设置 */
+  init: (place: { projectId?: number; columnId?: number }) =>
+    shellRequest<{ place: AddPlace | null; userId: number; users: WebUser[]; defaultTime: [string, string]; language: string }>('taskAdd.init', place),
   /** 名称下一排的模板；more 为还有没列出的，defaultId 为本项目的默认模板（0 为没有） */
   templates: (projectId: number) => shellRequest<{ list: TaskTemplate[]; more: boolean; defaultId: number }>('taskAdd.templates', { projectId }),
   searchTemplates: (projectId: number, keyword: string, page: number) =>
     shellRequest<{ list: TaskTemplate[]; hasMore: boolean }>('taskAdd.searchTemplates', { projectId, keyword, page }),
   members: (projectId: number) => shellRequest<WebMember[]>('task.members', { projectId }),
-  projects: () => shellRequest<Place[]>('task.moveProjects'),
-  columns: (projectId: number) => shellRequest<Place[]>('task.moveColumns', { projectId }),
+  /** 选择器：全部项目（含列表）与最近用过的项目与列表（新的在前） */
+  places: () => shellRequest<{ projects: PickProject[]; recent: { projectId: number; columnId: number }[] }>('taskAdd.places'),
   /** 负责人在这段时间里已有的任务，list 为空即没有冲突 */
   conflicts: (owners: number[], start: number, end: number) =>
     shellRequest<{ list: Conflict[]; users: WebUser[] }>('taskAdd.conflicts', { owners, start, end }),
@@ -279,8 +285,6 @@ export const taskApi = {
   sendTargets: (key: string) => shellRequest<{ targets: ForwardTarget[]; showSource: boolean }>('forward.targets', { key }),
   /** 发送任务到会话，targets 为 sendTargets 给的 id */
   send: (id: number, targets: string[], message: string) => shellRequest<Msg>('task.send', { id, targets, message }),
-  moveProjects: (id: number) => shellRequest<Place[]>('task.moveProjects', { id }),
-  moveColumns: (projectId: number) => shellRequest<Place[]>('task.moveColumns', { projectId }),
   /** 目标项目的工作流状态，没有工作流时为空 */
   moveFlow: (id: number, projectId: number) => shellRequest<FlowItem[]>('task.moveFlow', { id, projectId }),
   move: (id: number, params: MoveParams) => shellRequest<Msg>('task.move', { id, ...params }),

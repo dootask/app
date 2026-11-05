@@ -145,7 +145,7 @@
   - `forward`：转发来源 `{userid}`
   - `reactions`：表情回应 `[{symbol, count, mine}]`
   - `unplayed`：收到的语音还没播放（红点）
-  - `replyNum`（回复数）、`tag`（已标注）、`todo`（`'todo'` / `'done'` / `''`）、`todoCount`（待办消息的 `[未完成, 已完成]` 人数）、`modified`（已编辑）
+  - `replyNum`（回复数）、`tag`（标注人 userid，0 为没有标注，标注人在 `users` 里）、`todo`（`'todo'` / `'done'` / `''`）、`todoCount`（待办消息的 `[未完成, 已完成]` 人数）、`modified`（已编辑）
 - `Dialog`：`{id, name, type: 'user' | 'group', groupType, avatar, bot, people}`
   - `avatar`：群头像，单聊为对方头像（以用户缓存为准）；`bot`：与机器人的单聊
   - `canCall`：单聊真人（非机器人、非自己）显示电话按钮；`peerId`：单聊对方 userid，群聊为 0；`mentionIds`：@我 的消息 id
@@ -299,11 +299,10 @@
 | `task.addSub` | `{id, name}` | `{id}`：添加子任务，返回新子任务 id |
 | `task.removeRelated` | `{id, relatedId}` | 是否成功：解除与关联任务的关联 |
 | `task.send` | `{id, targets, message}` | `{msg}`：发送任务到会话，`targets` 为 `forward.targets` 给的 id，`message` 为附言 |
-| `task.moveProjects` | `{id}` | `[{id, name}]`：移动、复制可选的项目（置顶的在前） |
-| `task.moveColumns` | `{projectId}` | `[{id, name}]`：项目的列表 |
 | `task.moveFlow` | `{id, projectId}` | `[{id, name, color, status}]`：目标项目的工作流状态，没有工作流时为空 |
 | `task.move` | `{id, copy, projectId, columnId, flowItemId, complete?, owners, assists}` | `{msg}`：移动（`copy` 为复制）任务；目标项目有工作流时 `flowItemId` 必填，没有时 `complete` 改完成 / 未完成，不传为不变 |
-| `taskAdd.init` | — | `{place, userId, users, defaultTime, language}`：新建任务的默认值。`place` 为 `{projectId, projectName, columnId, columnName}`（当前项目 → 上次新建用的 → 第一个项目，列表为上次用的 → 第一个），没有项目时为 null；`users` 为自己（结构同 `task.members`）；`defaultTime`、`language` 同 `task.watch` |
+| `taskAdd.init` | `{projectId?, columnId?}`（网页入口带来的项目 / 列表，有效时优先） | `{place, userId, users, defaultTime, language}`：新建任务的默认值。`place` 为 `{projectId, projectName, columnId, columnName}`（当前项目 → 上次新建用的 → 第一个项目，列表为上次用的 → 第一个），没有项目时为 null；`users` 为自己（结构同 `task.members`）；`defaultTime`、`language` 同 `task.watch` |
+| `taskAdd.places` | — | `{projects, recent}`：新建任务可放、移动 / 复制任务可去的项目与列表。`projects` 每个 `{id, name, columns}`（`columns` 为 `[{id, name}]`，不含部门只读项目）；`recent` 为最近用过的 `[{projectId, columnId}]`（新的在前，最多 3 个，`taskAdd.submit` 成功时记入） |
 | `taskAdd.templates` | `{projectId}` | `{list, more, defaultId}`：名称下一排的模板，本项目有模板时列全部，否则其他项目使用最多的前 3 个（项目关闭共享模板时只列本项目的）。`list` 每条 `{id, name, title, content, projectId, projectName}`（`title` 填名称、`content` 为描述 HTML）；`more` 为还有没列出的（显示「更多」）；`defaultId` 为本项目的默认模板（0 为没有） |
 | `taskAdd.searchTemplates` | `{projectId, keyword, page}` | `{list, hasMore}`：「更多」里搜索可用模板，`page` 从 1 开始，每页 20 个 |
 | `taskAdd.conflicts` | `{owners, start, end}` | 同 `task.conflicts`：这些负责人在这段时间里已有的任务 |
@@ -375,7 +374,7 @@
 
 ## 链接（dialog.openLink）
 
-`dialog.openLink` `{href}` 返回 `{leave}`：处理 `dootask://` 链接（link、task、project、file、contact、message）。`leave` 为 true 表示网页跳了路由，原生页要退出才看得到。其他链接由原生用系统打开。
+`dialog.openLink` `{href}` 返回 `{leave, toast?}`：处理 `dootask://` 链接（link、task、project、file、contact、message），以及 AI 建议的采纳 / 忽略按钮（`dootask://ai-apply/...`、`dootask://ai-dismiss/...`，在网页执行完，`toast` 为成功提示，失败走错误）。`leave` 为 true 表示网页跳了路由，原生页要退出才看得到。其他链接由原生用系统打开。
 
 `dialog.openMicroApp` `{config}` 返回 `{leave}`：用富文本 `run.app` 的配置打开微应用。微应用开在网页层，`leave` 总为 true；未安装时网页提示。
 

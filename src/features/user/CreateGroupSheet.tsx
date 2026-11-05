@@ -144,6 +144,7 @@ function UserPicker({ selected, colors, onToggle, onBack }: {
     <BottomSheet
       title={t('选择成员')}
       fill
+      list
       onClose={onBack}
       left={(
         <Pressable onPress={onBack} hitSlop={10} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
@@ -156,6 +157,7 @@ function UserPicker({ selected, colors, onToggle, onBack }: {
         </Pressable>
       )}
     >
+      {({ bottom }) => (
       <View style={styles.pickBody}>
         <View style={[styles.search, { backgroundColor: colors.fill }]}>
           <Icon icon={Search} color={colors.text3} size={16} />
@@ -177,6 +179,7 @@ function UserPicker({ selected, colors, onToggle, onBack }: {
             keyExtractor={(user) => String(user.userid)}
             keyboardShouldPersistTaps="handled"
             style={styles.pickList}
+            contentContainerStyle={{ paddingBottom: bottom }}
             renderItem={({ item }) => {
               const on = selected.some((user) => user.userid === item.userid);
               return (
@@ -193,6 +196,7 @@ function UserPicker({ selected, colors, onToggle, onBack }: {
           />
         )}
       </View>
+      )}
     </BottomSheet>
   );
 }

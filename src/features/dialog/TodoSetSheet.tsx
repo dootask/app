@@ -248,6 +248,7 @@ export function MemberPicker({ title, standalone, members, failed, selected, col
     <BottomSheet
       title={title ?? t('选择成员')}
       fill
+      list
       onClose={onBack}
       left={standalone ? undefined : (
         <Pressable onPress={onBack} hitSlop={10} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
@@ -260,6 +261,7 @@ export function MemberPicker({ title, standalone, members, failed, selected, col
         </Pressable>
       )}
     >
+      {({ bottom }) => (
       <View style={styles.pickBody}>
         <View style={[styles.search, { backgroundColor: colors.fill }]}>
           <Icon icon={Search} color={colors.text3} size={16} />
@@ -280,6 +282,7 @@ export function MemberPicker({ title, standalone, members, failed, selected, col
             keyExtractor={(member) => String(member.userid)}
             keyboardShouldPersistTaps="handled"
             style={styles.pickList}
+            contentContainerStyle={{ paddingBottom: bottom }}
             renderItem={({ item }) => (
               <Pressable
                 onPress={() => onToggle(item.userid)}
@@ -293,6 +296,7 @@ export function MemberPicker({ title, standalone, members, failed, selected, col
           />
         )}
       </View>
+      )}
     </BottomSheet>
   );
 }

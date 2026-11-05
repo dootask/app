@@ -59,8 +59,8 @@ export function TemplateSheet({ projectId, selected, colors, onPick, onClose }: 
   };
 
   return (
-    <BottomSheet title={t('任务模板')} fill onClose={onClose}>
-      {({ close }) => (
+    <BottomSheet title={t('任务模板')} fill list onClose={onClose}>
+      {({ close, bottom }) => (
         <>
           <TextInput
             value={keyword}
@@ -84,6 +84,7 @@ export function TemplateSheet({ projectId, selected, colors, onPick, onClose }: 
               keyExtractor={(item) => `${item.id}`}
               keyboardShouldPersistTaps="handled"
               onEndReached={loadMore}
+              contentContainerStyle={{ paddingBottom: bottom }}
               ListEmptyComponent={<Text style={[typography.subhead, styles.empty, { color: colors.text3 }]}>{t('暂无可用模板')}</Text>}
               ListFooterComponent={loadingMore ? <ActivityIndicator style={styles.more} color={colors.text3} /> : undefined}
               renderItem={({ item }) => (

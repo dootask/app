@@ -45,7 +45,10 @@ export function useRunPress(onFill?: (text: string, how: 'set' | 'insert') => vo
       return;
     }
     dialogInfoApi.openLink(run.href)
-      .then(({ leave }) => leave && backToWeb())
+      .then(({ leave, toast }) => {
+        if (toast) showToast({ message: toast, type: 'success' });
+        if (leave) backToWeb();
+      })
       .catch(failed);
   }, [onFill, backToWeb]);
 }

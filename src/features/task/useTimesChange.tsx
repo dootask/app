@@ -126,8 +126,10 @@ export function ConflictSheet({ prompt, colors, onContinue, onClose }: {
           <Text style={[typography.callout, styles.action, { color: colors.primaryText }]}>{t('忽略并继续')}</Text>
         </Pressable>
       )}
+      list
     >
-      <ScrollView contentContainerStyle={styles.body}>
+      {({ bottom }) => (
+      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: spacing.md + bottom }]}>
         {prompt.list.map((item) => {
           const user = prompt.users[item.userid];
           const name = user?.nickname || t('未知成员');
@@ -154,6 +156,7 @@ export function ConflictSheet({ prompt, colors, onContinue, onClose }: {
           );
         })}
       </ScrollView>
+      )}
     </BottomSheet>
   );
 }

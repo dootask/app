@@ -201,7 +201,8 @@ export interface WebMsg {
   forward: { userid: number } | null;
   reactions: Reaction[];
   replyNum: number;
-  tag: boolean;
+  /** 标注人，0 为没有标注 */
+  tag: number;
   todo: '' | 'todo' | 'done';
   /** 待办消息的未完成、已完成人数（打开待办详情时先按它画骨架） */
   todoCount?: [number, number];

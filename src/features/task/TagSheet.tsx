@@ -107,6 +107,7 @@ export function TagSheet({ taskId, current, colors, onClose }: {
     <BottomSheet
       title={t('标签')}
       fill
+      list
       onClose={onClose}
       right={({ close }) => (
         <Pressable disabled={saving} onPress={() => submit(close)} hitSlop={8}>
@@ -116,6 +117,7 @@ export function TagSheet({ taskId, current, colors, onClose }: {
         </Pressable>
       )}
     >
+      {({ bottom }) => (
       <View style={styles.fill}>
         <View style={[styles.search, { backgroundColor: colors.fill }]}>
           <Icon icon={Search} color={colors.text3} size={16} />
@@ -142,6 +144,7 @@ export function TagSheet({ taskId, current, colors, onClose }: {
             keyExtractor={(tag) => tag.name}
             keyboardShouldPersistTaps="handled"
             style={styles.fill}
+            contentContainerStyle={{ paddingBottom: bottom }}
             renderItem={({ item }) => (
               <Pressable onPress={() => toggle(item)} style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}>
                 <View style={styles.flex}>
@@ -154,6 +157,7 @@ export function TagSheet({ taskId, current, colors, onClose }: {
           />
         )}
       </View>
+      )}
     </BottomSheet>
   );
 }

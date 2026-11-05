@@ -11,9 +11,10 @@ import { pressed, size, spacing, typography, type Colors } from './tokens';
  * 普通原生页的导航栏（docs/native-ui-spec.md §3）：返回键、居中标题、右侧操作
  * children 放在标题下方、同属导航栏（如分类页签），分割线在它们下面
  * titleHidden：标题先隐藏，变为 false 时淡入（如资料页的大名字滚到导航栏下面后）
+ * subtitle：标题下面的一行小字（如新建任务的「项目 / 列表」，可点）
  */
-export function PageHeader({ title, titleHidden = false, right, colors, onBack, children }: {
-  title: string; titleHidden?: boolean; right?: ReactNode; colors: Colors; onBack: () => void; children?: ReactNode;
+export function PageHeader({ title, titleHidden = false, subtitle, right, colors, onBack, children }: {
+  title: string; titleHidden?: boolean; subtitle?: ReactNode; right?: ReactNode; colors: Colors; onBack: () => void; children?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   const titleOpacity = useSharedValue(titleHidden ? 0 : 1);
@@ -33,7 +34,14 @@ export function PageHeader({ title, titleHidden = false, right, colors, onBack, 
             {({ pressed: down }) => <View collapsable={false} style={{ opacity: down ? pressed.iconOpacity : 1 }}><Icon icon={ChevronLeft} color={colors.text} /></View>}
           </Pressable>
         </View>
-        <Animated.Text style={[typography.title2, styles.title, { color: colors.text }, titleStyle]} numberOfLines={1}>{title}</Animated.Text>
+        {subtitle
+          ? (
+            <View style={styles.titles}>
+              <Animated.Text style={[typography.title2, styles.subtitled, { color: colors.text }, titleStyle]} numberOfLines={1}>{title}</Animated.Text>
+              {subtitle}
+            </View>
+          )
+          : <Animated.Text style={[typography.title2, styles.title, { color: colors.text }, titleStyle]} numberOfLines={1}>{title}</Animated.Text>}
         <View style={[styles.side, styles.right, { minWidth: sideWidth }]}>
           <View style={styles.rightContent} onLayout={(event) => setRightWidth(event.nativeEvent.layout.width)}>{right}</View>
         </View>
@@ -53,4 +61,7 @@ const styles = StyleSheet.create({
   rightContent: { flexDirection: 'row', alignItems: 'center' },
   back: { width: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center' },
   title: { flex: 1, textAlign: 'center' },
+  // 副标题可能撑满，与两侧按钮留出间隔
+  titles: { flex: 1, alignItems: 'center', paddingHorizontal: spacing.sm },
+  subtitled: { textAlign: 'center', fontSize: 16, lineHeight: 20 },
 });

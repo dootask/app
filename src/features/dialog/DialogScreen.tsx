@@ -18,7 +18,8 @@ import { claimNativeOpen } from '../shared-webview/coordinator';
 import { useBackToWeb } from '../shared-webview/useBackToWeb';
 import { dialogInfoApi } from './info/api';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
-import { openTaskAdd } from '../task/addDraft';
+import { startTaskAdd } from '../task/addForm';
+import { TaskQuickAdd } from '../task/TaskQuickAdd';
 import { DIALOG_AI_TEXTS, useDialogAi } from './ai/useDialogAi';
 import { ActionMenu, type MenuItem, type MenuRequest } from './ActionMenu';
 import { BARS_TEXTS, DialogBars, QuickBar, TodoSheet, UserListSheet } from './bars';
@@ -44,12 +45,12 @@ import { TRANSLATE_TEXTS, TranslateSheet } from './TranslateSheet';
 import { useDialogSession, type MsgData } from './useDialogSession';
 
 /** 当前打开的名单弹窗 */
-type Sheet = { kind: 'meeting'; join?: { id: number; name: string } | 'byId' } | { kind: 'todos' } | { kind: 'setTodo'; id: number } | { kind: 'todo'; id: number; counts: [number, number] } | { kind: 'read'; id: number; counts: number[] } | { kind: 'reaction'; id: number; symbol: string; count: number } | { kind: 'translate'; id: number } | { kind: 'text'; text: string } | { kind: 'forward'; ids: number[]; merge: boolean };
+type Sheet = { kind: 'meeting'; join?: { id: number; name: string } | 'byId' } | { kind: 'todos' } | { kind: 'setTodo'; id: number } | { kind: 'todo'; id: number; counts: [number, number] } | { kind: 'read'; id: number; counts: number[] } | { kind: 'reaction'; id: number; symbol: string; count: number } | { kind: 'translate'; id: number } | { kind: 'text'; text: string } | { kind: 'forward'; ids: number[]; merge: boolean } | { kind: 'newTask' };
 
 const TEXTS = [
   '禁言发言', '此账号已停用', '是否拨打电话给 (*)？', '拨打电话', '取消',
   ...PARTS_TEXTS, ...BARS_TEXTS, ...ROW_TEXTS, ...COMPOSER_TEXTS, ...DIALOG_AI_TEXTS, ...FILE_ACTION_TEXTS, ...TODO_SET_TEXTS, ...TODO_DETAIL_TEXTS, ...MEETING_SHEET_TEXTS, ...TRANSLATE_TEXTS, ...TEXT_READER_TEXTS, ...FORWARD_TEXTS, ...SELECTION_TEXTS, '多选',
-  '群成员 ((*)人)', '加载失败', '暂无消息', '修改备注', '回复', '回复消息', '编辑', '复制', '复制成功', '打开失败', '操作失败', '定位失败', '转文字', '翻译', '隐藏翻译', '标注', '取消标注',
+  '群成员 ((*)人)', '加载失败', '暂无消息', '修改备注', '回复', '回复消息', '编辑', '复制', '复制成功', '打开失败', '操作失败', '定位失败', '转文字', '翻译', '隐藏翻译', '标注', '取消标注', '(*) 标注了这条消息', '标注人员不存在',
   '收藏', '取消收藏', '撤回', '确定撤回此信息吗？', '取消', '确定', '在线预览', '置顶', '取消置顶', '设待办', '待办详情', '取消待办', '你确定取消待办吗？', '新任务', '重新发送', '删除', '消息没有发出，可以重新发送或删除', '完整对话',
 ] as const;
 
@@ -342,6 +343,10 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       onTodoList: openTodoList,
       onReactionUsers: (msg: WebMsg, symbol: string) => setSheet({ kind: 'reaction', id: msg.id, symbol, count: msg.reactions.find((item) => item.symbol === symbol)?.count ?? 0 }),
       onAvatar: openProfile,
+      onTagInfo: (msg: WebMsg) => {
+        const name = users[msg.tag]?.nickname;
+        showToast(name ? { message: t('(*) 标注了这条消息', name) } : { message: t('标注人员不存在'), type: 'error' });
+      },
       ai: ai.actions,
     }),
     [colors, styles, isGroup, users, handlers, onFailed, discard, thread, inputBlocked, onOpen, onVote, onToggleCheck, openWordChain, onReact, onQuote, reEdit, openThread, openTodoList, ai.actions],
@@ -454,8 +459,10 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
           key: 'newTask',
           label: t('新任务'),
           icon: SquarePlus,
-          // 新建任务是网页的弹窗，退出原生页才看得到
-          onPress: () => newTask(msg.id).then(({ content }) => openTaskAdd(content)).catch(failed),
+          onPress: () => newTask(msg.id).then(({ content }) => {
+            startTaskAdd({ content });
+            setSheet({ kind: 'newTask' });
+          }).catch(failed),
         });
       }
       // ③ 理解这条消息
@@ -689,7 +696,8 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
                     onFavorite={favoriteSelected}
                     onNewTask={() => newTask(sortedSelection[0]).then(({ content }) => {
                       selection.exit();
-                      openTaskAdd(content);
+                      startTaskAdd({ content });
+                      setSheet({ kind: 'newTask' });
                     }).catch(failed)}
                   />
                 )}
@@ -730,6 +738,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
         </MyTodosContext.Provider>
       </BlurTargetView>
       {ai.renderSheet({ getDraft, replyId, apply: replaceText })}
+      {sheet?.kind === 'newTask' && <TaskQuickAdd colors={colors} onClose={closeSheet} />}
       {sheet?.kind === 'todos' && !!dialog && (
         <TodoSheet todos={dialog.todos} colors={colors} onDone={todoDone} onJump={onQuote} onClose={closeSheet} />
       )}

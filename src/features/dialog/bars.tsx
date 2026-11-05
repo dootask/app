@@ -196,9 +196,9 @@ export function TodoSheet({ todos, colors, onDone, onJump, onClose }: {
   }, [empty, onClose]);
 
   return (
-    <BottomSheet title={t('待办')} onClose={onClose}>
-      {({ close }) => (
-        <ScrollView style={styles.list}>
+    <BottomSheet title={t('待办')} onClose={onClose} list>
+      {({ close, bottom }) => (
+        <ScrollView style={styles.list} contentContainerStyle={{ paddingBottom: bottom }}>
           {todos.map((item) => (
             <Pressable
               key={item.id}
@@ -333,9 +333,9 @@ export function UserListSheet<T extends WebUser>({ title, groups, load, lists: u
   const list = lists?.[active];
   const skeletons = !lists && !failed ? Math.min(counts[active] ?? 0, SKELETON_ROWS) : 0;
   return (
-    <BottomSheet title={title} cancelText={t('关闭')} right={right} onClose={onClose}>
-      {({ close }) => (
-        <View style={styles.sheetBody}>
+    <BottomSheet title={title} cancelText={t('关闭')} right={right} onClose={onClose} list>
+      {({ close, bottom }) => (
+        <View style={[styles.sheetBody, !list?.length && { paddingBottom: bottom }]}>
           {groups.length > 1 && (
             <View style={[styles.segments, { backgroundColor: colors.fill }]}>
               {groups.map((group, index) => (
@@ -362,7 +362,7 @@ export function UserListSheet<T extends WebUser>({ title, groups, load, lists: u
             </View>
           )}
           {!!list?.length && (
-            <ScrollView style={styles.list}>
+            <ScrollView style={styles.list} contentContainerStyle={{ paddingBottom: bottom }}>
               {list.map((user) => (
                 <Pressable
                   key={user.userid}
