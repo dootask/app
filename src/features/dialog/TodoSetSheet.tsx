@@ -158,7 +158,7 @@ export function TodoSetSheet({ userId, quick, users, loadMembers, language, colo
         </View>
 
         {type === 'user' && (
-          <View style={[styles.group, { backgroundColor: colors.surface2 }]}>
+          <View>
             {rows.map((userid) => {
               const user = userOf(userid);
               const checked = selected.includes(userid);
@@ -306,7 +306,6 @@ const styles = StyleSheet.create({
   action: { fontWeight: '600' },
   segments: { flexDirection: 'row', marginHorizontal: spacing.page, padding: 2, borderRadius: radius.block },
   segment: { flex: 1, height: 32, borderRadius: radius.block - 2, alignItems: 'center', justifyContent: 'center' },
-  group: { marginHorizontal: spacing.page, borderRadius: radius.card, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   name: { flex: 1 },
   self: { paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.pill, overflow: 'hidden' },

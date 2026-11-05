@@ -1,4 +1,4 @@
-import { AlarmClock, ArrowUpRight, ChevronRight, CircleCheck, ListTodo, X } from 'lucide-react-native';
+import { AlarmClock, ChevronRight, CircleCheck, ListTodo, X } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition, useAnimatedStyle, ZoomIn } from 'react-native-reanimated';
@@ -140,11 +140,10 @@ function TypeBar({ dialog, filter, colors, onFilter, onOpenLinked }: {
       {!!linked && (
         <Pressable
           onPress={onOpenLinked}
-          style={({ pressed: down }) => [styles.type, styles.typeLinked, down && { backgroundColor: colors.primarySoft }]}
+          style={({ pressed: down }) => [styles.type, down && { backgroundColor: colors.primarySoft }]}
         >
           {!!linkedIcon && <Icon icon={linkedIcon} color={LINKED_COLORS[dialog.groupType as keyof typeof LINKED_COLORS]} size={14} />}
           <Text style={[typography.footnote, { color: colors.text2 }]}>{t(linked)}</Text>
-          <Icon icon={ArrowUpRight} color={colors.text3} size={14} />
         </Pressable>
       )}
     </ScrollView>
@@ -394,7 +393,6 @@ const styles = StyleSheet.create({
   pressed: { opacity: pressed.iconOpacity },
   types: { flexDirection: 'row', gap: spacing.xs, paddingHorizontal: spacing.page, paddingBottom: spacing.sm },
   type: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, height: 28, paddingHorizontal: spacing.md, borderRadius: radius.pill },
-  typeLinked: { paddingRight: spacing.sm },
   quickWrap: { overflow: 'hidden', justifyContent: 'flex-end' },
   quicks: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.sm },
   quick: { height: QUICK_CHIP, paddingHorizontal: spacing.md, borderRadius: radius.pill, justifyContent: 'center' },

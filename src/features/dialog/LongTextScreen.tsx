@@ -77,46 +77,47 @@ export function LongTextScreen({ id }: { id: number }) {
             <Icon icon={Search} color={colors.text} size={22} />
           </Pressable>
         ) : undefined}
-      />
-      {finding && (
-        <View style={[styles.findBar, { borderBottomColor: colors.separator }]}>
-          <TextInput
-            value={query}
-            onChangeText={(text) => {
-              setQuery(text);
-              setCurrent(0);
-            }}
-            autoFocus
-            placeholder={t('搜索')}
-            placeholderTextColor={colors.text3}
-            returnKeyType="search"
-            submitBehavior="submit"
-            onSubmitEditing={() => step(1)}
-            style={[inputTypography.body, styles.findInput, { backgroundColor: colors.fill, color: colors.text }]}
-          />
-          {searched && (
-            <Text style={[typography.footnote, { color: colors.text3 }]}>
-              {matches.length > 0 ? `${current + 1}/${matches.length}` : t('未找到内容')}
-            </Text>
-          )}
-          <Pressable hitSlop={6} disabled={matches.length === 0} onPress={() => step(-1)}>
-            <Icon icon={ChevronUp} color={matches.length > 0 ? colors.text : colors.text4} size={22} />
-          </Pressable>
-          <Pressable hitSlop={6} disabled={matches.length === 0} onPress={() => step(1)}>
-            <Icon icon={ChevronDown} color={matches.length > 0 ? colors.text : colors.text4} size={22} />
-          </Pressable>
-          <Pressable
-            hitSlop={6}
-            onPress={() => {
-              setFinding(false);
-              setQuery('');
-              setCurrent(0);
-            }}
-          >
-            <Icon icon={X} color={colors.text} size={22} />
-          </Pressable>
-        </View>
-      )}
+      >
+        {finding && (
+          <View style={styles.findBar}>
+            <TextInput
+              value={query}
+              onChangeText={(text) => {
+                setQuery(text);
+                setCurrent(0);
+              }}
+              autoFocus
+              placeholder={t('搜索')}
+              placeholderTextColor={colors.text3}
+              returnKeyType="search"
+              submitBehavior="submit"
+              onSubmitEditing={() => step(1)}
+              style={[inputTypography.body, styles.findInput, { backgroundColor: colors.fill, color: colors.text }]}
+            />
+            {searched && (
+              <Text style={[typography.footnote, { color: colors.text3 }]}>
+                {matches.length > 0 ? `${current + 1}/${matches.length}` : t('未找到内容')}
+              </Text>
+            )}
+            <Pressable hitSlop={6} disabled={matches.length === 0} onPress={() => step(-1)}>
+              <Icon icon={ChevronUp} color={matches.length > 0 ? colors.text : colors.text4} size={22} />
+            </Pressable>
+            <Pressable hitSlop={6} disabled={matches.length === 0} onPress={() => step(1)}>
+              <Icon icon={ChevronDown} color={matches.length > 0 ? colors.text : colors.text4} size={22} />
+            </Pressable>
+            <Pressable
+              hitSlop={6}
+              onPress={() => {
+                setFinding(false);
+                setQuery('');
+                setCurrent(0);
+              }}
+            >
+              <Icon icon={X} color={colors.text} size={22} />
+            </Pressable>
+          </View>
+        )}
+      </PageHeader>
       {!doc ? (
         error
           ? <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>
@@ -143,7 +144,7 @@ const styles = StyleSheet.create({
   page: { flex: 1 },
   placeholder: { marginTop: spacing.xxl * 2, textAlign: 'center' },
   headerAction: { paddingHorizontal: spacing.md },
-  findBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.page, paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth },
+  findBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.page, paddingVertical: spacing.sm },
   findInput: { flex: 1, minHeight: 36, paddingVertical: 0, paddingHorizontal: spacing.md, borderRadius: radius.block },
   body: { padding: spacing.page, gap: spacing.sm },
 });

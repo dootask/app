@@ -5,7 +5,8 @@ import { BottomSheet } from '../../ui/BottomSheet';
 import { Chip } from '../../ui/Chip';
 import { DateTimePicker } from '../../ui/DateTimePicker';
 import { t } from '../../ui/i18n';
-import { pressed, radius, spacing, typography, type Colors } from '../../ui/tokens';
+import { GroupBand } from '../../ui/List';
+import { spacing, typography, type Colors } from '../../ui/tokens';
 import { formatDay, formatTime } from '../dialog/parts';
 import { atTime } from './times';
 
@@ -114,7 +115,7 @@ export function TaskTimeSheet({ title, hint, start, end, defaultTime, language, 
       {({ close }) => (
         <ScrollView contentContainerStyle={styles.body}>
           {!!hint && <Text style={[typography.footnote, styles.hint, { color: colors.text3 }]}>{hint}</Text>}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipBar} contentContainerStyle={styles.chips}>
             {quick.map((item) => (
               <Chip
                 key={item.key}
@@ -128,17 +129,18 @@ export function TaskTimeSheet({ title, hint, start, end, defaultTime, language, 
               />
             ))}
           </ScrollView>
-          <View style={[styles.group, { backgroundColor: colors.surface2 }]}>
+          <View>
             {row('start', t('开始'), range.start)}
             <View style={[styles.separator, { backgroundColor: colors.separator }]} />
             {row('end', t('结束'), range.end)}
           </View>
           {!valid && <Text style={[typography.footnote, styles.hint, { color: colors.danger }]}>{t('结束时间要晚于开始时间')}</Text>}
+          {clearable && <GroupBand colors={colors} />}
           {clearable && (
             <Pressable
               disabled={submitting}
               onPress={() => submit({ start: 0, end: 0 }, close)}
-              style={({ pressed: down }) => [styles.group, styles.clear, { backgroundColor: colors.surface2 }, down && { opacity: pressed.iconOpacity }]}
+              style={({ pressed: down }) => [styles.clear, down && { backgroundColor: colors.fillPressed }]}
             >
               <Text style={[typography.body, { color: colors.danger }]}>{t('清除时间')}</Text>
             </Pressable>
@@ -150,11 +152,11 @@ export function TaskTimeSheet({ title, hint, start, end, defaultTime, language, 
 }
 
 const styles = StyleSheet.create({
-  body: { paddingBottom: spacing.md, gap: spacing.md },
+  body: { paddingBottom: spacing.md },
   action: { fontWeight: '600' },
-  hint: { marginHorizontal: spacing.page + spacing.xs },
+  hint: { marginHorizontal: spacing.page + spacing.xs, marginVertical: spacing.xs },
+  chipBar: { marginBottom: spacing.sm },
   chips: { gap: spacing.sm, paddingHorizontal: spacing.page },
-  group: { marginHorizontal: spacing.page, borderRadius: radius.card, overflow: 'hidden' },
   separator: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: spacing.lg },
   rowLabel: { flex: 1 },

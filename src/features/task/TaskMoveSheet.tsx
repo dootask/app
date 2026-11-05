@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 
 import { BottomSheet } from '../../ui/BottomSheet';
 import { t } from '../../ui/i18n';
-import { radius, spacing, typography, type Colors } from '../../ui/tokens';
+import { spacing, typography, type Colors } from '../../ui/tokens';
 import { measureInWindow } from '../../../packages/chat-ui/src';
 import type { MenuRequest } from '../dialog/ActionMenu';
 import type { WebMember, WebUser } from '../dialog/message/types';
@@ -166,7 +166,7 @@ export function TaskMoveSheet({ task, copy, colors, openMenu, onClose }: {
       )}
     >
       <ScrollView contentContainerStyle={styles.body}>
-        <View style={[styles.group, { backgroundColor: colors.surface2 }]}>
+        <View>
           <SheetRow icon={FolderKanban} label={t(copy ? '复制到' : '移动到')} colors={colors} onPress={() => setStep('place')}>
             <Text style={[typography.callout, styles.value, { color: colors.text }]} numberOfLines={2}>
               {place.projectName}
@@ -176,7 +176,7 @@ export function TaskMoveSheet({ task, copy, colors, openMenu, onClose }: {
           </SheetRow>
         </View>
         <Text style={[typography.footnote, styles.caption, { color: colors.text3 }]}>{t(copy ? '复制后' : '移动后')}</Text>
-        <View style={[styles.group, { backgroundColor: colors.surface2 }]}>
+        <View>
           {!ready && (
             <View style={styles.loading}>
               {failed
@@ -208,9 +208,8 @@ export function TaskMoveSheet({ task, copy, colors, openMenu, onClose }: {
 }
 
 const styles = StyleSheet.create({
-  body: { paddingBottom: spacing.md, gap: spacing.sm },
-  group: { marginHorizontal: spacing.page, borderRadius: radius.card, overflow: 'hidden' },
-  caption: { marginTop: spacing.sm, paddingHorizontal: spacing.page + spacing.lg },
+  body: { paddingBottom: spacing.md },
+  caption: { marginTop: spacing.md, marginBottom: spacing.xs, paddingHorizontal: spacing.page },
   value: { textAlign: 'right' },
   action: { fontWeight: '600' },
   loading: { minHeight: 120, alignItems: 'center', justifyContent: 'center' },

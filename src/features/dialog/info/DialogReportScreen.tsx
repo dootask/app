@@ -72,9 +72,10 @@ export function DialogReportScreen({ dialogId }: { dialogId: number }) {
   };
 
   return (
-    <View style={[styles.page, { backgroundColor: colors.bg }]}>
+    <View style={[styles.page, { backgroundColor: colors.surface }]}>
       <PageHeader
         title={t('匿名举报')}
+        divider={false}
         colors={colors}
         onBack={() => router.back()}
         right={(
@@ -88,9 +89,9 @@ export function DialogReportScreen({ dialogId }: { dialogId: number }) {
       <KeyboardAwareScrollView
         bottomOffset={spacing.xl}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + spacing.xxl }]}
+        contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl }}
       >
-        <ListSection title={t('请选择举报类型')} colors={colors}>
+        <ListSection title={t('请选择举报类型')} hint colors={colors}>
           {TYPES.map((item) => (
             <ListRow
               key={item.id}
@@ -102,7 +103,7 @@ export function DialogReportScreen({ dialogId }: { dialogId: number }) {
           ))}
         </ListSection>
 
-        <ListSection title={t('请输入举报原因')} colors={colors}>
+        <ListSection title={t('请输入举报原因')} hint colors={colors}>
           <TextInput
             value={reason}
             onChangeText={setReason}
@@ -132,7 +133,7 @@ export function DialogReportScreen({ dialogId }: { dialogId: number }) {
             <Pressable
               onPress={addImages}
               accessibilityLabel={t('图片')}
-              style={({ pressed: down }) => [styles.thumb, styles.add, { backgroundColor: down ? colors.fillPressed : colors.surface }]}
+              style={({ pressed: down }) => [styles.thumb, styles.add, { backgroundColor: down ? colors.fillPressed : colors.fill }]}
             >
               <Icon icon={Plus} color={colors.text3} size={26} />
             </Pressable>
@@ -146,9 +147,9 @@ export function DialogReportScreen({ dialogId }: { dialogId: number }) {
 const styles = StyleSheet.create({
   page: { flex: 1 },
   headerAction: { paddingHorizontal: spacing.md },
-  body: { paddingTop: spacing.lg, gap: spacing.xl },
+
   reason: { minHeight: 120, padding: spacing.lg },
-  images: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginHorizontal: spacing.page },
+  images: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginHorizontal: spacing.page, marginTop: spacing.sm },
   thumb: { width: THUMB, height: THUMB, borderRadius: radius.block },
   add: { alignItems: 'center', justifyContent: 'center' },
   remove: { position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },

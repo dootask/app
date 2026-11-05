@@ -74,30 +74,31 @@ export function UserTagsScreen({ userid }: { userid: number }) {
   };
 
   return (
-    <View style={[styles.page, { backgroundColor: colors.bg }]}>
-      <PageHeader title={t('个性标签管理')} colors={colors} onBack={() => router.back()} />
-      <View style={[styles.composer, { backgroundColor: colors.surface, borderBottomColor: colors.separator }]}>
-        <TextInput
-          value={draft}
-          onChangeText={setDraft}
-          placeholder={t('请输入个性标签')}
-          placeholderTextColor={colors.text3}
-          maxLength={NAME_MAX}
-          returnKeyType="done"
-          submitBehavior="submit"
-          onSubmitEditing={add}
-          style={[inputTypography.body, styles.input, { backgroundColor: colors.fill, color: colors.text }]}
-        />
-        <Pressable
-          disabled={!name || adding}
-          onPress={add}
-          style={({ pressed: down }) => [styles.addButton, { backgroundColor: name ? colors.primary : colors.fill }, down && { opacity: pressed.iconOpacity }]}
-        >
-          {adding
-            ? <ActivityIndicator color="#FFFFFF" />
-            : <Text style={[typography.body, { color: name ? '#FFFFFF' : colors.text4 }]}>{t('添加')}</Text>}
-        </Pressable>
-      </View>
+    <View style={[styles.page, { backgroundColor: colors.surface }]}>
+      <PageHeader title={t('个性标签管理')} colors={colors} onBack={() => router.back()}>
+        <View style={styles.composer}>
+          <TextInput
+            value={draft}
+            onChangeText={setDraft}
+            placeholder={t('请输入个性标签')}
+            placeholderTextColor={colors.text3}
+            maxLength={NAME_MAX}
+            returnKeyType="done"
+            submitBehavior="submit"
+            onSubmitEditing={add}
+            style={[inputTypography.body, styles.input, { backgroundColor: colors.fill, color: colors.text }]}
+          />
+          <Pressable
+            disabled={!name || adding}
+            onPress={add}
+            style={({ pressed: down }) => [styles.addButton, { backgroundColor: name ? colors.primary : colors.fill }, down && { opacity: pressed.iconOpacity }]}
+          >
+            {adding
+              ? <ActivityIndicator color="#FFFFFF" />
+              : <Text style={[typography.body, { color: name ? '#FFFFFF' : colors.text4 }]}>{t('添加')}</Text>}
+          </Pressable>
+        </View>
+      </PageHeader>
 
       {!tags ? (
         error
@@ -115,7 +116,6 @@ export function UserTagsScreen({ userid }: { userid: number }) {
             <TagRow
               tag={item}
               first={index === 0}
-              last={index === tags.length - 1}
               busy={busy.includes(item.id)}
               colors={colors}
               onPress={item.canEdit || item.canDelete ? () => setActing({ tag: item, rename: false }) : undefined}
@@ -128,24 +128,22 @@ export function UserTagsScreen({ userid }: { userid: number }) {
       {acting && !acting.rename && (
         <BottomSheet title={acting.tag.name} onClose={() => setActing(null)}>
           {({ close }) => (
-            <View style={styles.sheetBody}>
-              <View style={[styles.sheetGroup, { backgroundColor: colors.surface2 }]}>
-                {acting.tag.canEdit && (
-                  <SheetRow icon={Pencil} label={t('编辑')} colors={colors} onPress={() => setActing({ tag: acting.tag, rename: true })} />
-                )}
-                {acting.tag.canDelete && (
-                  <SheetRow
-                    icon={Trash2}
-                    label={t('删除')}
-                    danger
-                    colors={colors}
-                    onPress={() => {
-                      close();
-                      remove(acting.tag);
-                    }}
-                  />
-                )}
-              </View>
+            <View style={styles.sheetList}>
+              {acting.tag.canEdit && (
+                <SheetRow icon={Pencil} label={t('编辑')} colors={colors} onPress={() => setActing({ tag: acting.tag, rename: true })} />
+              )}
+              {acting.tag.canDelete && (
+                <SheetRow
+                  icon={Trash2}
+                  label={t('删除')}
+                  danger
+                  colors={colors}
+                  onPress={() => {
+                    close();
+                    remove(acting.tag);
+                  }}
+                />
+              )}
             </View>
           )}
         </BottomSheet>
@@ -163,8 +161,8 @@ export function UserTagsScreen({ userid }: { userid: number }) {
 }
 
 /** 标签行：名称、创建人，右侧认可（显示认可数，认可过高亮） */
-function TagRow({ tag, first, last, busy, colors, onPress, onRecognize }: {
-  tag: UserTag; first: boolean; last: boolean; busy: boolean; colors: Colors; onPress?: () => void; onRecognize: () => void;
+function TagRow({ tag, first, busy, colors, onPress, onRecognize }: {
+  tag: UserTag; first: boolean; busy: boolean; colors: Colors; onPress?: () => void; onRecognize: () => void;
 }) {
   const tint = tag.recognized ? colors.primaryText : colors.text3;
   return (
@@ -173,9 +171,7 @@ function TagRow({ tag, first, last, busy, colors, onPress, onRecognize }: {
       onPress={onPress}
       style={({ pressed: down }) => [
         styles.row,
-        { backgroundColor: down ? colors.fillPressed : colors.surface },
-        first && styles.rowFirst,
-        last && styles.rowLast,
+        down && { backgroundColor: colors.fillPressed },
       ]}
     >
       <View style={[styles.rowMain, !first && { borderTopColor: colors.separator, borderTopWidth: StyleSheet.hairlineWidth }]}>
@@ -261,19 +257,17 @@ function RenameSheet({ name, colors, onSubmit, onClose }: {
 const styles = StyleSheet.create({
   page: { flex: 1 },
   placeholder: { marginTop: spacing.xxl * 2, textAlign: 'center' },
-  composer: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.page, paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth },
+  composer: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.page, paddingVertical: spacing.sm },
   input: { flex: 1, borderRadius: radius.block, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, minHeight: 40 },
   addButton: { minWidth: 64, height: 40, borderRadius: radius.block, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
-  list: { paddingTop: spacing.md, paddingHorizontal: spacing.page },
-  count: { marginHorizontal: spacing.lg, marginBottom: spacing.sm },
+  list: { paddingTop: spacing.md },
+  count: { marginHorizontal: spacing.page, marginBottom: spacing.xs },
   row: { paddingLeft: spacing.lg },
-  rowFirst: { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card },
-  rowLast: { borderBottomLeftRadius: radius.card, borderBottomRightRadius: radius.card },
   rowMain: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 60, paddingRight: spacing.lg, paddingVertical: spacing.sm },
   rowTexts: { flex: 1, gap: 2 },
   recognize: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.md, height: 30, borderRadius: radius.pill },
   sheetBody: { paddingHorizontal: spacing.page, paddingBottom: spacing.md, gap: spacing.md },
-  sheetGroup: { borderRadius: radius.card, overflow: 'hidden' },
+  sheetList: { paddingBottom: spacing.md },
   sheetRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48, paddingHorizontal: spacing.lg },
   sheetLabel: { flex: 1 },
 });

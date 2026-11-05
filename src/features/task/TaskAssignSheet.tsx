@@ -107,7 +107,7 @@ export function TaskAssignSheet({ taskId, colors, onClose }: { taskId: number; c
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-          <View style={[styles.group, { backgroundColor: colors.surface2 }]}>
+          <View>
             {kept.length > 0 && (
               <>
                 <SheetRow icon={ShieldCheck} label={t('保留负责人')} disabled colors={colors} onPress={() => {}}>
@@ -136,7 +136,7 @@ export function TaskAssignSheet({ taskId, colors, onClose }: { taskId: number; c
             placeholder={t(options.noteRequired ? '必填' : '选填')}
             placeholderTextColor={colors.text4}
             selectionColor={colors.primary}
-            style={[inputTypography.body, styles.note, { backgroundColor: colors.surface2, color: colors.text }]}
+            style={[inputTypography.body, styles.note, { backgroundColor: colors.fill, color: colors.text }]}
           />
           {changed && (
             <View style={styles.changes}>
@@ -155,14 +155,13 @@ export function TaskAssignSheet({ taskId, colors, onClose }: { taskId: number; c
 }
 
 const styles = StyleSheet.create({
-  body: { paddingBottom: spacing.md, gap: spacing.sm },
-  group: { marginHorizontal: spacing.page, borderRadius: radius.card, overflow: 'hidden' },
-  caption: { marginTop: spacing.sm, paddingHorizontal: spacing.page + spacing.lg },
+  body: { paddingBottom: spacing.md },
+  caption: { marginTop: spacing.md, marginBottom: spacing.sm, paddingHorizontal: spacing.page },
   action: { fontWeight: '600' },
   loading: { minHeight: 160, alignItems: 'center', justifyContent: 'center' },
   note: {
-    marginHorizontal: spacing.page, minHeight: 88, maxHeight: 160, borderRadius: radius.card,
+    marginHorizontal: spacing.page, minHeight: 88, maxHeight: 160, borderRadius: radius.block,
     paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.md, textAlignVertical: 'top',
   },
-  changes: { paddingHorizontal: spacing.page + spacing.lg, gap: 2, marginTop: spacing.xs },
+  changes: { paddingHorizontal: spacing.page, gap: 2, marginTop: spacing.sm },
 });

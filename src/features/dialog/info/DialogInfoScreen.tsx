@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
-import { BellOff, Bot, Check, ChevronRight, Eye, EyeOff, Flag, ImageUp, Images, MailOpen, Palette, Pin, Plus, Search, SquarePen, UserRoundCog, UsersRound, VenetianMask, type LucideIcon } from 'lucide-react-native';
+import { BellOff, Bot, Check, ChevronRight, Eye, EyeOff, Flag, ImageUp, Images, MailOpen, Palette, Pin, Plus, Search, UserRoundCog, UsersRound, VenetianMask, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
@@ -26,7 +26,7 @@ const TEXTS = [
   '会话将从消息列表中隐藏，收到新消息时会重新出现', '不显示',
   ...CREATE_GROUP_TEXTS,
   '搜索消息', '聊天内容', '匿名消息', '发送匿名消息', '匿名发送', '匿名消息将通过匿名消息（机器人）发送给对方，不会记录你的任何身份信息', '举报投诉', ...Object.values(GROUP_TYPE_TEXTS), '聊天资料', '群组设置', '共(*)人', '机器人', '群成员', '查看全部', '添加', '置顶该聊天', '消息免打扰', '标记未读', '标记已读',
-  '颜色', '默认', '不显示该会话', '创建群组', '修改资料', '修改提示词', '转让群主', '退出群组', '解散群组', '群名称', '群头像', '完成', '取消', '操作失败', '加载失败',
+  '颜色', '默认', '不显示该会话', '创建群组', '机器人设置', '转让群主', '退出群组', '解散群组', '群名称', '群头像', '完成', '取消', '操作失败', '加载失败',
   '你确定要退出群组吗？', '你确定要解散【(*)】群组吗？', '打开项目', '打开任务', '打开OKR', '查看头像', '修改头像',
 ] as const;
 
@@ -91,7 +91,7 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
   if (!info) {
     return (
       <View style={[styles.page, { backgroundColor: colors.bg }]}>
-        <PageHeader title="" colors={colors} onBack={() => router.back()} />
+        <PageHeader title="" divider={false} colors={colors} onBack={() => router.back()} />
         {error
           ? <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>
           : <ActivityIndicator style={styles.placeholder} color={colors.text3} />}
@@ -131,11 +131,12 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
   };
 
   return (
-    <View style={[styles.page, { backgroundColor: colors.bg }]}>
-      <PageHeader title={t(group ? '群组设置' : '聊天资料')} colors={colors} onBack={() => router.back()} />
-      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + spacing.xxl }]}>
+    <View style={[styles.page, { backgroundColor: colors.surface }]}>
+      <PageHeader title={t(group ? '群组设置' : '聊天资料')} divider={false} colors={colors} onBack={() => router.back()} />
+      {/* 顶部与资料块之间隔一条底色带（同举报页分组顶部的带） */}
+      <ScrollView contentContainerStyle={[styles.content, { borderTopColor: colors.bg, paddingBottom: insets.bottom + spacing.xxl }]}>
         {group ? (
-          <View style={[styles.profile, { backgroundColor: colors.surface }]}>
+          <View style={styles.profile}>
             <Pressable
               disabled={uploading || (!can.avatar && !info.avatar)}
               onPress={onAvatar}
@@ -165,7 +166,7 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
           <Pressable
             disabled={!peer}
             onPress={() => peer && router.push({ pathname: '/user-profile', params: { userid: peer.userid } })}
-            style={({ pressed: down }) => [styles.profile, { backgroundColor: down ? colors.fillPressed : colors.surface }]}
+            style={({ pressed: down }) => [styles.profile, down && { backgroundColor: colors.fillPressed }]}
           >
             <UserAvatar userid={peer?.userid ?? 0} uri={info.avatar} name={info.name} bot={peer?.bot} size={64} />
             <View style={styles.profileTexts}>
@@ -196,6 +197,7 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
             canAdd={can.addMember}
             colors={colors}
             onAll={() => openMembers()}
+            onMember={(userid) => router.push({ pathname: '/user-profile', params: { userid } })}
             onAdd={() => router.push({ pathname: '/dialog-members', params: { dialogId, mode: 'add' } })}
           />
         )}
@@ -236,9 +238,8 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
           {info.mediaTypes.length > 0 && (
             <ListRow icon={Images} label={t('聊天内容')} chevron onPress={() => router.push({ pathname: '/dialog-media', params: { dialogId, types: info.mediaTypes.join(',') } })} colors={colors} />
           )}
-          {can.editBot && <ListRow icon={Bot} label={t('修改资料')} chevron onPress={() => router.push({ pathname: '/bot-edit', params: { dialogId } })} colors={colors} />}
-          {can.editPrompt && (
-            <ListRow icon={SquarePen} label={t('修改提示词')} chevron onPress={() => router.push({ pathname: '/bot-prompt', params: { dialogId } })} colors={colors} />
+          {(can.editBot || can.editPrompt) && (
+            <ListRow icon={Bot} label={t('机器人设置')} chevron onPress={() => router.push({ pathname: '/bot-settings', params: { dialogId } })} colors={colors} />
           )}
           {can.createGroup && !!peer && (
             <ListRow
@@ -284,25 +285,23 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
       {sheet === 'avatar' && (
         <BottomSheet title={t('群头像')} onClose={() => setSheet(null)}>
           {({ close }) => (
-            <View style={styles.sheetBody}>
-              <View style={[styles.sheetGroup, { backgroundColor: colors.surface2 }]}>
-                {[
-                  { icon: Eye, label: t('查看头像'), run: viewAvatar },
-                  { icon: ImageUp, label: t('修改头像'), run: changeAvatar },
-                ].map(({ icon, label, run }) => (
-                  <Pressable
-                    key={label}
-                    onPress={() => {
-                      close();
-                      run();
-                    }}
-                    style={({ pressed: down }) => [styles.sheetRow, down && { backgroundColor: colors.fillPressed }]}
-                  >
-                    <Icon icon={icon} color={colors.text2} size={20} />
-                    <Text style={[typography.body, styles.sheetLabel, { color: colors.text }]}>{label}</Text>
-                  </Pressable>
-                ))}
-              </View>
+            <View style={styles.sheetList}>
+              {[
+                { icon: Eye, label: t('查看头像'), run: viewAvatar },
+                { icon: ImageUp, label: t('修改头像'), run: changeAvatar },
+              ].map(({ icon, label, run }) => (
+                <Pressable
+                  key={label}
+                  onPress={() => {
+                    close();
+                    run();
+                  }}
+                  style={({ pressed: down }) => [styles.sheetRow, down && { backgroundColor: colors.fillPressed }]}
+                >
+                  <Icon icon={icon} color={colors.text2} size={20} />
+                  <Text style={[typography.body, styles.sheetLabel, { color: colors.text }]}>{label}</Text>
+                </Pressable>
+              ))}
             </View>
           )}
         </BottomSheet>
@@ -310,23 +309,21 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
       {sheet === 'color' && (
         <BottomSheet title={t('颜色')} onClose={() => setSheet(null)}>
           {({ close }) => (
-            <ScrollView contentContainerStyle={styles.sheetBody}>
-              <View style={[styles.sheetGroup, { backgroundColor: colors.surface2 }]}>
-                {info.colors.map((item) => (
-                  <Pressable
-                    key={item.value || 'default'}
-                    onPress={() => {
-                      close();
-                      if (item.value !== info.color) apply(api.setColor(dialogId, item.value));
-                    }}
-                    style={({ pressed: down }) => [styles.sheetRow, down && { backgroundColor: colors.fillPressed }]}
-                  >
-                    <View style={[styles.colorDot, styles.colorDotLarge, item.value ? { backgroundColor: item.primary ?? item.value } : { borderColor: colors.text4, borderWidth: 1 }]} />
-                    <Text style={[typography.body, styles.sheetLabel, { color: colors.text }]}>{item.value ? item.name : t('默认')}</Text>
-                    {item.value === info.color && <Icon icon={Check} color={colors.primary} size={20} />}
-                  </Pressable>
-                ))}
-              </View>
+            <ScrollView contentContainerStyle={styles.sheetList}>
+              {info.colors.map((item) => (
+                <Pressable
+                  key={item.value || 'default'}
+                  onPress={() => {
+                    close();
+                    if (item.value !== info.color) apply(api.setColor(dialogId, item.value));
+                  }}
+                  style={({ pressed: down }) => [styles.sheetRow, down && { backgroundColor: colors.fillPressed }]}
+                >
+                  <View style={[styles.colorDot, styles.colorDotLarge, item.value ? { backgroundColor: item.primary ?? item.value } : { borderColor: colors.text4, borderWidth: 1 }]} />
+                  <Text style={[typography.body, styles.sheetLabel, { color: colors.text }]}>{item.value ? item.name : t('默认')}</Text>
+                  {item.value === info.color && <Icon icon={Check} color={colors.primary} size={20} />}
+                </Pressable>
+              ))}
             </ScrollView>
           )}
         </BottomSheet>
@@ -335,28 +332,30 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
   );
 }
 
-/** 成员预览：前几位成员头像 + 添加，标题行点开全部成员 */
-function MemberGrid({ members, people, canAdd, colors, onAll, onAdd }: {
-  members: Member[] | null; people: number; canAdd: boolean; colors: Colors; onAll: () => void; onAdd: () => void;
+/** 成员预览：前几位成员头像 + 添加，点头像看资料，标题行点开全部成员（移出、设管理员等操作在全部成员里） */
+function MemberGrid({ members, people, canAdd, colors, onAll, onAdd, onMember }: {
+  members: Member[] | null; people: number; canAdd: boolean; colors: Colors; onAll: () => void; onAdd: () => void; onMember: (userid: number) => void;
 }) {
-  const { width } = useWindowDimensions();
-  const tileWidth = (width - spacing.page * 2 - spacing.sm * 2) / GRID_COLUMNS;
   const slots = GRID_COLUMNS * GRID_ROWS - (canAdd ? 1 : 0);
   const shown = members?.slice(0, slots) ?? [];
   // 成员没取到前按群人数先占好位置，取到后原地换成头像，不再撑开跳动
   const skeletons = members ? 0 : Math.min(people, slots);
   return (
-    <View style={[styles.card, { backgroundColor: colors.surface }]}>
+    <View style={[styles.members, { borderTopColor: colors.bg }]}>
       <ListRow label={t('群成员')} value={t('查看全部')} chevron onPress={onAll} colors={colors} />
       <View style={styles.grid}>
         {shown.map((member) => (
-          <View key={member.userid} style={[styles.tile, { width: tileWidth }]}>
+          <Pressable
+            key={member.userid}
+            onPress={() => onMember(member.userid)}
+            style={({ pressed: down }) => [styles.tile, down && { opacity: pressed.iconOpacity }]}
+          >
             <UserAvatar userid={member.userid} uri={member.userimg} name={member.nickname} bot={member.bot} size={48} />
             <Text style={[typography.caption, styles.tileName, { color: colors.text2 }]} numberOfLines={1}>{member.nickname}</Text>
-          </View>
+          </Pressable>
         ))}
         {Array.from({ length: skeletons }, (_, i) => (
-          <View key={`skeleton-${i}`} style={[styles.tile, { width: tileWidth }]}>
+          <View key={`skeleton-${i}`} style={styles.tile}>
             <View style={[styles.skeletonAvatar, { backgroundColor: colors.fill }]} />
             <View style={styles.skeletonNameBox}>
               <View style={[styles.skeletonName, { backgroundColor: colors.fill }]} />
@@ -364,7 +363,7 @@ function MemberGrid({ members, people, canAdd, colors, onAll, onAdd }: {
           </View>
         ))}
         {canAdd && (
-          <Pressable onPress={onAdd} style={({ pressed: down }) => [styles.tile, { width: tileWidth }, down && { opacity: pressed.iconOpacity }]}>
+          <Pressable onPress={onAdd} style={({ pressed: down }) => [styles.tile, down && { opacity: pressed.iconOpacity }]}>
             <View style={[styles.addTile, { borderColor: colors.text4 }]}>
               <Icon icon={Plus} color={colors.text3} size={22} />
             </View>
@@ -423,16 +422,17 @@ function RenameSheet({ name, colors, onSubmit, onClose }: {
 const styles = StyleSheet.create({
   anonInput: { minHeight: 120, maxHeight: 200, borderRadius: radius.block, padding: spacing.md },
   page: { flex: 1 },
+  content: { borderTopWidth: spacing.sm },
   placeholder: { marginTop: spacing.xxl * 2, textAlign: 'center' },
-  body: { paddingTop: spacing.md, gap: spacing.xl },
-  profile: { marginHorizontal: spacing.page, borderRadius: radius.card, flexDirection: 'row', alignItems: 'center', gap: spacing.lg, padding: spacing.lg },
+  profile: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingHorizontal: spacing.page, paddingVertical: spacing.xl },
   profileTexts: { flex: 1, gap: spacing.xs },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   tag: { paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.pill, overflow: 'hidden' },
   avatarBusy: { ...StyleSheet.absoluteFill, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
-  card: { marginHorizontal: spacing.page, borderRadius: radius.card, overflow: 'hidden' },
+  members: { borderTopWidth: spacing.sm, paddingTop: spacing.xs },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: spacing.sm, paddingBottom: spacing.md },
-  tile: { alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.xs },
+  // 按百分比分列：按屏宽算的定宽累加有小数误差，最后一列会被挤到下一行
+  tile: { width: `${100 / GRID_COLUMNS}%`, alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.xs },
   tileName: { maxWidth: '90%' },
   skeletonAvatar: { width: 48, height: 48, borderRadius: 24 },
   // 与名字一行同高（caption 行高 16）
@@ -442,7 +442,7 @@ const styles = StyleSheet.create({
   colorDot: { width: 12, height: 12, borderRadius: 6 },
   colorDotLarge: { width: 20, height: 20, borderRadius: 10 },
   sheetBody: { paddingHorizontal: spacing.page, paddingBottom: spacing.md, gap: spacing.md },
-  sheetGroup: { borderRadius: radius.card, overflow: 'hidden' },
+  sheetList: { paddingBottom: spacing.md },
   sheetRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48, paddingHorizontal: spacing.lg },
   sheetLabel: { flex: 1 },
   input: { borderRadius: radius.block, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, minHeight: 44 },

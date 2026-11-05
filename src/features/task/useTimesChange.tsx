@@ -1,11 +1,12 @@
-import { useCallback, useState } from 'react';
+import { Fragment, useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { UserAvatar } from '../../ui/Avatar';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { t } from '../../ui/i18n';
+import { GroupBand } from '../../ui/List';
 import { showInputModal } from '../../ui/InputModal';
-import { radius, spacing, typography, type Colors } from '../../ui/tokens';
+import { spacing, typography, type Colors } from '../../ui/tokens';
 import type { WebUser } from '../dialog/message/types';
 import { taskApi, type Conflict } from './api';
 import { submitTimes, toastFailure } from './confirm';
@@ -130,29 +131,32 @@ export function ConflictSheet({ prompt, colors, onContinue, onClose }: {
     >
       {({ bottom }) => (
       <ScrollView contentContainerStyle={[styles.body, { paddingBottom: spacing.md + bottom }]}>
-        {prompt.list.map((item) => {
+        {prompt.list.map((item, order) => {
           const user = prompt.users[item.userid];
           const name = user?.nickname || t('未知成员');
           return (
-            <View key={item.userid} style={[styles.group, { backgroundColor: colors.surface2 }]}>
-              <View style={styles.user}>
-                <UserAvatar userid={item.userid} uri={user?.userimg} name={name} bot={user?.bot} size={24} />
-                <Text style={[typography.subhead, styles.flex, { color: colors.text }]} numberOfLines={1}>{name}</Text>
-              </View>
-              {item.projects.map((project, index) => (
-                <View key={index} style={styles.project}>
-                  <Text style={[typography.caption, { color: colors.text3 }]} numberOfLines={1}>{project.name}</Text>
-                  {project.tasks.map((entry) => (
-                    <View key={entry.id} style={styles.task}>
-                      <Text style={[typography.subhead, styles.flex, { color: colors.text }]} numberOfLines={1}>{entry.name}</Text>
-                      {entry.startAt > 0 && entry.endAt > 0 && (
-                        <Text style={[typography.caption, { color: colors.text3 }]}>{formatRange(entry.startAt, entry.endAt)}</Text>
-                      )}
-                    </View>
-                  ))}
+            <Fragment key={item.userid}>
+              {order > 0 && <GroupBand colors={colors} />}
+              <View style={styles.group}>
+                <View style={styles.user}>
+                  <UserAvatar userid={item.userid} uri={user?.userimg} name={name} bot={user?.bot} size={24} />
+                  <Text style={[typography.subhead, styles.flex, { color: colors.text }]} numberOfLines={1}>{name}</Text>
                 </View>
-              ))}
-            </View>
+                {item.projects.map((project, index) => (
+                  <View key={index} style={styles.project}>
+                    <Text style={[typography.caption, { color: colors.text3 }]} numberOfLines={1}>{project.name}</Text>
+                    {project.tasks.map((entry) => (
+                      <View key={entry.id} style={styles.task}>
+                        <Text style={[typography.subhead, styles.flex, { color: colors.text }]} numberOfLines={1}>{entry.name}</Text>
+                        {entry.startAt > 0 && entry.endAt > 0 && (
+                          <Text style={[typography.caption, { color: colors.text3 }]}>{formatRange(entry.startAt, entry.endAt)}</Text>
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                ))}
+              </View>
+            </Fragment>
           );
         })}
       </ScrollView>
@@ -163,8 +167,8 @@ export function ConflictSheet({ prompt, colors, onContinue, onClose }: {
 
 const styles = StyleSheet.create({
   action: { fontWeight: '600' },
-  body: { paddingBottom: spacing.md, gap: spacing.md },
-  group: { marginHorizontal: spacing.page, borderRadius: radius.card, padding: spacing.md, gap: spacing.sm },
+  body: { paddingBottom: spacing.md },
+  group: { paddingHorizontal: spacing.page, paddingVertical: spacing.sm, gap: spacing.sm },
   user: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   flex: { flex: 1 },
   project: { gap: spacing.xs },

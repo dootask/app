@@ -112,14 +112,15 @@ function MemberList({ dialogId, transfer, info, members, error, colors, onChange
         ) : undefined}
         colors={colors}
         onBack={() => router.back()}
-      />
-      <TextInput
-        value={key}
-        onChangeText={setKey}
-        placeholder={t('搜索')}
-        placeholderTextColor={colors.text3}
-        style={[inputTypography.body, styles.search, { backgroundColor: colors.fill, color: colors.text }]}
-      />
+      >
+        <TextInput
+          value={key}
+          onChangeText={setKey}
+          placeholder={t('搜索')}
+          placeholderTextColor={colors.text3}
+          style={[inputTypography.body, styles.search, { backgroundColor: colors.fill, color: colors.text }]}
+        />
+      </PageHeader>
       {!members && (error
         ? <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>
         : <ActivityIndicator style={styles.placeholder} color={colors.text3} />)}
@@ -200,22 +201,20 @@ function MemberActions({ dialogId, member, info, colors, onChanged, onClose }: {
   return (
     <BottomSheet title={member.nickname} onClose={onClose}>
       {({ close }) => (
-        <View style={styles.sheetBody}>
-          <View style={[styles.sheetGroup, { backgroundColor: colors.surface2 }]}>
-            {actions.map(({ icon, label, danger, run }) => (
-              <Pressable
-                key={label}
-                onPress={() => {
-                  close();
-                  run();
-                }}
-                style={({ pressed: down }) => [styles.sheetRow, down && { backgroundColor: colors.fillPressed }]}
-              >
-                <Icon icon={icon} color={danger ? colors.danger : colors.text2} size={20} />
-                <Text style={[typography.body, styles.name, { color: danger ? colors.danger : colors.text }]}>{label}</Text>
-              </Pressable>
-            ))}
-          </View>
+        <View style={styles.sheetList}>
+          {actions.map(({ icon, label, danger, run }) => (
+            <Pressable
+              key={label}
+              onPress={() => {
+                close();
+                run();
+              }}
+              style={({ pressed: down }) => [styles.sheetRow, down && { backgroundColor: colors.fillPressed }]}
+            >
+              <Icon icon={icon} color={danger ? colors.danger : colors.text2} size={20} />
+              <Text style={[typography.body, styles.name, { color: danger ? colors.danger : colors.text }]}>{label}</Text>
+            </Pressable>
+          ))}
         </View>
       )}
     </BottomSheet>
@@ -283,14 +282,15 @@ function AddMembers({ dialogId, members, colors }: { dialogId: number; members: 
         )}
         colors={colors}
         onBack={() => router.back()}
-      />
-      <TextInput
-        value={key}
-        onChangeText={setKey}
-        placeholder={t('搜索')}
-        placeholderTextColor={colors.text3}
-        style={[inputTypography.body, styles.search, { backgroundColor: colors.fill, color: colors.text }]}
-      />
+      >
+        <TextInput
+          value={key}
+          onChangeText={setKey}
+          placeholder={t('搜索')}
+          placeholderTextColor={colors.text3}
+          style={[inputTypography.body, styles.search, { backgroundColor: colors.fill, color: colors.text }]}
+        />
+      </PageHeader>
       {!list && (error
         ? <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>
         : <ActivityIndicator style={styles.placeholder} color={colors.text3} />)}
@@ -333,7 +333,6 @@ const styles = StyleSheet.create({
   tag: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   check: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   checkLocked: { opacity: 0.4 },
-  sheetBody: { paddingHorizontal: spacing.page, paddingBottom: spacing.md },
-  sheetGroup: { borderRadius: radius.card, overflow: 'hidden' },
+  sheetList: { paddingBottom: spacing.md },
   sheetRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48, paddingHorizontal: spacing.lg },
 });

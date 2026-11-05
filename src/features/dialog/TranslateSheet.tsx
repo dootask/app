@@ -5,7 +5,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
-import { radius, spacing, typography, type Colors } from '../../ui/tokens';
+import { GroupBand } from '../../ui/List';
+import { spacing, typography, type Colors } from '../../ui/tokens';
 
 export const TRANSLATE_TEXTS = ['翻译', '重新翻译', '隐藏翻译'] as const;
 
@@ -40,7 +41,7 @@ export function TranslateSheet({ loadLanguages, colors, onPick, onRetranslate, o
         return (
           <ScrollView contentContainerStyle={[styles.body, { paddingBottom: spacing.md + bottom }]}>
             {data ? data.languages.length > 0 && (
-              <View style={[styles.group, { backgroundColor: colors.surface2 }]}>
+              <View>
                 {data.languages.map(({ value, label }) => (
                   <Row
                     key={value}
@@ -52,7 +53,8 @@ export function TranslateSheet({ loadLanguages, colors, onPick, onRetranslate, o
                 ))}
               </View>
             ) : <ActivityIndicator style={styles.loading} color={colors.text3} />}
-            <View style={[styles.group, { backgroundColor: colors.surface2 }]}>
+            {!(data && data.languages.length === 0) && <GroupBand colors={colors} />}
+            <View>
               <Row icon={RefreshCw} label={t('重新翻译')} colors={colors} onPress={run(onRetranslate)} />
               <Row icon={EyeOff} label={t('隐藏翻译')} colors={colors} onPress={run(onHide)} />
             </View>
@@ -76,8 +78,7 @@ function Row({ icon, label, trailing, colors, onPress }: {
 }
 
 const styles = StyleSheet.create({
-  body: { paddingBottom: spacing.md, gap: spacing.md },
-  group: { marginHorizontal: spacing.page, borderRadius: radius.card, overflow: 'hidden' },
+  body: { paddingBottom: spacing.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48, paddingHorizontal: spacing.lg },
   label: { flex: 1 },
   loading: { paddingVertical: spacing.xxl },

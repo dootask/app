@@ -150,13 +150,13 @@ export function DelaySheet({ endAt, offDuty, colors, onSubmit, onClose }: {
             />
           ))}
         </ScrollView>
-        <View style={[styles.group, styles.preview, { backgroundColor: colors.surface2 }]}>
+        <View style={styles.preview}>
           <Text style={[typography.body, styles.flex, { color: colors.text }]}>{t('截止时间')}</Text>
           <Text style={[typography.callout, { color: delta > 0 ? colors.primaryText : colors.text4 }]}>
             {delta > 0 ? `${formatDay(end)} ${formatTime(end)}` : '-'}
           </Text>
         </View>
-        <Text style={[typography.footnote, styles.label, { color: colors.text3 }]}>{t('备注')}</Text>
+        <Text style={[typography.footnote, styles.label, styles.remarkLabel, { color: colors.text3 }]}>{t('备注')}</Text>
         <TextInput
           value={remark}
           onChangeText={setRemark}
@@ -173,15 +173,15 @@ export function DelaySheet({ endAt, offDuty, colors, onSubmit, onClose }: {
 }
 
 const styles = StyleSheet.create({
-  body: { paddingBottom: spacing.md, gap: spacing.md },
+  body: { paddingBottom: spacing.md },
   action: { fontWeight: '600' },
-  label: { marginHorizontal: spacing.page + spacing.xs, marginBottom: -spacing.xs },
-  durationRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.page },
+  label: { marginHorizontal: spacing.page + spacing.xs, marginBottom: spacing.sm },
+  remarkLabel: { marginTop: spacing.sm },
+  durationRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.page, marginBottom: spacing.md },
   amount: { flex: 1, height: 40, paddingHorizontal: spacing.md, paddingVertical: 0, borderRadius: radius.block },
   segments: { flexDirection: 'row', padding: 2, borderRadius: radius.block },
   segment: { minWidth: 56, height: 36, paddingHorizontal: spacing.md, borderRadius: radius.block - 2, alignItems: 'center', justifyContent: 'center' },
-  chips: { gap: spacing.sm, paddingHorizontal: spacing.page },
-  group: { marginHorizontal: spacing.page, borderRadius: radius.card },
+  chips: { gap: spacing.sm, paddingHorizontal: spacing.page, paddingBottom: spacing.sm },
   preview: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: spacing.lg },
   flex: { flex: 1 },
   remark: { marginHorizontal: spacing.page, minHeight: 88, maxHeight: 160, padding: spacing.md, borderRadius: radius.block },

@@ -7,7 +7,7 @@ import { showToast } from '../../bridge/modules/eeui/ToastHost';
 import { GroupAvatar } from '../../ui/Avatar';
 import { t, useTranslations } from '../../ui/i18n';
 import { PageHeader } from '../../ui/PageHeader';
-import { radius, spacing, typography, useColors } from '../../ui/tokens';
+import { spacing, typography, useColors } from '../../ui/tokens';
 import { GROUP_TYPE_TEXTS } from '../dialog/info/api';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
 import { userApi, type CommonGroup } from './api';
@@ -53,7 +53,7 @@ export function UserGroupsScreen({ userid, self }: { userid: number; self: boole
   const title = t(self ? '我的群组' : '共同群组');
   if (!loaded) {
     return (
-      <View style={[styles.page, { backgroundColor: colors.bg }]}>
+      <View style={[styles.page, { backgroundColor: colors.surface }]}>
         <PageHeader title={title} colors={colors} onBack={() => router.back()} />
         {error
           ? <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>
@@ -63,7 +63,7 @@ export function UserGroupsScreen({ userid, self }: { userid: number; self: boole
   }
 
   return (
-    <View style={[styles.page, { backgroundColor: colors.bg }]}>
+    <View style={[styles.page, { backgroundColor: colors.surface }]}>
       <PageHeader title={title} colors={colors} onBack={() => router.back()} />
       <FlatList
         data={groups}
@@ -79,9 +79,7 @@ export function UserGroupsScreen({ userid, self }: { userid: number; self: boole
               onPress={() => userApi.openDialog(item.id).catch(failed)}
               style={({ pressed: down }) => [
                 styles.row,
-                { backgroundColor: down ? colors.fillPressed : colors.surface },
-                index === 0 && styles.rowFirst,
-                index === groups.length - 1 && styles.rowLast,
+                down && { backgroundColor: colors.fillPressed },
               ]}
             >
               <GroupAvatar uri={item.avatar} groupType={item.groupType} size={40} />
@@ -102,9 +100,7 @@ export function UserGroupsScreen({ userid, self }: { userid: number; self: boole
 const styles = StyleSheet.create({
   page: { flex: 1 },
   placeholder: { marginTop: spacing.xxl * 2, textAlign: 'center' },
-  list: { paddingTop: spacing.md, paddingHorizontal: spacing.page },
+  list: { paddingTop: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.lg },
-  rowFirst: { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card },
-  rowLast: { borderBottomLeftRadius: radius.card, borderBottomRightRadius: radius.card },
   rowMain: { flex: 1, minHeight: 64, justifyContent: 'center', gap: 2, paddingRight: spacing.lg },
 });

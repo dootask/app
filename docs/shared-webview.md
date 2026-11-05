@@ -52,6 +52,7 @@
   - Android：层页面获得焦点时接管返回键，经主页面的桥接页面交给网页（与主页面同一套 `eeuiAppSetPageBackPressed`）。
   - iOS：层页面只在层底（无层内历史、无会话/任务）时启用原生侧滑；此时网页的边缘滑动让出，避免两边同时返回。
 - 网页启动或重载时协调器调 `__shellSetup({depth, nativePages})` 告知层深度和可打开的原生页。
+- 叠层（2026-11-05）：原生页里打开网页内容（项目、文件、微应用等）时网页发 `openLayer`，协调器在原生页上面推入 `/web-layer`，原生页不退出；层状态加上打开的微应用 `microApps` 和 `overlay`（为微应用叠的层，微应用关掉后自动退出）。协议见 [`chat-rewrite/bridge.md`](chat-rewrite/bridge.md)「叠层打开网页内容」。
 - 打开原生页：网页 `shellOpenNative(name, params)`，名称不在 `nativePages` 里返回 false，调用方继续走网页逻辑；协调器按 `NATIVE_PAGES` 映射路由，目前只有 `test`（原生测试页），阶段 3 加真实页面。
 - 按层区分 iOS inset、键盘工具条等设置暂不做：这些设置目前只有主页面在下发，等阶段 3 有真实层页面再按需加。
 
@@ -63,5 +64,6 @@
 
 - 原生模块：`modules/shared-webview/`（iOS Swift、Android Kotlin、`index.ts`）
 - 导航协调：`src/features/shared-webview/coordinator.ts`、`ParkHost.tsx`（根布局）
+- 叠层页面：`src/app/web-layer.tsx`
 - 测试页（开发用）：`src/app/shared-web-test.tsx`（`?real=1` 加载真实网页）、`src/app/shared-native-test.tsx`、`src/devtools/sharedWebTestHtml.ts`
 - 网页端：`resources/assets/js/utils/sharedWebViewShell.js`（主仓库）

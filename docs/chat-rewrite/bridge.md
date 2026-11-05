@@ -331,7 +331,7 @@
 | `dialog.markUnread` | `{dialogId}` | `{info, msg}`：已读未读互换 |
 | `dialog.media` | `{dialogId, type, prevId?}` | `{list, prevId, language}`：`type` 取 `image / file / link / tag / todo`；`list` 项 `{id, time, text, images:[{src, url}], file?:{name, size}, href?}` |
 | `dialog.openFile` | `{id, name, size}` | 打开网页文件页 |
-| `dialog.openLinked` | `{dialogId}` | `{leave}`：打开关联的项目、任务或 OKR（与网页标题下的入口一致）。项目页与 OKR 微应用在网页层，`leave` 为 true；任务开在子页面，为 false |
+| `dialog.openLinked` | `{dialogId}` | `{leave}`：打开关联的项目、任务或 OKR（与网页标题下的入口一致）。项目页与 OKR 微应用在原生页上面叠一层 H5 打开（见「叠层打开网页内容」），任务开原生任务页，`leave` 都为 false |
 | `dialog.tel` | `{dialogId}` | `{tel}`：取对方电话，后端在会话里留一条提示 |
 | `dialog.reportImage` | `{image64}` 等上传参数 | `{path}`：上传举报图片 |
 | `dialog.report` | `{dialogId, type, reason, paths}` | `true` |
@@ -359,7 +359,7 @@
 | `user.workCounts` | `{userid, owner}` | `{project, todo, done}`；`owner` 为 1 负责、0 协作、null 全部（只影响任务数） |
 | `user.workProjects` | `{userid, page}` | `{list, hasMore}`，项为 `{id, name, role, taskDone, taskTotal}`，`role` 为 `owner / deputy / member` |
 | `user.workTasks` | `{userid, done, owner, page}` | `{list, hasMore}`，项为 `{id, name, complete, flowName, flowStatus, flowColor, owner, project, end, overdue}` |
-| `user.openProject` | `{projectId}` | `{leave: true}` |
+| `user.openProject` | `{projectId}` | `{leave: false}`：项目页叠一层 H5 打开 |
 | `user.openDialog` | `{dialogId}` | 打开会话，原生再开一层会话页 |
 | `user.createGroup` | `{userids, name?, image64?}` | `{dialogId, msg}`：直接建群（自己总在群里，头像为带前缀的 base64，带头像时超时放宽到 60s），原生随后用 `user.openDialog` 打开 |
 
@@ -374,9 +374,23 @@
 
 ## 链接（dialog.openLink）
 
-`dialog.openLink` `{href}` 返回 `{leave, toast?}`：处理 `dootask://` 链接（link、task、project、file、contact、message），以及 AI 建议的采纳 / 忽略按钮（`dootask://ai-apply/...`、`dootask://ai-dismiss/...`，在网页执行完，`toast` 为成功提示，失败走错误）。`leave` 为 true 表示网页跳了路由，原生页要退出才看得到。其他链接由原生用系统打开。
+`dialog.openLink` `{href}` 返回 `{leave, toast?}`：处理 `dootask://` 链接（link、task、project、file、contact、message），以及 AI 建议的采纳 / 忽略按钮（`dootask://ai-apply/...`、`dootask://ai-dismiss/...`，在网页执行完，`toast` 为成功提示，失败走错误）。网页页面（项目、文件、日历、设置等）叠一层 H5 打开，`leave` 为 false；只有目的地是主页面底栏那几页（仪表盘、消息、应用、项目列表）时网页跳主页面路由，`leave` 为 true，原生页要退出才看得到。其他链接由原生用系统打开。
 
-`dialog.openMicroApp` `{config}` 返回 `{leave}`：用富文本 `run.app` 的配置打开微应用。微应用开在网页层，`leave` 总为 true；未安装时网页提示。
+`dialog.openMicroApp` `{config}` 返回 `{leave: false}`：用富文本 `run.app` 的配置打开微应用，叠一层 H5 显示；未安装时以「应用未安装」失败，由原生提示。
+
+## 叠层打开网页内容
+
+原生页里打开网页内容时，网页在 park 上的 WebView 里把内容打开，壳在原生页上面推入一层 H5（`/web-layer`），原生页不退出；这一层返回到底时退回原生页。网页端入口 `shellOpenLayer(open, {overlay})`、`shellOpenRoute(route)`。
+
+| 消息（网页 → 壳） | 说明 |
+|---|---|
+| `{type: 'openLayer', token, history, dialogId, taskId, microApps, overlay}` | 壳立即记下新层（之后的 `state` 回报记到新层上），等同一 `token` 的 `ready` 再推入层页面，1.5 秒没等到也推 |
+| `{type: 'ready', token, cancel}` | 内容已打开并绘制。`cancel` 为 true 时（微应用没打开，如外链类应用另开了窗口）壳撤掉新层不推入，网页自己恢复下层状态 |
+
+- 新层以当前路由为底，先关掉下层打开的微应用（下层记录不变，返回时按记录重新打开）
+- `overlay` 层为微应用叠的：微应用全部关掉（返回键、胶囊关闭按钮）且层内无历史、无会话 / 任务时壳自动退出这一层
+- iOS 侧滑：`overlay` 层只开着自己那个微应用也算到底，由原生侧滑直接退出本层（不经微应用的关闭前确认）；Android 返回键经网页，会走关闭前确认
+- 层状态里的 `microApps` 为打开的微应用名称，换层时 `__shellNavigate` 按它开关微应用（`observeMicroApp:restore`）
 
 ## 打开原生页
 

@@ -7,8 +7,9 @@ import { handleShellRpcMessage, notifyShellBoot } from './shellRpc';
 /**
  * 单 WebView 搬运的导航协调
  *
- * 全局页面记录只记 H5 层：每层一个占位 hostId 和它的层状态（SPA 层内历史 + 打开的会话窗口、任务详情）。
+ * 全局页面记录只记 H5 层：每层一个占位 hostId 和它的层状态（SPA 层内历史 + 打开的会话窗口、任务详情、微应用）。
  * 规则：WebView 永远挂在记录里最上面的 H5 层；H5 层之间至少隔一个原生页（H5 跳 H5 在层内完成）。
+ * 原生页里打开网页内容（项目页、微应用等）时，网页发 openLayer，在原生页上面叠一层 H5（见 openWebLayer）。
  * 换层时先停到 park（窗口内、被盖住）切路由并等网页回 ready，再挂到目标层，避免滑入时闪旧内容。
  * 原生页完全盖住最上层 H5 时，该页面被移出窗口，WebView 随之冻结（Android 上 JS 与消息排队；iOS 上不再绘制、
  * 计时器被限流、进程可能被挂起，AI 流式回复因此卡住再一下子冒出来），而原生页的数据全靠它取，此时 WebView 改停 park（见 coverTopLayer）。
@@ -19,6 +20,10 @@ export interface LayerState {
   history: string[];
   dialogId: number;
   taskId: number;
+  /** 打开的微应用 */
+  microApps: string[];
+  /** 为微应用这类浮层叠的层：浮层关掉后自动退出 */
+  overlay: boolean;
 }
 
 export interface H5Layer extends LayerState {
@@ -31,6 +36,8 @@ export interface TransferResult {
 }
 
 const READY_TIMEOUT = 800;
+/** 网页在新层里打开内容的等待上限，微应用要等它真正打开（网页那边最多等 1 秒） */
+const LAYER_TIMEOUT = 1500;
 
 /** 网页可经 shellOpenNative(name, params) 打开的原生页：名称 → 路由 */
 const NATIVE_PAGES: Record<string, string> = {
@@ -47,7 +54,7 @@ const SAME_PAGE_KEYS: Record<string, string> = {
 };
 
 /** 只从原生页里打开的下级页（如会话信息页），退回网页时与所属的原生页一起弹出 */
-const NATIVE_SUB_PAGES = ['/dialog-info', '/dialog-members', '/user-profile', '/user-tags', '/user-groups', '/user-works', '/bot-edit', '/bot-prompt', '/dialog-search', '/dialog-media', '/dialog-report', '/dialog-merge', '/dialog-long', '/dialog-math'];
+const NATIVE_SUB_PAGES = ['/dialog-info', '/dialog-members', '/user-profile', '/user-tags', '/user-groups', '/user-works', '/bot-settings', '/dialog-search', '/dialog-media', '/dialog-report', '/dialog-merge', '/dialog-long', '/dialog-math'];
 
 /** 栈里的路由名是否为网页打开的原生页或其下级页 */
 export function isWebOpenedPage(routeName: string): boolean {
@@ -55,11 +62,23 @@ export function isWebOpenedPage(routeName: string): boolean {
   return Object.values(NATIVE_PAGES).includes(path) || NATIVE_SUB_PAGES.includes(path);
 }
 
-const emptyState = (history: string[] = []): LayerState => ({ history, dialogId: 0, taskId: 0 });
+const emptyState = (history: string[] = []): LayerState => ({ history, dialogId: 0, taskId: 0, microApps: [], overlay: false });
+
+/** 网页回报的层状态（字段可能缺省）整理成 LayerState */
+function toLayerState(msg: Partial<LayerState>): LayerState {
+  return {
+    history: Array.isArray(msg.history) ? msg.history : [],
+    dialogId: Number(msg.dialogId) || 0,
+    taskId: Number(msg.taskId) || 0,
+    microApps: Array.isArray(msg.microApps) ? msg.microApps : [],
+    overlay: !!msg.overlay,
+  };
+}
 
 // 全局导航记录本身就是应用级单例状态，不属于某个页面
 const layers: H5Layer[] = [];
-const waiters = new Map<string, () => void>();
+/** 等网页回 ready 的回调，参数为 ready 消息里的 cancel */
+const waiters = new Map<string, (cancel: boolean) => void>();
 const subscribers = new Set<() => void>();
 /** 当前显示的原生页可认领网页的打开请求（返回 true 即已就地处理，不再压新页），见 claimNativeOpen */
 const claims = new Map<string, (params: Record<string, string>) => boolean>();
@@ -170,7 +189,7 @@ function ensureListener() {
   requireModule().addListener('onMessage', ({ data, channel }) => {
     // bridge 通道是 eeui 桥接调用，由 SharedBridgeWebView 处理
     if (channel !== 'shell') return;
-    let msg: Partial<LayerState> & { type?: string; token?: string; name?: string; params?: Record<string, string> };
+    let msg: Partial<LayerState> & { type?: string; token?: string; cancel?: boolean; name?: string; params?: Record<string, string> };
     try {
       msg = JSON.parse(data);
     } catch {
@@ -178,12 +197,12 @@ function ensureListener() {
     }
     if (handleShellRpcMessage(msg)) return;
     if (msg.type === 'ready' && msg.token) {
-      waiters.get(msg.token)?.();
+      waiters.get(msg.token)?.(!!msg.cancel);
     } else if ((msg.type === 'state' || msg.type === 'route' || msg.type === 'boot') && Array.isArray(msg.history)) {
       // 层内跳转、开关弹窗（及网页启动）只更新最上层的状态，返回到这一层时据此恢复
       rememberRoutes(msg.history);
       const top = layers[layers.length - 1];
-      if (top) Object.assign(top, { history: msg.history, dialogId: Number(msg.dialogId) || 0, taskId: Number(msg.taskId) || 0 });
+      if (top) Object.assign(top, toLayerState(msg));
       // 网页启动（含重载）后重新告知层深度与可用原生页
       if (msg.type === 'boot') {
         void setupWeb();
@@ -193,6 +212,8 @@ function ensureListener() {
     } else if (msg.type === 'exitLayer') {
       // 上层 H5 在层底返回：弹出该层页面，卸载时由 scheduleCloseH5Layer 换层
       if (layers.length > 1 && router.canGoBack()) router.back();
+    } else if (msg.type === 'openLayer' && msg.token) {
+      void openWebLayer(toLayerState(msg), msg.token);
     } else if (msg.type === 'openNative') {
       openNativePage(msg.name ?? 'test', msg.params ?? {});
     }
@@ -228,10 +249,24 @@ export function coverTopLayer(): () => void {
   };
 }
 
-/** 最上层 H5 是否已到底（无层内历史、无打开的会话或任务），此时返回即退出该层 */
+/** 层内已没有可退的：无层内历史、无打开的会话或任务、微应用不超过 apps 个 */
+function atBottom(layer: H5Layer, apps: number): boolean {
+  return layer.history.length <= 1 && !layer.dialogId && !layer.taskId && layer.microApps.length <= apps;
+}
+
+/**
+ * 最上层 H5 是否已到底，此时返回即退出该层（iOS 据此启用原生侧滑）。
+ * 浮层叠的层只开着自己那个微应用也算到底，侧滑直接退出本层；与网页的 isShellNativeSwipeBack 一致
+ */
 export function isTopLayerAtBottom(): boolean {
   const top = layers[layers.length - 1];
-  return !top || (top.history.length <= 1 && !top.dialogId && !top.taskId);
+  return !top || atBottom(top, top.overlay ? 1 : 0);
+}
+
+/** 该层是为浮层叠的、是最上层，且浮层已全部关掉：应退出该层 */
+export function isOverlayLayerDone(hostId: string): boolean {
+  const top = layers[layers.length - 1];
+  return layers.length > 1 && top?.hostId === hostId && top.overlay && atBottom(top, 0);
 }
 
 /** 主页面的桥接页面，上层 H5 的 Android 返回键经它交给网页处理 */
@@ -247,21 +282,46 @@ async function navigateParked(state: LayerState, depth: number): Promise<number>
   if (state.history.length === 0) return 0;
   const token = String(++tokenSeq);
   const start = Date.now();
-  const ready = new Promise<boolean>((resolve) => {
-    const timer = setTimeout(() => {
-      waiters.delete(token);
-      resolve(false);
-    }, READY_TIMEOUT);
-    waiters.set(token, () => {
-      clearTimeout(timer);
-      waiters.delete(token);
-      resolve(true);
-    });
-  });
+  const ready = waitReady(token, READY_TIMEOUT);
   await mod.evaluate(
     `window.__shellNavigate&&window.__shellNavigate(${JSON.stringify({ ...state, depth })},${JSON.stringify(token)});true;`,
   );
   return (await ready) ? Date.now() - start : -1;
+}
+
+/** 等网页回 ready：返回 ready 带的 cancel，超时为 null */
+function waitReady(token: string, timeout: number): Promise<{ cancel: boolean } | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      waiters.delete(token);
+      resolve(null);
+    }, timeout);
+    waiters.set(token, (cancel) => {
+      clearTimeout(timer);
+      waiters.delete(token);
+      resolve({ cancel });
+    });
+  });
+}
+
+/**
+ * 原生页里打开网页内容（网页发 openLayer）：先记下新层，网页回报的状态从此记到新层上；
+ * 网页在 park 上把内容打开、回 ready 后再推入 H5 层页面（超时也推，避免点了没反应）。
+ * ready 带 cancel（浮层没打开，如应用以新窗口打开）时撤掉新层，网页那边已自行恢复下层
+ */
+async function openWebLayer(state: LayerState, token: string): Promise<void> {
+  const layer: H5Layer = { hostId: nextHostId(), ...state };
+  layers.push(layer);
+  notify();
+  const ready = await waitReady(token, LAYER_TIMEOUT);
+  if (ready?.cancel) {
+    const index = layers.indexOf(layer);
+    if (index >= 0) layers.splice(index, 1);
+    notify();
+    return;
+  }
+  await requireModule().setActiveHost(targetHostId());
+  router.push({ pathname: '/web-layer', params: { hostId: layer.hostId } });
 }
 
 export type RootSource = { html: string } | { url: string };

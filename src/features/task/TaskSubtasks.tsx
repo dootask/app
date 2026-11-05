@@ -6,6 +6,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, wi
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
+import { GroupBand } from '../../ui/List';
 import { inputTypography, radius, size, spacing, typography, type Colors } from '../../ui/tokens';
 import { measureInWindow } from '../../../packages/chat-ui/src';
 import type { Rect } from '../dialog/ActionMenu';
@@ -379,7 +380,7 @@ function SubtaskDetail({ subtask, own, users, colors, openStatusMenu, onStep, on
               style={[inputTypography.body, styles.nameInput, { color: colors.text }]}
             />
           </View>
-          <View style={[styles.group, { backgroundColor: colors.surface2 }]}>
+          <View>
             <View ref={statusRef} collapsable={false}>
               <SheetRow icon={CircleDot} label={t('状态')} colors={colors} onPress={pressStatus}>{status}</SheetRow>
             </View>
@@ -396,7 +397,8 @@ function SubtaskDetail({ subtask, own, users, colors, openStatusMenu, onStep, on
                 : <Text style={[typography.callout, { color: colors.text4 }]}>{t('未设置')}</Text>}
             </SheetRow>
           </View>
-          <View style={[styles.group, { backgroundColor: colors.surface2 }]}>
+          <GroupBand colors={colors} />
+          <View>
             <SheetRow icon={ArrowUpFromLine} label={t('升级为主任务')} colors={colors} onPress={() => upgrade(close)} />
             <RowSeparator left={SHEET_ROW_INDENT} colors={colors} />
             <SheetRow icon={Trash2} label={t('删除')} danger colors={colors} onPress={() => remove(close)} />
@@ -416,9 +418,8 @@ const styles = StyleSheet.create({
   done: { textDecorationLine: 'line-through' },
   meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   input: { flex: 1, paddingVertical: spacing.xs },
-  body: { paddingBottom: spacing.md, gap: spacing.md },
-  name: { marginHorizontal: spacing.page, minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.block },
+  body: { paddingBottom: spacing.md },
+  name: { marginHorizontal: spacing.page, marginBottom: spacing.sm, minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.block },
   nameInput: { maxHeight: 104, padding: 0, margin: 0 },
-  group: { marginHorizontal: spacing.page, borderRadius: radius.card, overflow: 'hidden' },
   value: { textAlign: 'right' },
 });

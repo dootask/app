@@ -58,7 +58,8 @@ export function UserProfileScreen({ userid }: { userid: number }) {
   if (!profile) {
     return (
       <View style={[styles.page, { backgroundColor: colors.bg }]}>
-        <PageHeader title="" colors={colors} onBack={() => router.back()} />
+        {/* 与加载后的导航栏同为隐藏标题，否则资料到了以后名字会先显示再淡出 */}
+        <PageHeader title="" titleHidden colors={colors} onBack={() => router.back()} />
         {error
           ? <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>
           : <ActivityIndicator style={styles.placeholder} color={colors.text3} />}
@@ -89,7 +90,7 @@ export function UserProfileScreen({ userid }: { userid: number }) {
   const openTags = () => router.push({ pathname: '/user-tags', params: { userid } });
 
   return (
-    <View style={[styles.page, { backgroundColor: colors.bg }]}>
+    <View style={[styles.page, { backgroundColor: colors.surface }]}>
       <PageHeader title={profile.nickname} titleHidden={!nameCovered} colors={colors} onBack={() => router.back()} />
       <ScrollView
         scrollEventThrottle={16}
@@ -132,7 +133,7 @@ export function UserProfileScreen({ userid }: { userid: number }) {
               <Pressable
                 key={label}
                 onPress={run}
-                style={({ pressed: down }) => [styles.action, { backgroundColor: down ? colors.fillPressed : colors.surface }]}
+                style={({ pressed: down }) => [styles.action, { backgroundColor: down ? colors.fillPressed : colors.fill }]}
               >
                 <Icon icon={icon} color={colors.primaryText} size={22} />
                 <Text style={[typography.caption, { color: colors.text }]} numberOfLines={1}>{label}</Text>
@@ -208,12 +209,12 @@ function InfoRow({ label, value, url, colors }: { label: string; value: string; 
 const styles = StyleSheet.create({
   page: { flex: 1 },
   placeholder: { marginTop: spacing.xxl * 2, textAlign: 'center' },
-  body: { paddingTop: spacing.xl, gap: spacing.xl },
-  hero: { alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.page * 2 },
+  body: { paddingTop: spacing.xl },
+  hero: { alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.page * 2, paddingBottom: spacing.xl },
   center: { textAlign: 'center' },
   status: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  actions: { flexDirection: 'row', gap: spacing.sm, marginHorizontal: spacing.page },
+  actions: { flexDirection: 'row', gap: spacing.sm, marginHorizontal: spacing.page, marginBottom: spacing.xl },
   action: { flex: 1, alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.md, borderRadius: radius.card },
   infoRow: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, gap: 2 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, padding: spacing.lg },

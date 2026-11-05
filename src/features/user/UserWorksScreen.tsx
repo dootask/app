@@ -59,39 +59,40 @@ export function UserWorksScreen({ userid }: { userid: number }) {
   }, [userid, owner]);
 
   return (
-    <View style={[styles.page, { backgroundColor: colors.bg }]}>
-      <PageHeader title={t('项目与任务')} colors={colors} onBack={() => router.back()} />
-      <View style={[styles.bar, { backgroundColor: colors.surface, borderBottomColor: colors.separator }]}>
-        <View style={styles.tabs}>
-          {TABS.map((item) => {
-            const active = item.key === tab;
-            return (
-              <Pressable key={item.key} onPress={() => setTab(item.key)} style={[styles.tab, active && { backgroundColor: colors.primarySoft }]}>
-                <Text style={[typography.subhead, { color: active ? colors.primaryText : colors.text2 }]}>{t(item.label)}</Text>
-                {counts && (
-                  <Text style={[typography.caption, { color: active ? colors.primaryText : colors.text3 }]}>{counts[item.key]}</Text>
-                )}
-              </Pressable>
-            );
-          })}
-        </View>
-        {tab !== 'project' && (
-          <View style={[styles.segment, { backgroundColor: colors.fill }]}>
-            {OWNERS.map((item) => {
-              const active = item.value === owner;
+    <View style={[styles.page, { backgroundColor: colors.surface }]}>
+      <PageHeader title={t('项目与任务')} colors={colors} onBack={() => router.back()}>
+        <View style={styles.bar}>
+          <View style={styles.tabs}>
+            {TABS.map((item) => {
+              const active = item.key === tab;
               return (
-                <Pressable
-                  key={item.label}
-                  onPress={() => setOwner(item.value)}
-                  style={[styles.segmentItem, active && { backgroundColor: colors.segmentActive }]}
-                >
-                  <Text style={[typography.footnote, { color: active ? colors.text : colors.text3, fontWeight: active ? '600' : '400' }]}>{t(item.label)}</Text>
+                <Pressable key={item.key} onPress={() => setTab(item.key)} style={[styles.tab, active && { backgroundColor: colors.primarySoft }]}>
+                  <Text style={[typography.subhead, { color: active ? colors.primaryText : colors.text2 }]}>{t(item.label)}</Text>
+                  {counts && (
+                    <Text style={[typography.caption, { color: active ? colors.primaryText : colors.text3 }]}>{counts[item.key]}</Text>
+                  )}
                 </Pressable>
               );
             })}
           </View>
-        )}
-      </View>
+          {tab !== 'project' && (
+            <View style={[styles.segment, { backgroundColor: colors.fill }]}>
+              {OWNERS.map((item) => {
+                const active = item.value === owner;
+                return (
+                  <Pressable
+                    key={item.label}
+                    onPress={() => setOwner(item.value)}
+                    style={[styles.segmentItem, active && { backgroundColor: colors.segmentActive }]}
+                  >
+                    <Text style={[typography.footnote, { color: active ? colors.text : colors.text3, fontWeight: active ? '600' : '400' }]}>{t(item.label)}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+        </View>
+      </PageHeader>
       {tab === 'project'
         ? <WorkList key="project" load={(page) => userApi.workProjects(userid, page)} empty={t('暂无项目')} render={(item) => <ProjectRow project={item} colors={colors} />} colors={colors} />
         : (
@@ -107,7 +108,7 @@ export function UserWorksScreen({ userid }: { userid: number }) {
   );
 }
 
-/** 分页列表：滚到底续载，行放在一张卡片里 */
+/** 分页列表：滚到底续载，通栏行间隔发丝线 */
 function WorkList<T extends { id: number }>({ load, empty, render, colors }: {
   load: (page: number) => Promise<{ list: T[]; hasMore: boolean }>;
   empty: string;
@@ -155,14 +156,7 @@ function WorkList<T extends { id: number }>({ load, empty, render, colors }: {
       contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + spacing.xxl }]}
       ListEmptyComponent={<Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{empty}</Text>}
       renderItem={({ item, index }) => (
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.surface },
-            index === 0 && styles.rowFirst,
-            index === items.length - 1 && styles.rowLast,
-          ]}
-        >
+        <View>
           <View style={index > 0 && { borderTopColor: colors.separator, borderTopWidth: StyleSheet.hairlineWidth, marginLeft: spacing.lg }} />
           {render(item)}
         </View>
@@ -226,15 +220,12 @@ function TaskRow({ task, showOwner, colors }: { task: WorkTask; showOwner: boole
 const styles = StyleSheet.create({
   page: { flex: 1 },
   placeholder: { marginTop: spacing.xxl * 2, textAlign: 'center' },
-  bar: { borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: spacing.page, paddingVertical: spacing.sm, gap: spacing.sm },
+  bar: { paddingHorizontal: spacing.page, paddingVertical: spacing.sm, gap: spacing.sm },
   tabs: { flexDirection: 'row', gap: spacing.xs },
   tab: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.xs, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: radius.pill },
   segment: { flexDirection: 'row', padding: 2, borderRadius: radius.block / 1.25 },
   segmentItem: { flex: 1, alignItems: 'center', paddingVertical: spacing.xs + 2, borderRadius: radius.block / 1.5 },
-  list: { paddingTop: spacing.md, paddingHorizontal: spacing.page },
-  card: { overflow: 'hidden' },
-  rowFirst: { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card },
-  rowLast: { borderBottomLeftRadius: radius.card, borderBottomRightRadius: radius.card },
+  list: { paddingTop: spacing.xs },
   row: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.xs + 2 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   grow: { flex: 1 },
