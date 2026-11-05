@@ -46,6 +46,9 @@ const atBottom: ProbeExpect = { series: { newestBottom: 'none' }, settleAtBottom
 const kbUp: ProbeExpect = { series: { newestBottom: 'up', composerTop: 'up' }, lockGap: true };
 const kbDown: ProbeExpect = { series: { newestBottom: 'down', composerTop: 'down' }, lockGap: true };
 const still: ProbeExpect = { series: { newestBottom: 'none', composerTop: 'none' }, lockGap: true };
+// 键盘与面板互切：面板高度固定，与键盘高度不必一致，允许按高度差单向移动，但列表须与输入栏同步、中途不能回弹。
+// 录像不裁决（录像只认上、下、静止，方向随设备键盘高度而定）
+const swap: ProbeExpect = { series: { newestBottom: 'oneway', composerTop: 'oneway' }, lockGap: true };
 // 插入消息的步骤：Android 上 maintainVisibleContentPosition 的滚动补偿在原生层完成，影子树晚几帧同步，
 // measure() 量列表行会得到画面上不存在的回跳，所以内容运动只看录像（video 字段），探针只要求输入栏不动
 const insertStill: ProbeExpect = { series: { composerTop: 'none' } };
@@ -84,12 +87,12 @@ export const scenarios: Record<string, Scenario> = {
     initial: 40,
     steps: [
       { name: 'focus', track: (api) => ({ newest: newestId(api) }), run: (api) => api.controller.focusInput(), duration: 900 },
-      { name: 'kb-emoji', run: (api) => api.controller.togglePanel('emoji'), duration: 900, expect: still, video: 'none' },
+      { name: 'kb-emoji', run: (api) => api.controller.togglePanel('emoji'), duration: 900, expect: swap },
       { name: 'emoji-plus', run: (api) => api.controller.togglePanel('plus'), duration: 900, expect: still, video: 'none' },
-      { name: 'plus-kb', run: (api) => api.controller.focusInput(), duration: 900, expect: still, video: 'none' },
-      { name: 'kb-plus', run: (api) => api.controller.togglePanel('plus'), duration: 900, expect: still, video: 'none' },
+      { name: 'plus-kb', run: (api) => api.controller.focusInput(), duration: 900, expect: swap },
+      { name: 'kb-plus', run: (api) => api.controller.togglePanel('plus'), duration: 900, expect: swap },
       { name: 'plus-emoji', run: (api) => api.controller.togglePanel('emoji'), duration: 900, expect: still, video: 'none' },
-      { name: 'emoji-kb', run: (api) => api.controller.togglePanel('emoji'), duration: 900, expect: still, video: 'none' },
+      { name: 'emoji-kb', run: (api) => api.controller.togglePanel('emoji'), duration: 900, expect: swap },
       { name: 'dismiss', run: (api) => api.controller.dismiss(), duration: 900, expect: kbDown, video: 'down' },
     ],
   },

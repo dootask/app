@@ -12,10 +12,12 @@ import { measure, runOnJS, runOnUI, useAnimatedRef, useFrameCallback, useSharedV
  */
 
 export type Direction = 'up' | 'down' | 'none';
+/** 探针对一条坐标序列的期望：在 Direction 之外，oneway 为只朝一个方向动（或不动），不限哪个方向 */
+export type SeriesExpect = Direction | 'oneway';
 export type Series = 'newestTop' | 'newestBottom' | 'anchorTop' | 'anchorBottom' | 'composerTop';
 
 export interface ProbeExpect {
-  series?: Partial<Record<Series, Direction>>;
+  series?: Partial<Record<Series, SeriesExpect>>;
   /** 过程中 gap 恒定（列表与输入栏同步移动） */
   lockGap?: boolean;
   /** 结束时停在底部：gap 回到场景开始时的基准值 */
@@ -68,7 +70,7 @@ function round(n: number) {
 
 function analyze(samples: Sample[], expect: ProbeExpect, baselineGap: number | null) {
   const checks: ProbeResult['checks'] = {};
-  for (const [name, dir] of Object.entries(expect.series ?? {}) as [Series, Direction][]) {
+  for (const [name, dir] of Object.entries(expect.series ?? {}) as [Series, SeriesExpect][]) {
     const values = samples.map((s) => s[SERIES_INDEX[name]]).filter((v): v is number => v != null);
     if (values.length < 2) {
       checks[name] = { pass: false, value: values.length, detail: '量不到（行未渲染或不在屏幕上）' };
@@ -77,6 +79,18 @@ function analyze(samples: Sample[], expect: ProbeExpect, baselineGap: number | n
     if (dir === 'none') {
       const drift = Math.max(...values.map((v) => Math.abs(v - values[0])));
       checks[name] = { pass: drift <= TOLERANCE, value: round(drift), detail: `应静止，最大偏移 ${round(drift)}dp` };
+      continue;
+    }
+    if (dir === 'oneway') {
+      let up = 0;
+      let down = 0;
+      for (let i = 1; i < values.length; i++) {
+        const d = values[i] - values[i - 1];
+        if (d < -STILL) up -= d;
+        else if (d > STILL) down += d;
+      }
+      const against = Math.min(up, down);
+      checks[name] = { pass: against <= TOLERANCE, value: round(against), detail: `应单向，上移 ${round(up)}dp，下移 ${round(down)}dp` };
       continue;
     }
     // 屏幕坐标向下为正：up 期望 delta < 0

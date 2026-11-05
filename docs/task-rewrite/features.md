@@ -25,13 +25,13 @@
 | # | 功能 | 状态 | 说明 |
 |---|---|---|---|
 | A1 | 原生任务页路由，网页 `openTask` 在 App 竖屏时交给原生页 | ✅ | `shellOpenNative('task', {taskId})`，`NATIVE_PAGES` 加 `task: '/task'`；横屏照旧网页任务弹窗。Android 从仪表盘点任务打开，iOS 待验 |
-| A2 | 原生页里的入口全部改开原生页 | 🟡 | 原生侧入口都调 `task.open`，网页端改为 `openTask` → 原生页；H5 任务层（`openLayer` / `openTaskLayer` / `/web-layer`）已删除。还缺：各入口（`#任务`、任务卡片、关联任务、AI 生成的任务、会话信息、用户资料）逐个点按验证 |
+| A2 | 原生页里的入口全部改开原生页 | ✅ | 原生侧入口都调 `task.open`，网页端改为 `openTask` → 原生页；H5 任务层（`openLayer` / `openTaskLayer` / `/web-layer`）已删除。Android 模拟器 2026-11-05 逐个点过：任务群顶栏「打开任务」、会话信息「打开任务」、消息里的 `#任务` 提及、关联任务行、AI 任务卡片的子任务行（打开主任务并定位子任务）、AI 回复里的 `dootask://task` 链接、用户资料「项目与任务」的任务行（子任务打开主任务），都进原生任务页。顺带修了 AI 回复链接：网页 `sharedWebViewMsgBody.js` 的 `absoluteUrl` 把 `dootask:` 链接补成了站点地址，原生按外链用浏览器打开（404），现保留 `dootask:` 原样 |
 | A3 | 打开子任务时显示所属主任务 | ✅ | 〔网页〕（`openTask` 取 `parent_id`）`task.watch` 传子任务 id 时改订主任务并回 `focusId`；页面滚到该子任务（停在视口上方三分之一处）并短暂高亮，本页已开着时再次打开子任务同样处理。Android 已验 |
 | A4 | 已打开的任务再次打开时就地刷新，不重复压页 | ✅ | 〔已有〕`claimNativeOpen`：本任务或它的子任务再次打开时留在本页。Android 验证再次打开后返回一次即回上一页 |
 | A5 | 原生页盖住时 WebView 不冻结 | ✅ | 〔已有〕`useCoverTopLayer`；Android 上原生页盖着时改任务名，推送照常到达；effect 重跑（开发热更新）时立即重新盖上，否则几分钟后 WebView 被冻结 |
 | A6 | 实时更新 | ✅ | 网页 `utils/sharedWebViewTaskSession.js`：`task.watch` / `task.unwatch` session 订阅，store 变化经 `task.update` 推送（任务、描述、附件、子任务、关联任务、用到的成员），关联任务随 `taskRelationUpdate` 重取；网页重载后原生重新订阅。Android 验证改名后原生页即时更新 |
 | A7 | 加载态、任务不存在 / 无权限 | ✅ | 先用缓存立即显示再刷新；取不到时显示服务器的提示（如「任务不存在」），打开后被删除显示「任务不存在或已被删除」。Android 已验 |
-| A8 | 深色模式、Android / iOS 返回手势 | 🟡 | Android 浅色 / 深色、返回键已验；还缺 iOS 侧滑（用户验），以及后续各组新增界面逐屏自查 |
+| A8 | 深色模式、Android / iOS 返回手势 | ✅ | Android 浅色 / 深色、返回键已验；iOS 侧滑用户 2026-11-05 验过正常 |
 
 ## B. 头部与提示条
 
@@ -109,7 +109,7 @@
 | G3 | 在任务页直接发图片 / 文件 / 语音 | ✅ | 〔网页〕（创建对话后转交给会话）；原生进会话页发，不在任务页另做（已定） |
 | G4 | 讨论草稿 | ✅ | 〔网页〕（草稿键 `t_任务id`）进入会话页后用会话草稿，任务页不另存 |
 | G5 | 动态：按日期分组的时间线、操作人、内容、时间，加载更多，下拉刷新 | ✅ | 〔网页〕（`ProjectLog`，`project/log/lists`）属性下方分段区「动态」：按日期分组卡片，连续同一人只显示一次头像与名字，变化值、标签颜色、成员名内联；每页 20 条加载更多；不做下拉刷新，任务有推送更新时自动重取第一页。Android 已验 |
-| G6 | 动态里「重置」工作流状态（确认） | 🟡 | 〔网页〕（`project/task/resetfromlog`）已做：有可重置状态的动态显示「重置」，确认后重置。缺实测：测试任务无工作流，测试服没有合适项目 |
+| G6 | 动态里「重置」工作流状态（确认） | ✅ | 〔网页〕（`project/task/resetfromlog`）：有可重置状态的动态显示「重置」，确认后重置。Android 模拟器 2026-11-05 实测（#36469）：状态 待处理→进行中 后动态即时出现带「重置」的记录，确认「确定重置为【待处理】吗？」后状态回到待处理，动态多出「重置任务状态」。无权限的任务（只是协助人）改状态提示「仅限项目负责人、任务负责人操作」 |
 | G7 | 动态里的关联任务、关联子任务可点 | ✅ | 〔网页〕关联子任务：本任务的子任务就地滚动定位，已不在的照常打开；修改描述的动态「查看历史」进描述历史版本页。任务级动态接口不返回关联任务，无需处理。Android 已验 |
 | G8 | 流转记录（系统设置开启时）：负责人变化、状态变化、留言，加载更多 | ✅ | 〔网页〕（`ProjectTaskHandoff`，`projecttaskhandoff/*`）分段区「流转」（`systemConfig.project_task_handoff` 开启时才有）：来源、负责人前后、状态前后、完成 / 归档变化、留言（左侧竖线引用）；按 `before_id` 续载；任务推送更新时自动重取。Android 已验 |
 | G9 | 指派负责人：保留的负责人不可移除、留言（按设置必填）、变化预览 | ✅ | 〔网页〕（`ProjectTaskHandoff` 指派弹窗）流转分段右侧「指派」（`can_assign` 时）→ 底部表单：保留负责人（管理范围外，不可选）、负责人（选人页排除保留的，合计最多 10 人）、指派留言（必填 / 选填）、保留 / 新增 / 移除预览；带 `version` 并发校验。Android 已验移除再指派回；有保留负责人的情形未实测（测试服无此数据） |
@@ -118,12 +118,12 @@
 
 | # | 功能 | 状态 | 说明 |
 |---|---|---|---|
-| H1 | 桥接文档：`bridge.md` 增加「任务详情」一节 | ⬜ | |
-| H2 | 会话页、`chat-ui` 有改动时 chat-lab 全部场景重跑 | ⬜ | plan.md 硬约束 |
-| H3 | 质量门禁：App `npm run check`；主仓库 `npm run lint`、`npm run check:lang`；改了后端跑 `./cmd composer stan` | ⬜ | |
-| H4 | 网页新文案登记 `original-web.txt` | ⬜ | |
-| H5 | ai-kb 同步（如果 App 任务详情的用户可见行为有变化） | ⬜ | |
-| H6 | 会话清单 F10、`web-exits.md` B1 更新状态 | ⬜ | |
+| H1 | 桥接文档：`bridge.md` 增加「任务详情」一节 | ✅ | 「任务（task）」一节：方法表、`task.watch` 返回与 `task` 字段、事件 `task.update` / `task.receive`、网页端文件清单；与网页注册的 `task.*` 方法、App 调用逐一核对一致 |
+| H2 | 会话页、`chat-ui` 有改动时 chat-lab 全部场景重跑 | ✅ | 2026-11-05 Android 模拟器浅色 / 深色全量各 11 个场景全部 ALL PASS。`panels` 首轮键盘↔面板互切 4 步判 FAIL：85f87c4 起面板为固定高度、不再沿用键盘高度，模拟器上输入栏与列表同移 32.4dp（lockGap 0），场景仍按旧设计期望「静止」；已把这 4 步期望改为「单向移动且列表与输入栏同步」（探针新增 `oneway`，录像不裁决），重跑两种主题均 7/7 |
+| H3 | 质量门禁：App `npm run check`；主仓库 `npm run lint`、`npm run check:lang`；改了后端跑 `./cmd composer stan` | ✅ | 均 0 错误（lint 97 条存量 warn）；后端改了 `ProjectTaskHandoffController::lists` 的 `pagesize`，stan 通过，`doc:api-map` 无变化 |
+| H4 | 网页新文案登记 `original-web.txt` | ✅ | `check:lang` 通过 |
+| H5 | ai-kb 同步（如果 App 任务详情的用户可见行为有变化） | ✅ | 更新移动端入口描述：任务对话（讨论页签与讨论栏）、附件、完成、子任务、颜色、流转与指派，`last_verified` 刷到 v1.10.38 |
+| H6 | 会话清单 F10、`web-exits.md` B1 更新状态 | ✅ | F10 ✅；B1 改为已原生化 |
 
 ## 不做
 
