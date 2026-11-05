@@ -365,6 +365,7 @@
 | `user.createGroup` | `{userids, name?, image64?}` | `{dialogId, msg}`：直接建群（自己总在群里，头像为带前缀的 base64，带头像时超时放宽到 60s），原生在建群弹窗滑出后用 `user.openDialog` 打开 |
 | `user.basics` | `{userids}` | `[{userid, nickname, userimg, bot}]`：一组用户的基本信息（没缓存的向服务器取），取不到的不返回；网页「创建群组」预选的成员、「发起会议」默认邀请的人用 |
 | `user.meetingStart` | `{name, userids, tracks}` | `true`：网页「发起会议」开的原生新会议弹窗点开始，参数同 `dialog.meetingStart`，不需要会话 |
+| `user.meetingJoin` | `{meetingid, tracks}` | `true`：网页「加入会议」开的原生弹窗点加入，参数同 `dialog.meetingJoin`，不需要会话 |
 
 ## 机器人（bot.*）
 
@@ -411,8 +412,9 @@
 | 点头像、通讯录长按「查看详情」（`openUser` 事件，网页资料弹窗 `UserDetail`） | `userProfile` → `/user-profile` | `{userid}` |
 | 「创建群组」（加号菜单、应用页、通讯录长按、网页资料弹窗；`createGroup` 事件） | `groupCreate` → `/group-create` | `{userids}`：预选成员，逗号分隔，不含自己；原生用 `user.basics` 取资料 |
 | 「新会议」（加号菜单、应用页、通讯录长按「发起会议」；不在会话里发起的才改） | `meetingCreate` → `/meeting-create` | `{self, userids}`：自己与默认邀请的人（逗号分隔，不含自己）；开始走 `user.meetingStart` |
+| 「加入会议」（加号菜单、应用页；链接带来频道 ID 的仍走网页） | `meetingJoin` → `/meeting-join` | 无；加入走 `user.meetingJoin` |
 
-`/group-create`、`/meeting-create` 是透明页，只有底部弹窗，下面露出网页，不盖 WebView。
+`/group-create`、`/meeting-create`、`/meeting-join` 是透明页，只有底部弹窗，下面露出网页，不盖 WebView。
 
 ### 首屏数据 `preload`
 

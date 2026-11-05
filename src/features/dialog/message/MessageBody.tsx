@@ -9,6 +9,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 
 import { useKeepTop } from '../../../../packages/chat-ui/src';
+import { UserAvatar } from '../../../ui/Avatar';
 import { Icon } from '../../../ui/Icon';
 import { TapPressable } from '../../../ui/TapPressable';
 import { t } from '../../../ui/i18n';
@@ -21,7 +22,7 @@ import { useVoiceProgress } from './voice';
 import { VOTE_TEXTS, VoteBody, type VoteHandler } from './VoteBody';
 
 export const BODY_TEXTS = [
-  ...RICH_TEXTS, ...VOTE_TEXTS, '接龙', '展开', '参与接龙', '[example_label].例', '共(*)条消息', '会议已结束', '点击加入会议', '未知的消息', '此消息已经过期', '查看全文',
+  ...RICH_TEXTS, ...VOTE_TEXTS, '接龙', '展开', '参与接龙', '[example_label].例', '共(*)条消息', '会议已结束', '进行中', '加入会议', '创建人', '频道ID', '未知的消息', '此消息已经过期', '查看全文',
 ] as const;
 
 /** 接龙名单超过多少条时收起，收起时留几条（与网页一致） */
@@ -98,15 +99,7 @@ export function MessageBody({ body, msgId, tone, users, handlers, unplayed, onVo
     case 'location':
       return <IconCard icon={MapPin} color={tileColors.location} title={body.title} subtitle={body.address} tone={tone} />;
     case 'meeting':
-      return (
-        <IconCard
-          icon={Video}
-          color={body.ended ? tileColors.other : tileColors.meeting}
-          title={body.name}
-          subtitle={t(body.ended ? '会议已结束' : '点击加入会议')}
-          tone={tone}
-        />
-      );
+      return <MeetingBody body={body} tone={tone} users={users} />;
     case 'vote':
       return <VoteBody body={body} tone={tone} users={users} handlers={handlers} onVote={onVote} />;
     case 'wordChain':
@@ -213,6 +206,43 @@ function IconCard({ icon, color, title, subtitle, tone, progress }: {
   );
 }
 
+/** 频道 ID 按 3 3 5 分段，方便念给别人（与网页一致） */
+const channelId = (id: string) => id.replace(/^(.{3})(.{3})(.*)$/, '$1 $2 $3');
+
+/** 会议：主题与状态，下面创建人、频道 ID 各一行；进行中再给个「加入会议」按钮（点整个气泡加入） */
+function MeetingBody({ body, tone, users }: {
+  body: Extract<MsgBody, { kind: 'meeting' }>; tone: BubbleTone; users: Record<number, WebUser>;
+}) {
+  const creator = users[body.creatorId];
+  return (
+    <View style={[styles.cardGap, styles.meetingCard]}>
+      <IconCard
+        icon={Video}
+        color={body.ended ? tileColors.other : tileColors.meeting}
+        title={body.name}
+        subtitle={t(body.ended ? '会议已结束' : '进行中')}
+        tone={tone}
+      />
+      <View style={[styles.meetingRow, styles.meetingSection]}>
+        <Text style={[typography.footnote, { color: tone.muted }]}>{t('创建人')}</Text>
+        <View style={styles.meetingCreator}>
+          <UserAvatar userid={body.creatorId} uri={creator?.userimg} name={creator?.nickname ?? ''} size={20} />
+          <Text style={[typography.footnote, styles.meetingName, { color: tone.text }]} numberOfLines={1}>{creator?.nickname ?? ''}</Text>
+        </View>
+      </View>
+      <View style={styles.meetingRow}>
+        <Text style={[typography.footnote, { color: tone.muted }]}>{t('频道ID')}</Text>
+        <Text style={[typography.footnote, styles.meetingId, { color: tone.text }]}>{channelId(body.meetingId)}</Text>
+      </View>
+      {!body.ended && (
+        <View style={[styles.meetingJoin, styles.meetingSection, { backgroundColor: tone.overlay }]}>
+          <Text style={[typography.subhead, styles.meetingJoinText, { color: tone.text }]}>{t('加入会议')}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
 const FILE_KINDS: [keyof typeof tileColors, LucideIcon, string[]][] = [
   ['pdf', FileText, ['pdf']],
   ['doc', FileText, ['doc', 'docx', 'wps', 'txt', 'md', 'rtf', 'pages']],
@@ -313,6 +343,15 @@ const styles = StyleSheet.create({
   iconCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   iconTile: { width: 44, height: 44, borderRadius: radius.block, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   iconCardText: { flexShrink: 1, gap: 2 },
+  meetingCard: { minWidth: 240 },
+  meetingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, minHeight: 20 },
+  /** 创建人、加入按钮各自与上一块拉开一点 */
+  meetingSection: { marginTop: spacing.xs },
+  meetingCreator: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  meetingName: { flexShrink: 1 },
+  meetingId: { fontVariant: ['tabular-nums'] },
+  meetingJoin: { alignItems: 'center', justifyContent: 'center', minHeight: 36, borderRadius: radius.block },
+  meetingJoinText: { fontWeight: '600' },
   record: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   recordPlay: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   recordTrack: { flex: 1, height: 4, borderRadius: 2, overflow: 'hidden' },

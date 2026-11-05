@@ -1,13 +1,14 @@
 import { Mic, MicOff, Plus, Video, VideoOff, X, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
 import { UserAvatar } from '../../ui/Avatar';
 import { BottomSheet } from '../../ui/BottomSheet';
+import { FilledInput } from '../../ui/FilledInput';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
-import { type Colors, inputTypography, pressed, radius, spacing, typography } from '../../ui/tokens';
+import { type Colors, pressed, radius, spacing, typography } from '../../ui/tokens';
 import type { WebMember, WebUser } from './message/types';
 import { USER_PICKER_TEXTS, UserPicker } from '../user/UserPicker';
 import { MemberPicker } from './TodoSetSheet';
@@ -140,29 +141,27 @@ export function MeetingSheet({ join, userId, users, loadMembers, invite, colors,
     >
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {byId ? (
-          <TextInput
+          <FilledInput
+            style={styles.field}
             value={meetingId}
             onChangeText={setMeetingId}
             autoFocus
             autoCapitalize="none"
             autoCorrect={false}
             placeholder={t('会议频道ID')}
-            placeholderTextColor={colors.text4}
             returnKeyType="done"
-            style={[inputTypography.body, styles.input, { backgroundColor: colors.fill, color: colors.text }]}
           />
         ) : join ? (
           <Text style={[typography.title2, styles.topic, { color: colors.text }]} numberOfLines={2}>{join.name}</Text>
         ) : (
           <>
-            <TextInput
+            <FilledInput
+              style={styles.field}
               value={name}
               onChangeText={setName}
               maxLength={NAME_MAX}
               placeholder={t('会议主题（选填）')}
-              placeholderTextColor={colors.text4}
               returnKeyType="done"
-              style={[inputTypography.body, styles.input, { backgroundColor: colors.fill, color: colors.text }]}
             />
             <Text style={[typography.footnote, styles.label, { color: colors.text3 }]}>{`${t('邀请成员')} · ${invited.length}`}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.members} keyboardShouldPersistTaps="handled">
@@ -225,7 +224,7 @@ const styles = StyleSheet.create({
   body: { paddingBottom: spacing.lg, gap: spacing.md },
   action: { fontWeight: '600' },
   topic: { marginHorizontal: spacing.page, textAlign: 'center' },
-  input: { marginHorizontal: spacing.page, height: 44, paddingHorizontal: spacing.md, borderRadius: radius.block },
+  field: { marginHorizontal: spacing.page },
   label: { marginHorizontal: spacing.page, marginTop: spacing.xs },
   members: { gap: spacing.md, paddingHorizontal: spacing.page },
   member: { width: MEMBER_SIZE + spacing.sm, alignItems: 'center', gap: spacing.xs },

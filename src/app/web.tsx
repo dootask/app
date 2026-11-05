@@ -21,6 +21,7 @@ import { canOpenInBrowser, isPageTitle, useWebPageLabels } from '../bridge/modul
 import { createTarget, getPageWebViewState, patchWebView, setPageUrl } from '../bridge/modules/webview/state';
 import { KeyboardInset } from '../native/KeyboardInset';
 import { SwipeBack } from '../native/SwipeBack';
+import { useCloseSelf } from '../ui/useCloseSelf';
 
 function pageBoolean(value: unknown, fallback: boolean): boolean {
   if (typeof value === 'boolean') return value;
@@ -38,6 +39,7 @@ function pageBoolean(value: unknown, fallback: boolean): boolean {
 export default function WebPage() {
   const { pageName } = useLocalSearchParams<{ pageName: string }>();
   const navigation = useNavigation();
+  const closeSelf = useCloseSelf();
   const isFocused = useIsFocused();
   const ref = useRef<BridgeWebViewHandle>(null);
   const activeRef = useRef(false);
@@ -82,8 +84,8 @@ export default function WebPage() {
   const closePage = useCallback(() => {
     if (closingRef.current || !navigation.canGoBack()) return;
     closingRef.current = true;
-    navigation.goBack();
-  }, [navigation]);
+    closeSelf();
+  }, [navigation, closeSelf]);
 
   const onSwipeClose = useCallback(() => {
     // 只约束当前手势；桥 closePage(pageName) 仍可按名称关闭被覆盖的页面。

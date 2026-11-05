@@ -76,7 +76,7 @@ export type MsgBody =
   | { kind: 'file'; name: string; ext: string; size: number }
   | { kind: 'record'; url: string; duration: number; text: string }
   | { kind: 'location'; title: string; address: string; lng: number; lat: number }
-  | { kind: 'meeting'; name: string; ended: boolean }
+  | { kind: 'meeting'; name: string; ended: boolean; creatorId: number; meetingId: string }
   | { kind: 'vote'; blocks: Block[]; multiple: boolean; anonymous: boolean; options: { id: string | number; text: string; voters: number[]; count: number; percent: number }[]; voted: boolean; active: boolean; own: boolean }
   | { kind: 'wordChain'; blocks: Block[]; creatorId: number; example: string; entries: string[] }
   | { kind: 'mergeForward'; title: string; lines: { userid: number; text: string }[]; count: number }

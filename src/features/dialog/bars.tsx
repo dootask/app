@@ -26,7 +26,9 @@ export const TODO_MORPH = LinearTransition.duration(180);
 
 /** 快捷胶囊条：胶囊高度与整条高度（含上边距） */
 const QUICK_CHIP = 32;
-const QUICK_HEIGHT = QUICK_CHIP + spacing.sm;
+/** 胶囊上方 8、下方再离输入框 2 */
+const QUICK_GAP_BOTTOM = 2;
+const QUICK_HEIGHT = QUICK_CHIP + spacing.sm + QUICK_GAP_BOTTOM;
 
 const FILTER_LABELS: Record<MsgFilter, string> = { '': '消息', tag: '标注', todo: '待办', image: '图片', file: '文件', link: '链接' };
 /** 关联了项目 / 任务 / OKR 的群，类型条末尾可直接打开 */
@@ -394,7 +396,7 @@ const styles = StyleSheet.create({
   types: { flexDirection: 'row', gap: spacing.xs, paddingHorizontal: spacing.page, paddingBottom: spacing.sm },
   type: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, height: 28, paddingHorizontal: spacing.md, borderRadius: radius.pill },
   quickWrap: { overflow: 'hidden', justifyContent: 'flex-end' },
-  quicks: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.sm },
+  quicks: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: QUICK_GAP_BOTTOM },
   quick: { height: QUICK_CHIP, paddingHorizontal: spacing.md, borderRadius: radius.pill, justifyContent: 'center' },
   list: { maxHeight: LIST_MAX_HEIGHT, overflow: 'hidden' },
   sheetBody: { gap: spacing.sm },

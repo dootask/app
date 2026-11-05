@@ -77,7 +77,7 @@ export function BotSettingsScreen({ dialogId }: { dialogId: number }) {
   if (!loaded) {
     return (
       <View style={[styles.page, { backgroundColor: colors.surface }]}>
-        <PageHeader title={t('机器人设置')} colors={colors} onBack={() => router.back()} />
+        <PageHeader title={t('机器人设置')} divider={false} colors={colors} onBack={() => router.back()} />
         {error
           ? <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>
           : <ActivityIndicator style={styles.placeholder} color={colors.text3} />}
@@ -124,6 +124,7 @@ export function BotSettingsScreen({ dialogId }: { dialogId: number }) {
     <View style={[styles.page, { backgroundColor: colors.surface }]}>
       <PageHeader
         title={t('机器人设置')}
+        divider={false}
         colors={colors}
         onBack={() => router.back()}
         right={(

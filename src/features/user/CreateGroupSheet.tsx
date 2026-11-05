@@ -1,14 +1,15 @@
 import { Camera, Plus, X } from 'lucide-react-native';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
 import { UserAvatar } from '../../ui/Avatar';
 import { BottomSheet } from '../../ui/BottomSheet';
+import { FilledInput } from '../../ui/FilledInput';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
-import { type Colors, inputTypography, pressed, radius, spacing, typography } from '../../ui/tokens';
+import { type Colors, pressed, spacing, typography } from '../../ui/tokens';
 import type { Candidate } from '../dialog/info/api';
 import { pickAvatar } from '../dialog/info/pickAvatar';
 import { userApi } from './api';
@@ -90,13 +91,12 @@ export function CreateGroupSheet({ initial, colors, onClose }: { initial: Candid
                 </View>
               )}
           </Pressable>
-          <TextInput
+          <FilledInput
             value={name}
             onChangeText={setName}
             placeholder={t('群名称（选填）')}
-            placeholderTextColor={colors.text4}
             returnKeyType="done"
-            style={[inputTypography.body, styles.input, { backgroundColor: colors.fill, color: colors.text }]}
+            style={styles.input}
           />
         </View>
         <Text style={[typography.footnote, styles.label, { color: colors.text3 }]}>{`${t('群成员')} · ${selected.length + 1}`}</Text>
@@ -128,7 +128,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.page },
   avatar: { width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: AVATAR_SIZE / 2 },
   avatarEmpty: { alignItems: 'center', justifyContent: 'center' },
-  input: { flex: 1, height: 44, paddingHorizontal: spacing.md, borderRadius: radius.block },
+  input: { flex: 1 },
   label: { marginHorizontal: spacing.page, marginTop: spacing.xs },
   members: { gap: spacing.md, paddingHorizontal: spacing.page },
   member: { width: MEMBER_SIZE + spacing.sm, alignItems: 'center', gap: spacing.xs },

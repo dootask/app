@@ -59,9 +59,10 @@ export default function RootLayout() {
             name="media-preview"
             options={{ presentation: 'transparentModal', animation: 'fade', gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } }}
           />
-          {/* 网页的「创建群组」「发起会议」：只有底部弹窗，下面露出网页（不盖 WebView）；弹窗自己滑入、处理返回 */}
+          {/* 网页的「创建群组」「发起会议」「加入会议」：只有底部弹窗，下面露出网页（不盖 WebView）；弹窗自己滑入、处理返回 */}
           <Stack.Screen name="group-create" options={SHEET_PAGE} />
           <Stack.Screen name="meeting-create" options={SHEET_PAGE} />
+          <Stack.Screen name="meeting-join" options={SHEET_PAGE} />
         </Stack>
         <InputModalHost />
         <ToastHost />

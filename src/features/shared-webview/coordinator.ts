@@ -48,6 +48,7 @@ const NATIVE_PAGES: Record<string, string> = {
   userProfile: '/user-profile',
   groupCreate: '/group-create',
   meetingCreate: '/meeting-create',
+  meetingJoin: '/meeting-join',
 };
 
 /** 判断栈里的页面是否就是要打开的那一页的参数键，各页按自己的主键比对 */

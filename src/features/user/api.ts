@@ -112,6 +112,8 @@ export const userApi = {
   basics: (userids: number[]) => shellRequest<Candidate[]>('user.basics', { userids }),
   /** 新会议（不在会话里发起），进入会议后 resolve */
   meetingStart: ({ name, userids, tracks }: MeetingStart) => shellRequest('user.meetingStart', { name, userids, tracks }),
+  /** 按会议频道 ID 加入，进入会议后 resolve */
+  meetingJoin: ({ meetingId, tracks }: MeetingStart) => shellRequest('user.meetingJoin', { meetingid: meetingId, tracks }),
   /** 打开与其的单聊 */
   chat: (userid: number) => shellRequest('dialog.openUser', { userid }),
 };
