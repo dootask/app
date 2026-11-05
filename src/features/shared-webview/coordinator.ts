@@ -45,16 +45,20 @@ const NATIVE_PAGES: Record<string, string> = {
   dialog: '/dialog',
   task: '/task',
   taskAdd: '/task-add',
+  userProfile: '/user-profile',
+  groupCreate: '/group-create',
+  meetingCreate: '/meeting-create',
 };
 
 /** 判断栈里的页面是否就是要打开的那一页的参数键，各页按自己的主键比对 */
 const SAME_PAGE_KEYS: Record<string, string> = {
   dialog: 'dialogId',
   task: 'taskId',
+  userProfile: 'userid',
 };
 
 /** 只从原生页里打开的下级页（如会话信息页），退回网页时与所属的原生页一起弹出 */
-const NATIVE_SUB_PAGES = ['/dialog-info', '/dialog-members', '/user-profile', '/user-tags', '/user-groups', '/user-works', '/bot-settings', '/dialog-search', '/dialog-media', '/dialog-report', '/dialog-merge', '/dialog-long', '/dialog-math'];
+const NATIVE_SUB_PAGES = ['/dialog-info', '/dialog-members', '/user-tags', '/user-groups', '/user-works', '/bot-settings', '/dialog-search', '/dialog-media', '/dialog-report', '/dialog-merge', '/dialog-long', '/dialog-math'];
 
 /** 栈里的路由名是否为网页打开的原生页或其下级页 */
 export function isWebOpenedPage(routeName: string): boolean {

@@ -14,6 +14,9 @@ import { SharedWebViewParkHost } from '../features/shared-webview/ParkHost';
 import { useDeviceOrientation, useWindowState } from '../native';
 import { InputModalHost } from '../ui/InputModal';
 
+/** 只有底部弹窗的页：透明盖在网页上，弹窗自己滑入、处理返回 */
+const SHEET_PAGE = { presentation: 'transparentModal', animation: 'none', gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } } as const;
+
 export default function RootLayout() {
   useBridgeRuntime();
   useDeviceOrientation();
@@ -56,6 +59,9 @@ export default function RootLayout() {
             name="media-preview"
             options={{ presentation: 'transparentModal', animation: 'fade', gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } }}
           />
+          {/* 网页的「创建群组」「发起会议」：只有底部弹窗，下面露出网页（不盖 WebView）；弹窗自己滑入、处理返回 */}
+          <Stack.Screen name="group-create" options={SHEET_PAGE} />
+          <Stack.Screen name="meeting-create" options={SHEET_PAGE} />
         </Stack>
         <InputModalHost />
         <ToastHost />

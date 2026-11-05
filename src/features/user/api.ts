@@ -1,4 +1,6 @@
 import { shellRequest } from '../shared-webview/shellRpc';
+import type { Candidate } from '../dialog/info/api';
+import type { MeetingStart } from '../dialog/MeetingSheet';
 
 /**
  * 用户资料页、标签页、共同群组页向网页取数与操作（网页端 utils/sharedWebViewUser.js，协议见 docs/chat-rewrite/bridge.md）
@@ -94,12 +96,16 @@ export const userApi = {
   workProjects: (userid: number, page: number) => shellRequest<Page<WorkProject>>('user.workProjects', { userid, page }),
   workTasks: (userid: number, done: boolean, owner: WorkOwner, page: number) =>
     shellRequest<Page<WorkTask>>('user.workTasks', { userid, done, owner, page }),
-  /** 打开项目（网页页面），原生页要退出才看得到 */
+  /** 打开项目（网页页面，叠一层打开；去不了叠层时 leave 为真，要退出原生页） */
   openProject: (projectId: number) => shellRequest<{ leave: boolean }>('user.openProject', { projectId }),
   openDialog: (dialogId: number) => shellRequest('user.openDialog', { dialogId }),
   /** 建群（自己总在群里），返回新会话 ID；带头像时上传要更久 */
   createGroup: (group: { userids: number[]; name: string; image64?: string }) =>
     shellRequest<{ dialogId: number; msg?: string }>('user.createGroup', group, group.image64 ? 60000 : undefined),
+  /** 一组用户的基本信息（网页的「创建群组」带来的预选成员），取不到的不返回 */
+  basics: (userids: number[]) => shellRequest<Candidate[]>('user.basics', { userids }),
+  /** 新会议（不在会话里发起），进入会议后 resolve */
+  meetingStart: ({ name, userids, tracks }: MeetingStart) => shellRequest('user.meetingStart', { name, userids, tracks }),
   /** 打开与其的单聊 */
   chat: (userid: number) => shellRequest('dialog.openUser', { userid }),
 };

@@ -59,7 +59,7 @@ export function UserProfileScreen({ userid }: { userid: number }) {
     return (
       <View style={[styles.page, { backgroundColor: colors.bg }]}>
         {/* 与加载后的导航栏同为隐藏标题，否则资料到了以后名字会先显示再淡出 */}
-        <PageHeader title="" titleHidden colors={colors} onBack={() => router.back()} />
+        <PageHeader title="" titleHidden divider={false} colors={colors} onBack={() => router.back()} />
         {error
           ? <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>
           : <ActivityIndicator style={styles.placeholder} color={colors.text3} />}
@@ -91,7 +91,7 @@ export function UserProfileScreen({ userid }: { userid: number }) {
 
   return (
     <View style={[styles.page, { backgroundColor: colors.surface }]}>
-      <PageHeader title={profile.nickname} titleHidden={!nameCovered} colors={colors} onBack={() => router.back()} />
+      <PageHeader title={profile.nickname} titleHidden={!nameCovered} divider={false} colors={colors} onBack={() => router.back()} />
       <ScrollView
         scrollEventThrottle={16}
         onScroll={(event) => setNameCovered(nameBottom > 0 && event.nativeEvent.contentOffset.y >= heroTop + nameBottom)}

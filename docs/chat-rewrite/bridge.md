@@ -361,7 +361,9 @@
 | `user.workTasks` | `{userid, done, owner, page}` | `{list, hasMore}`，项为 `{id, name, complete, flowName, flowStatus, flowColor, owner, project, end, overdue}` |
 | `user.openProject` | `{projectId}` | `{leave: false}`：项目页叠一层 H5 打开 |
 | `user.openDialog` | `{dialogId}` | 打开会话，原生再开一层会话页 |
-| `user.createGroup` | `{userids, name?, image64?}` | `{dialogId, msg}`：直接建群（自己总在群里，头像为带前缀的 base64，带头像时超时放宽到 60s），原生随后用 `user.openDialog` 打开 |
+| `user.createGroup` | `{userids, name?, image64?}` | `{dialogId, msg}`：直接建群（自己总在群里，头像为带前缀的 base64，带头像时超时放宽到 60s），原生在建群弹窗滑出后用 `user.openDialog` 打开 |
+| `user.basics` | `{userids}` | `[{userid, nickname, userimg, bot}]`：一组用户的基本信息（没缓存的向服务器取），取不到的不返回；网页「创建群组」预选的成员、「发起会议」默认邀请的人用 |
+| `user.meetingStart` | `{name, userids, tracks}` | `true`：网页「发起会议」开的原生新会议弹窗点开始，参数同 `dialog.meetingStart`，不需要会话 |
 
 ## 机器人（bot.*）
 
@@ -400,6 +402,16 @@
 
 会话页路由参数 `{dialogId, msgId}`：`msgId` 为要定位的消息（搜索结果、消息链接、推送），没有时为 0。
 任务页路由参数 `{taskId}`：可为子任务 id，原生页经 `task.watch` 换成主任务并定位到该子任务。
+
+同样条件下（竖屏、`nativePages` 含对应名称）网页其他入口也改开原生页：
+| 网页入口 | 原生页 | 参数 |
+|---|---|---|
+| 「添加任务」（项目页、日历、加号菜单等） | `taskAdd` → `/task-add` | `{preset}` |
+| 点头像、通讯录长按「查看详情」（`openUser` 事件，网页资料弹窗 `UserDetail`） | `userProfile` → `/user-profile` | `{userid}` |
+| 「创建群组」（加号菜单、应用页、通讯录长按、网页资料弹窗；`createGroup` 事件） | `groupCreate` → `/group-create` | `{userids}`：预选成员，逗号分隔，不含自己；原生用 `user.basics` 取资料 |
+| 「新会议」（加号菜单、应用页、通讯录长按「发起会议」；不在会话里发起的才改） | `meetingCreate` → `/meeting-create` | `{self, userids}`：自己与默认邀请的人（逗号分隔，不含自己）；开始走 `user.meetingStart` |
+
+`/group-create`、`/meeting-create` 是透明页，只有底部弹窗，下面露出网页，不盖 WebView。
 
 ## 原生页盖住时 WebView 冻结
 

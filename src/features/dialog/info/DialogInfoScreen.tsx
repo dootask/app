@@ -133,8 +133,7 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
   return (
     <View style={[styles.page, { backgroundColor: colors.surface }]}>
       <PageHeader title={t(group ? '群组设置' : '聊天资料')} divider={false} colors={colors} onBack={() => router.back()} />
-      {/* 顶部与资料块之间隔一条底色带（同举报页分组顶部的带） */}
-      <ScrollView contentContainerStyle={[styles.content, { borderTopColor: colors.bg, paddingBottom: insets.bottom + spacing.xxl }]}>
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl }}>
         {group ? (
           <View style={styles.profile}>
             <Pressable
@@ -422,7 +421,6 @@ function RenameSheet({ name, colors, onSubmit, onClose }: {
 const styles = StyleSheet.create({
   anonInput: { minHeight: 120, maxHeight: 200, borderRadius: radius.block, padding: spacing.md },
   page: { flex: 1 },
-  content: { borderTopWidth: spacing.sm },
   placeholder: { marginTop: spacing.xxl * 2, textAlign: 'center' },
   profile: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingHorizontal: spacing.page, paddingVertical: spacing.xl },
   profileTexts: { flex: 1, gap: spacing.xs },

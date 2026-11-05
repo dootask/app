@@ -91,7 +91,7 @@ export function DialogReportScreen({ dialogId }: { dialogId: number }) {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl }}
       >
-        <ListSection title={t('请选择举报类型')} hint colors={colors}>
+        <ListSection title={t('请选择举报类型')} hint first colors={colors}>
           {TYPES.map((item) => (
             <ListRow
               key={item.id}

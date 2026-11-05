@@ -9,9 +9,11 @@ import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
 import { type Colors, inputTypography, pressed, radius, spacing, typography } from '../../ui/tokens';
 import type { WebMember, WebUser } from './message/types';
+import { USER_PICKER_TEXTS, UserPicker } from '../user/UserPicker';
 import { MemberPicker } from './TodoSetSheet';
 
 export const MEETING_SHEET_TEXTS = [
+  ...USER_PICKER_TEXTS,
   '新会议', '加入会议', '开始', '加入', '会议主题（选填）', '邀请成员', '麦克风', '摄像头', '已开启', '已关闭', '最多邀请(*)人', '添加', '会议频道ID', '请输入会议频道ID',
 ] as const;
 
@@ -29,15 +31,18 @@ export interface MeetingStart {
 }
 
 /**
- * 新会议 / 加入会议：主题、邀请成员（默认会话里的人）、麦克风与摄像头，填好后直接进会议
+ * 新会议 / 加入会议：主题、邀请成员、麦克风与摄像头，填好后直接进会议
+ * 会话里（有 loadMembers）默认邀请会话里的人、从会话成员里选；不在会话里（通讯录等）默认邀请 invite，从全部用户里选
  * join 时只选麦克风与摄像头；byId 时（快捷菜单「加入会议」）先填会议频道 ID
  */
-export function MeetingSheet({ join, userId, users, loadMembers, colors, onStart, onClose }: {
+export function MeetingSheet({ join, userId, users, loadMembers, invite, colors, onStart, onClose }: {
   /** 加入会议：点会议消息时为会议主题，byId 为按频道 ID 加入 */
   join?: { name: string } | 'byId';
   userId: number;
   users: Record<number, WebUser>;
-  loadMembers: () => Promise<WebMember[]>;
+  loadMembers?: () => Promise<WebMember[]>;
+  /** 没有 loadMembers 时默认邀请的人（含自己，信息在 users 里） */
+  invite?: number[];
   colors: Colors;
   /** 进入会议后 resolve 再关闭；失败时 reject 错误 */
   onStart: (start: MeetingStart) => Promise<unknown>;
@@ -45,7 +50,9 @@ export function MeetingSheet({ join, userId, users, loadMembers, colors, onStart
 }) {
   const [name, setName] = useState('');
   const [meetingId, setMeetingId] = useState('');
-  const [invited, setInvited] = useState<number[]>([userId]);
+  const [invited, setInvited] = useState<number[]>(() => (invite?.includes(userId) ? invite : [userId, ...(invite ?? [])]));
+  // 从全部用户里选到的人（users 里没有）
+  const [picked, setPicked] = useState<Record<number, WebUser>>({});
   const [members, setMembers] = useState<WebMember[] | null>(null);
   const [membersFailed, setMembersFailed] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -57,7 +64,7 @@ export function MeetingSheet({ join, userId, users, loadMembers, colors, onStart
   const touched = useRef(false);
   const loadRef = useRef(loadMembers);
   useEffect(() => {
-    if (join) return;
+    if (join || !loadRef.current) return;
     loadRef.current().then((list) => {
       const humans = list.filter((member) => !member.bot);
       setMembers(humans);
@@ -65,7 +72,7 @@ export function MeetingSheet({ join, userId, users, loadMembers, colors, onStart
     }).catch(() => setMembersFailed(true));
   }, [join, userId]);
 
-  const userOf = (userid: number): WebUser | undefined => users[userid] ?? members?.find((member) => member.userid === userid);
+  const userOf = (userid: number): WebUser | undefined => users[userid] ?? picked[userid] ?? members?.find((member) => member.userid === userid);
   const toggle = (userid: number) => {
     if (userid === userId) return;
     touched.current = true;
@@ -92,6 +99,20 @@ export function MeetingSheet({ join, userId, users, loadMembers, colors, onStart
     });
   };
 
+  if (picking && !loadMembers) {
+    return (
+      <UserPicker
+        selected={invited}
+        humans
+        colors={colors}
+        onToggle={(user) => {
+          setPicked((current) => ({ ...current, [user.userid]: user }));
+          toggle(user.userid);
+        }}
+        onBack={() => setPicking(false)}
+      />
+    );
+  }
   if (picking) {
     return (
       <MemberPicker

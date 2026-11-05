@@ -14,13 +14,16 @@ const ICON_INSET = 22 + spacing.md;
  * icons：组内的行带左侧图标（决定分隔线内缩）
  * hint：标题是表单的填写提示（如「请选择举报类型」），用灰色小字，不当分组标题加粗
  */
-export function ListSection({ title, footer, icons, hint, colors, children }: {
-  title?: string; footer?: string; icons?: boolean; hint?: boolean; colors: Colors; children: ReactNode;
+export function ListSection({ title, footer, icons, hint, first, colors, children }: {
+  title?: string; footer?: string; icons?: boolean; hint?: boolean;
+  /** 页面第一组：紧贴标题栏，不要顶部的底色带 */
+  first?: boolean;
+  colors: Colors; children: ReactNode;
 }) {
   const rows = Children.toArray(children);
   if (rows.length === 0) return null;
   return (
-    <View style={[styles.section, { borderTopColor: colors.bg, backgroundColor: colors.surface }]}>
+    <View style={[styles.section, first && styles.first, { borderTopColor: colors.bg, backgroundColor: colors.surface }]}>
       {!!title && (
         <Text style={hint ? [typography.footnote, styles.sectionHint, { color: colors.text3 }] : [styles.sectionTitle, { color: colors.text }]} numberOfLines={1}>
           {title}
@@ -88,6 +91,7 @@ export function ListRow({ icon, label, detail, value, trailing, chevron, switchV
 
 const styles = StyleSheet.create({
   section: { borderTopWidth: spacing.sm, paddingVertical: spacing.xs },
+  first: { borderTopWidth: 0 },
   band: { height: spacing.sm, marginVertical: spacing.xs },
   sectionHint: { marginHorizontal: spacing.page, marginTop: spacing.sm, marginBottom: spacing.xs },
   sectionTitle: { marginHorizontal: spacing.page, marginTop: spacing.sm, marginBottom: spacing.xs, fontSize: 16, lineHeight: 22, fontWeight: '700' },
