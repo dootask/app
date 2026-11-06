@@ -16,7 +16,7 @@ npm run check                # 在本目录执行：tsc + lint
   - `EXPO_PUBLIC_WEB_URL`（WebView 加载的前端地址）：命令行传入 → 按 `VSCODE_PROXY_URI` 模板推导 → `http://<本机局域网 IP>:<APP_PORT>`。由 Metro 内联到 JS，改后重启即可，不需要重新编译原生包。
   - 手动指定示例：`EXPO_PACKAGER_PROXY_URL=https://metro.example.com EXPO_PUBLIC_WEB_URL=https://web.example.com ./cmd expo dev`
 - 单独在本目录 `npm start` 时不做推导，可按 `.env.example` 写 `.env.local`。
-- 版本号取自主仓库 `package.json` 的 `version` / `codeVerson`；独立克隆时取本仓库的 `version.json`。
+- 版本号优先取本仓库的 `version.json`（主仓库 `./cmd expo build` 与内置前端 `assets/web/` 一起生成，都不进 git），没有时回退主仓库 `package.json` 的 `version` / `codeVerson`。
 
 ## Mac 构建机（只构建，不在上面改代码）
 

@@ -40,9 +40,6 @@ yarn-error.*
 /ios
 /android
 
-# 内置前端构建产物，仅保留占位入口
-# index.html 已追踪，构建会覆盖；提交前须恢复占位内容，不使用 assume-unchanged。
-/assets/web/*
-!/assets/web/index.html
-
-# version.json 已追踪，保留独立克隆时的版本回退；构建验证后恢复原内容。
+# 主仓库 ./cmd expo build 生成：内置前端与对应版本号（没有时插件写占位入口、版本号回退主仓库 package.json）
+/assets/web/
+/version.json

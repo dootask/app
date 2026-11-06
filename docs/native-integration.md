@@ -112,7 +112,7 @@
 
 - `start(port)` 在原生监听就绪后 resolve `{port}`；`stop()`、`isRunning()` 均为 Promise。JS 首次失败后再重试三次，间隔一秒；成功后永久写入 `appWebServerPort=22223`。AppState active 时检查服务并按需重启。
 - 旧插件为 iOS GCDWebServer、Android NanoHTTPD。本实现用系统 Network.framework / ServerSocket，避免额外原生依赖。仅监听 127.0.0.1，JS origin 始终为 `http://localhost:22223`。业务路由回退 index.html，缺失的带扩展名静态资源返回 404；支持 GET/HEAD、常见 MIME、64 KiB 流式读取和并发。iOS 支持单段 Range；Android 未压缩 asset 支持 Range，压缩 asset 用 HTTP/1.1 chunked 传输并忽略 Range（返回完整 200）。
-- iOS 资源是 Bundle 中的 `web/` folder reference；Android 是 `app/src/main/assets/web/`。`assets/web/` 缺失时插件只警告并跳过，运行时 start 会拒绝缺少 index.html 的资源目录。
+- iOS 资源是 Bundle 中的 `web/` folder reference；Android 是 `app/src/main/assets/web/`。`assets/web/` 由主仓库 `./cmd expo build` 生成、不进 git；没有 index.html 时插件写入占位入口（运行时 start 会拒绝缺少 index.html 的资源目录）。
 - Android 旧缓存是 SharedPreferences `eeuiCaches` 文件的 `eeuiCaches` JSON 字符串；iOS 是标准 UserDefaults `storage_caches` 字典，v2 条目解开 JSON `{"value": ...}`，兼容 v1 原值。旧过期字段都是绝对 Unix 秒，导入 `CacheEntry.expiredAt` 时乘 1000；0 表示永久，过期条目丢弃。`setCachesString` 的过期参数则是剩余秒数，不能直接传旧绝对时间。
 - 迁移不覆盖新缓存、不修改旧存储。数据全部导入成功后，用 `importCaches` 同步落盘 `__legacyCachesMigrated=1`；读取失败不标记。`appUniqueId` 使用旧壳/前端完全相同的字符表及长度规则。
 - 旧 iOS share 入口和 Android WelcomeActivity 先移除 `dootask://` 再传递 `__handleLink`。新 Hook 同样只移除 scheme，保留路径、query、hash 和原编码，例如 `dootask:///manage/project?code=x#join` → `/manage/project?code=x#join`。
