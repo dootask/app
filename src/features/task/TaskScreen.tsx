@@ -395,7 +395,7 @@ function TaskDetail({ task, session, colors }: { task: WebTask; session: TaskSes
           sourceOption={false}
           colors={colors}
           loadTargets={taskApi.sendTargets}
-          onSubmit={({ targets, message }) => taskApi.send(task.id, targets, message).then((res) => {
+          onSubmit={({ targets, message, aiNew, aiUserids }) => taskApi.send(task.id, { targets, message, aiNew, aiUserids }).then((res) => {
             toastMsg(res);
             actions.closeSheet();
           })}

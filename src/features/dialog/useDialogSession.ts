@@ -224,6 +224,8 @@ export interface ForwardTarget {
   /** 群类型，单聊为空 */
   group: string;
   bot: boolean;
+  /** AI 机器人单聊（可开启新会话） */
+  ai: boolean;
 }
 
 /**
@@ -660,11 +662,11 @@ export function useDialogSession(dialogId: number, thread = 0) {
   );
   const hideTranslation = useCallback((id: number) => shellRequest('msg.translate', { session, id, hide: true }), [session]);
   const forwardTargets = useCallback(
-    (key: string) => shellRequest<{ targets: ForwardTarget[]; showSource: boolean }>('forward.targets', { key }),
+    (key: string) => shellRequest<{ targets: ForwardTarget[]; showSource: boolean; aiNew: boolean }>('forward.targets', { key }),
     [],
   );
   const forward = useCallback(
-    (ids: number[], options: { merge: boolean; targets: string[]; showSource: boolean; message: string }) => (
+    (ids: number[], options: { merge: boolean; targets: string[]; showSource: boolean; message: string; aiNew?: boolean; aiUserids: number[] }) => (
       shellRequest<{ msg: string }>('msg.forward', { session, ids, ...options })
     ),
     [session],

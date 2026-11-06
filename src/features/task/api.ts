@@ -282,9 +282,9 @@ export const taskApi = {
   /** 解除关联任务 */
   removeRelated: (id: number, relatedId: number) => shellRequest<boolean>('task.removeRelated', { id, relatedId }),
   /** 发送任务可选的会话（同转发） */
-  sendTargets: (key: string) => shellRequest<{ targets: ForwardTarget[]; showSource: boolean }>('forward.targets', { key }),
-  /** 发送任务到会话，targets 为 sendTargets 给的 id */
-  send: (id: number, targets: string[], message: string) => shellRequest<Msg>('task.send', { id, targets, message }),
+  sendTargets: (key: string) => shellRequest<{ targets: ForwardTarget[]; showSource: boolean; aiNew: boolean }>('forward.targets', { key }),
+  /** 发送任务到会话，targets 为 sendTargets 给的 id；aiNew、aiUserids 为发给 AI 前开启新会话 */
+  send: (id: number, options: { targets: string[]; message: string; aiNew?: boolean; aiUserids: number[] }) => shellRequest<Msg>('task.send', { id, ...options }),
   /** 目标项目的工作流状态，没有工作流时为空 */
   moveFlow: (id: number, projectId: number) => shellRequest<FlowItem[]>('task.moveFlow', { id, projectId }),
   move: (id: number, params: MoveParams) => shellRequest<Msg>('task.move', { id, ...params }),
