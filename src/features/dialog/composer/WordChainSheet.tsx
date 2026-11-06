@@ -1,8 +1,9 @@
 import { Plus } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
+import { showDialog } from '../../../ui/Dialog';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
@@ -80,10 +81,10 @@ export function WordChainSheet({ msgId, userId, creatorName, colors, load, onSen
       send(close);
       return;
     }
-    Alert.alert(t('重复内容将不再计入接龙结果'), undefined, [
+    showDialog({ title: t('重复内容将不再计入接龙结果'), buttons: [
       { text: t('返回编辑'), style: 'cancel' },
       { text: t('继续发送'), onPress: () => send(close) },
-    ], { cancelable: true });
+    ] });
   };
 
   return (

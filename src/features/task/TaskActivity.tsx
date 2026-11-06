@@ -11,7 +11,7 @@ import { BODY_TEXTS, isMediaBody, isStickerBody, MediaBody, MessageBody, Sticker
 import { bubbleTones } from '../dialog/message/MessageRow';
 import type { WebUser } from '../dialog/message/types';
 import { taskApi, type LogChange, type Page, type TaskHandoff, type TaskLog, type TaskMessage } from './api';
-import { confirmAlert } from './confirm';
+import { confirmDialog } from '../../ui/Dialog';
 import { useOpenDiscussion } from './TaskDiscussBar';
 import { SectionTitle, sectionFrame } from './TaskSection';
 import { toastError, toastMsg } from './useTaskStatusMenu';
@@ -447,7 +447,7 @@ function LogList({ task, refreshKey, active, language, colors, onSubtask }: {
   const paged = usePaged<TaskLog, Page<TaskLog>>(task, refreshKey, active, (_loaded, page) => taskApi.logs(task.id, page));
 
   const reset = (log: TaskLog) => {
-    confirmAlert({ title: t('温馨提示'), message: t('确定重置为【(*)】吗？', log.resetTo), okText: t('重置') })
+    confirmDialog({ title: t('温馨提示'), message: t('确定重置为【(*)】吗？', log.resetTo), okText: t('重置') })
       .then(() => taskApi.resetFromLog(log.id))
       .then(toastMsg)
       .catch((error: unknown) => error instanceof Error && error.message && toastError(error));

@@ -1,7 +1,7 @@
 import { getLocales } from 'expo-localization';
 import { router } from 'expo-router';
-import { Alert } from 'react-native';
 
+import { showDialog } from '../../ui/Dialog';
 import { getAllPages, getPage, type PageHandle } from '../../bridge/pages';
 import { bridgeStore } from '../../bridge/store';
 import { meetingEvent } from './events';
@@ -43,7 +43,7 @@ export function startMeeting(page: PageHandle, value: unknown) {
   try { params = parseMeetingParams(value); }
   catch {
     page.invokeWindow('__onMeetingEvent', meetingEvent('error', stringValue(objectValue(value).uuid) || '0'));
-    Alert.alert(strings.meeting, strings.failed, [{ text: strings.ok }]);
+    showDialog({ title: strings.meeting, message: strings.failed, buttons: [{ text: strings.ok }] });
     return;
   }
   const active = activeMeeting();
@@ -55,7 +55,7 @@ export function startMeeting(page: PageHandle, value: unknown) {
       }
     } else {
       page.invokeWindow('__onMeetingEvent', meetingEvent('error', params.uuid));
-      Alert.alert(strings.meeting, strings.busy, [{ text: strings.ok }]);
+      showDialog({ title: strings.meeting, message: strings.busy, buttons: [{ text: strings.ok }] });
     }
     return;
   }

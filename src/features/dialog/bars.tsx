@@ -1,9 +1,10 @@
 import { AlarmClock, ChevronRight, CircleCheck, ListTodo, X } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition, useAnimatedStyle, ZoomIn } from 'react-native-reanimated';
 
 import { useChatInputProgress } from '../../../packages/chat-ui/src';
+import { showDialog } from '../../ui/Dialog';
 import { UserAvatar } from '../../ui/Avatar';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
@@ -66,10 +67,10 @@ export function DialogBars({ dialog, users, filter, colors, onFilter, onOpenLink
           </Text>
           <Pressable
             hitSlop={12}
-            onPress={() => Alert.alert(t('你确定取消置顶吗？'), pinner ? t('由(*)置顶', pinner) : undefined, [
+            onPress={() => showDialog({ title: t('你确定取消置顶吗？'), message: pinner ? t('由(*)置顶', pinner) : undefined, buttons: [
               { text: t('取消'), style: 'cancel' },
               { text: t('确定'), onPress: () => onCancelTop(top.id) },
-            ])}
+            ] })}
             style={({ pressed: down }) => down && styles.pressed}
           >
             <Icon icon={X} color={colors.text3} size={16} />
@@ -242,7 +243,7 @@ export function useTodoDone(onDone: (id: number) => Promise<unknown>) {
       setArmed(null);
       setDoing((list) => [...list, id]);
       onDone(id).catch((error: unknown) => {
-        Alert.alert((error instanceof Error && error.message) || t('加载失败'));
+        showDialog({ title: (error instanceof Error && error.message) || t('加载失败') });
       }).finally(() => setDoing((list) => list.filter((item) => item !== id)));
     },
   };

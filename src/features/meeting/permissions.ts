@@ -1,6 +1,7 @@
 import { Camera } from 'expo-camera';
-import { Alert, Linking, PermissionsAndroid, Platform } from 'react-native';
+import { Linking, PermissionsAndroid, Platform } from 'react-native';
 
+import { showDialog } from '../../ui/Dialog';
 import type { MeetingStrings } from './strings';
 
 export class MeetingPermissionDenied extends Error {}
@@ -21,8 +22,8 @@ export async function requestBluetoothPermission() {
 }
 
 export function showMeetingPermissionAlert(strings: MeetingStrings) {
-  Alert.alert(strings.permissionTitle, strings.permissionMessage, [
+  showDialog({ title: strings.permissionTitle, message: strings.permissionMessage, buttons: [
     { text: strings.cancel, style: 'cancel' },
     { text: strings.settings, onPress: () => { void Linking.openSettings().catch(() => {}); } },
-  ]);
+  ] });
 }

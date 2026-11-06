@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import { Pencil, ThumbsUp, Trash2 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
+import { showDialog } from '../../ui/Dialog';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t, useTranslations } from '../../ui/i18n';
@@ -67,10 +68,10 @@ export function UserTagsScreen({ userid }: { userid: number }) {
     userApi.tagRecognize(userid, tag.id).then(apply).catch(failed).finally(() => setBusy((ids) => ids.filter((id) => id !== tag.id)));
   };
   const remove = (tag: UserTag) => {
-    Alert.alert(t('删除标签'), t('确定要删除该标签吗？'), [
+    showDialog({ title: t('删除标签'), message: t('确定要删除该标签吗？'), buttons: [
       { text: t('取消'), style: 'cancel' },
       { text: t('删除'), style: 'destructive', onPress: () => userApi.tagDelete(userid, tag.id).then(apply).catch(failed) },
-    ]);
+    ] });
   };
 
   return (

@@ -15,7 +15,8 @@ import { formatDay, formatTime } from '../dialog/parts';
 import { addForm, canSubmit, isAddDirty, plainHtml, plainText, submitTaskAdd, useAddForm, useContentPreview } from './addForm';
 import { ADD_PICKER_TEXTS, NAME_MAX, useAddPickers } from './AddPickers';
 import { taskApi } from './api';
-import { confirmAlert, toastFailure } from './confirm';
+import { confirmDialog } from '../../ui/Dialog';
+import { toastFailure } from './confirm';
 import { descriptionTone } from './TaskDescription';
 import { AvatarStack } from './TaskSection';
 
@@ -64,7 +65,7 @@ export function TaskQuickAdd({ colors, onClose }: { colors: Colors; onClose: () 
   }, []);
 
   const beforeClose = () => (isAddDirty(addForm.get())
-    ? confirmAlert({ title: t('确定要放弃新建任务吗？'), okText: t('放弃'), destructive: true })
+    ? confirmDialog({ title: t('确定要放弃新建任务吗？'), okText: t('放弃'), destructive: true })
     : Promise.resolve());
 
   const expand = () => {

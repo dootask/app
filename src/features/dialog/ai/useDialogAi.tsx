@@ -1,11 +1,11 @@
 import * as Haptics from 'expo-haptics';
 import { ClockFading, MessageCirclePlus } from 'lucide-react-native';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Alert } from 'react-native';
 
 import { measureInWindow } from '../../../../packages/chat-ui/src';
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { t } from '../../../ui/i18n';
+import { showDialog } from '../../../ui/Dialog';
 import { spacing, type Colors } from '../../../ui/tokens';
 import type { MenuItem, MenuRequest } from '../ActionMenu';
 import { IconButton, type ViewRef } from '../parts';
@@ -55,10 +55,10 @@ export function useDialogAi({ session, dialog, colors, openMenu, onReset }: {
 
   const actions = useMemo<AiActions>(() => ({
     stop: (msgId) => {
-      Alert.alert(t('确定要停止生成吗？'), undefined, [
+      showDialog({ title: t('确定要停止生成吗？'), buttons: [
         { text: t('取消'), style: 'cancel' },
         { text: t('停止'), style: 'destructive', onPress: () => api.cancel(msgId).catch(failed) },
-      ]);
+      ] });
     },
     resume: (msgId, confirmId, approved) => api.resume(msgId, confirmId, approved).catch(failed),
     dismissCard: (msgId, cardId) => api.cardAction(msgId, cardId, 'dismiss').catch(failed),

@@ -19,7 +19,7 @@ import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
 import { taskApi } from './api';
 import { ACTIVITY_TEXTS, currentActivityTab, TaskActivity, type ActivityTab } from './TaskActivity';
 import { ASSIGN_TEXTS, TaskAssignSheet } from './TaskAssignSheet';
-import { CONFIRM_TEXTS, submitTimes } from './confirm';
+import { submitTimes } from './confirm';
 import { DESCRIPTION_TEXTS, TaskDescription } from './TaskDescription';
 import { DISCUSS_BAR_HEIGHT, DISCUSS_TEXTS, TaskDiscussBar } from './TaskDiscussBar';
 import { CRUMB_SPACE, HEADER_TEXTS, heroPalette, SHEET_RADIUS, TaskCrumb, TaskHeaderBackground, TaskNav } from './TaskHeader';
@@ -39,7 +39,7 @@ const SEND_TEXTS = ['发送任务', '发送', ...FORWARD_TEXTS] as const;
 
 const TEXTS = [
   '任务详情', '任务不存在或已被删除', '更多', '确认计划时间领取任务', '描述', '附件', '子任务',
-  ...HEADER_TEXTS, ...HERO_TEXTS, ...NOTICE_TEXTS, ...DESCRIPTION_TEXTS, ...ACTION_TEXTS, ...MOVE_TEXTS, ...SEND_TEXTS, ...STATUS_MENU_TEXTS, ...CONFIRM_TEXTS, ...PROPS_TEXTS,
+  ...HEADER_TEXTS, ...HERO_TEXTS, ...NOTICE_TEXTS, ...DESCRIPTION_TEXTS, ...ACTION_TEXTS, ...MOVE_TEXTS, ...SEND_TEXTS, ...STATUS_MENU_TEXTS, ...PROPS_TEXTS,
   ...FILES_TEXTS, ...SUBTASK_TEXTS, ...RELATED_TEXTS, ...DISCUSS_TEXTS, ...ACTIVITY_TEXTS, ...ASSIGN_TEXTS,
 ] as const;
 

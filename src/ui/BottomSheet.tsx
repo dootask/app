@@ -19,6 +19,9 @@ const DISMISS_DISTANCE = 120;
 const DISMISS_VELOCITY = 800;
 /** 顶部至少留出的空隙（看得到下面的页面，知道这是弹窗） */
 const TOP_GAP = 40;
+/** 宽屏（平板）上不铺满：限宽居中贴底 */
+const WIDE_SCREEN = 600;
+const MAX_WIDTH = 540;
 
 /**
  * 开着（没在关闭）的弹窗数。多步弹窗换下一步是卸掉这个、挂上那个：挂上时还有开着的弹窗，说明是接替，
@@ -41,6 +44,7 @@ export interface SheetControl {
  * 盖在页面之上的浮层（不是新页面），由使用方按条件渲染；键盘弹出时整体抬到键盘上方
  * children 可以是函数，拿到 close 在操作完成后关闭
  * 不给 title 时没有顶栏，只留拖拽条（内容自己排，如半屏快速添加）
+ * 宽屏（≥600，平板）限宽 540 居中贴底
  * beforeClose：用户要关（点遮罩、下拉、返回键、取消）时先问，resolve 才关；close 控制不经过它
  * list：内容以可滚动的列表收尾，弹窗底部不垫安全区，由列表把 control.bottom 加进 contentContainerStyle（滚到底时最后一项仍在安全区之上）
  */
@@ -61,7 +65,7 @@ export function BottomSheet({ title, left, cancelText, right, onClose, beforeClo
 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { height: screenHeight } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const keyboard = useReanimatedKeyboardAnimation();
   const [height, setHeight] = useState(screenHeight);
   const offset = useSharedValue(screenHeight);
@@ -150,13 +154,14 @@ export function BottomSheet({ title, left, cancelText, right, onClose, beforeClo
   const control = { close, dismiss: requestClose, bottom: insets.bottom + spacing.sm };
 
   const maxHeight = screenHeight - insets.top - TOP_GAP;
+  const sideInset = screenWidth >= WIDE_SCREEN ? (screenWidth - MAX_WIDTH) / 2 : 0;
   return (
     <GestureHandlerRootView style={StyleSheet.absoluteFill}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }, backdropStyle]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={requestClose} />
       </Animated.View>
       <Animated.View
-        style={[styles.sheet, { backgroundColor: colors.surface, maxHeight }, fill && { height: maxHeight }, sheetStyle]}
+        style={[styles.sheet, { backgroundColor: colors.surface, maxHeight, left: sideInset, right: sideInset }, fill && { height: maxHeight }, sheetStyle]}
         onLayout={(event) => onLayout(event.nativeEvent.layout.height)}
       >
         <GestureDetector gesture={pan}>

@@ -1,8 +1,9 @@
 import { CheckCircle2, Circle, Square, SquareCheck, Vote } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
+import { showDialog } from '../../../ui/Dialog';
 import { UserAvatar } from '../../../ui/Avatar';
 import { Icon } from '../../../ui/Icon';
 import { TapPressable } from '../../../ui/TapPressable';
@@ -39,10 +40,10 @@ export function VoteBody({ body, tone, users, handlers, onVote }: {
     }).finally(() => setBusy(false));
   };
   const confirm = (type: VoteAction, title: string) => {
-    Alert.alert(t(title), undefined, [
+    showDialog({ title: t(title), buttons: [
       { text: t('取消'), style: 'cancel' },
       { text: t('确定'), onPress: () => run(type) },
-    ], { cancelable: true });
+    ] });
   };
   const toggle = (id: string | number) => {
     setPicked((list) => {

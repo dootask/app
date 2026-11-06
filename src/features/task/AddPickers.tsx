@@ -3,12 +3,12 @@ import { CalendarClock, PencilLine, Trash2, UserRound } from 'lucide-react-nativ
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 
 import { t } from '../../ui/i18n';
-import { showInputModal } from '../../ui/InputModal';
+import { showInputSheet } from '../../ui/InputSheet';
 import type { Colors } from '../../ui/tokens';
 import { ActionMenu, type MenuItem, type MenuRequest, type Rect } from '../dialog/ActionMenu';
 import { addForm, useAddForm, type DraftSubtask } from './addForm';
 import { taskAddApi, type TaskTemplate } from './api';
-import { CONFIRM_TEXTS, confirmAlert } from './confirm';
+import { confirmDialog } from '../../ui/Dialog';
 import { PLACE_PICKER_TEXTS, PlacePicker } from './PlacePicker';
 import { MEMBER_LIMIT, MemberSheet, PROPS_TEXTS } from './TaskProps';
 import { TaskTimeSheet } from './TaskTimeSheet';
@@ -16,7 +16,7 @@ import { TEMPLATE_SHEET_TEXTS, TemplateSheet } from './TemplateSheet';
 import { ConflictSheet, type ConflictPrompt } from './useTimesChange';
 
 export const ADD_PICKER_TEXTS = [
-  ...PROPS_TEXTS, ...PLACE_PICKER_TEXTS, ...TEMPLATE_SHEET_TEXTS, ...CONFIRM_TEXTS,
+  ...PROPS_TEXTS, ...PLACE_PICKER_TEXTS, ...TEMPLATE_SHEET_TEXTS,
   '(*)天', '无时间限制', '修改名称', '删除', '当前已有修改的内容，是否要覆盖？',
 ] as const;
 
@@ -84,7 +84,7 @@ export function useAddPickers(colors: Colors) {
     openMenu(anchor, [
       [
         {
-          key: 'rename', label: t('修改名称'), icon: PencilLine, onPress: () => showInputModal({
+          key: 'rename', label: t('修改名称'), icon: PencilLine, onPress: () => showInputSheet({
             title: t('修改名称'),
             value: item.name,
             maxLength: NAME_MAX,
@@ -106,7 +106,7 @@ export function useAddPickers(colors: Colors) {
   const pickTemplate = (template: TaskTemplate) => {
     const { name, content, baseline } = addForm.get();
     const changed = (name !== baseline.name && name !== '') || (content !== baseline.content && content !== '');
-    (changed ? confirmAlert({ title: template.name, message: t('当前已有修改的内容，是否要覆盖？') }) : Promise.resolve())
+    (changed ? confirmDialog({ title: template.name, message: t('当前已有修改的内容，是否要覆盖？') }) : Promise.resolve())
       .then(() => addForm.applyTemplate(template), () => {});
   };
 

@@ -12,7 +12,8 @@ import MeetingOverlay from '../features/meeting/MeetingOverlay';
 import { registerNavigation } from '../features/shared-webview/coordinator';
 import { SharedWebViewParkHost } from '../features/shared-webview/ParkHost';
 import { useDeviceOrientation, useWindowState } from '../native';
-import { InputModalHost } from '../ui/InputModal';
+import { DialogHost } from '../ui/Dialog';
+import { InputSheetHost } from '../ui/InputSheet';
 
 /** 只有底部弹窗的页：透明盖在网页上，弹窗自己滑入、处理返回 */
 const SHEET_PAGE = { presentation: 'transparentModal', animation: 'none', gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } } as const;
@@ -64,7 +65,8 @@ export default function RootLayout() {
           <Stack.Screen name="meeting-create" options={SHEET_PAGE} />
           <Stack.Screen name="meeting-join" options={SHEET_PAGE} />
         </Stack>
-        <InputModalHost />
+        <InputSheetHost />
+        <DialogHost />
         <ToastHost />
         <MeetingOverlay />
       </KeyboardProvider>

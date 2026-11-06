@@ -1,10 +1,11 @@
 import { router, useFocusEffect } from 'expo-router';
 import { BellOff, Bot, Check, ChevronRight, Eye, EyeOff, Flag, ImageUp, Images, MailOpen, Palette, Pin, Plus, Search, UserRoundCog, UsersRound, VenetianMask, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
+import { showDialog } from '../../../ui/Dialog';
 import { GroupAvatar, UserAvatar } from '../../../ui/Avatar';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
@@ -132,10 +133,10 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
     request.then(backToWeb).catch(failed);
   };
   const confirm = (title: string, message: string | undefined, action: string, onConfirm: () => void) => {
-    Alert.alert(title, message, [
+    showDialog({ title: title, message: message, buttons: [
       { text: t('取消'), style: 'cancel' },
       { text: action, style: 'destructive', onPress: onConfirm },
-    ]);
+    ] });
   };
   const openMembers = (mode?: 'transfer') => {
     router.push({ pathname: '/dialog-members', params: { dialogId, ...(mode ? { mode } : {}) } });

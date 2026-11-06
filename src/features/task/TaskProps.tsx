@@ -7,7 +7,7 @@ import { UserAvatar } from '../../ui/Avatar';
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
-import { showInputModal } from '../../ui/InputModal';
+import { showInputSheet } from '../../ui/InputSheet';
 import { radius, spacing, typography, type Colors } from '../../ui/tokens';
 import { measureInWindow } from '../../../packages/chat-ui/src';
 import type { MenuItem, MenuRequest, Rect } from '../dialog/ActionMenu';
@@ -15,7 +15,7 @@ import type { WebMember, WebUser } from '../dialog/message/types';
 import { formatDay, formatTime } from '../dialog/parts';
 import { MemberPicker } from '../dialog/TodoSetSheet';
 import { flowColor, taskApi, type Msg } from './api';
-import { confirmAlert } from './confirm';
+import { confirmDialog } from '../../ui/Dialog';
 import { DELAY_TEXTS, DelaySheet } from './DelaySheet';
 import { TAG_TEXTS, TagPill, TagSheet } from './TagSheet';
 import { TaskTimeSheet, TIME_SHEET_TEXTS } from './TaskTimeSheet';
@@ -127,13 +127,13 @@ export function useTaskProps(task: WebTask, userId: number, defaultTime: [string
 
   const setLoop = (loop: string | number) => {
     const turningOn = (task.loop || 'never') === 'never' && loop !== 'never' && task.subtasks.length > 0;
-    (turningOn ? confirmAlert({ title: t('周期任务的子任务时间将被重置，是否继续？') }) : Promise.resolve())
+    (turningOn ? confirmDialog({ title: t('周期任务的子任务时间将被重置，是否继续？') }) : Promise.resolve())
       .then(() => save(taskApi.setLoop(id, loop)))
       .catch(() => {});
   };
 
   const customLoop = () => {
-    showInputModal({
+    showInputSheet({
       title: t('重复周期'),
       value: /^\d+$/.test(task.loop) ? task.loop : '',
       placeholder: t('天数'),
@@ -209,7 +209,7 @@ export function useTaskProps(task: WebTask, userId: number, defaultTime: [string
           colors={colors}
           onSubmit={(assists) => {
             const toAssist = task.owners.includes(userId) && assists.includes(userId) && !task.assists.includes(userId);
-            return (toAssist ? confirmAlert({ title: t('你当前是负责人，确定要转为协助人员吗？') }) : Promise.resolve())
+            return (toAssist ? confirmDialog({ title: t('你当前是负责人，确定要转为协助人员吗？') }) : Promise.resolve())
               .then(() => save(taskApi.setAssists(id, assists)));
           }}
           onClose={close}

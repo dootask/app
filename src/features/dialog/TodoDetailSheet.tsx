@@ -1,8 +1,9 @@
 import { AlarmClockPlus, ChevronLeft } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { showDialog } from '../../ui/Dialog';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
@@ -172,11 +173,11 @@ function RemindEdit({ at, language, colors, onBack, onSubmit, onRemove }: {
     action().catch(() => setBusy(false));
   };
   const submit = (value: string) => run(() => onSubmit(value));
-  const cancel = () => Alert.alert(t('取消提醒'), at > 0 ? undefined : t('确定取消该成员的待办吗？'), [
+  const cancel = () => showDialog({ title: t('取消提醒'), message: at > 0 ? undefined : t('确定取消该成员的待办吗？'), buttons: [
     { text: t('取消'), style: 'cancel' },
     ...(at > 0 ? [{ text: t('仅取消提醒时间'), onPress: () => submit('') }] : []),
     { text: t(at > 0 ? '同时取消该成员的待办' : '确定'), style: 'destructive' as const, onPress: () => run(onRemove) },
-  ]);
+  ] });
 
   return (
     <BottomSheet

@@ -44,10 +44,11 @@
 | closePage(pageName?) | — | 不传参数时关闭调用者所在页面 | ✅ C |
 | setPageBackPressed({pageName}, cb) | 按下 Android 返回键时调用 cb（可多次触发） | Back.vue 用它拦截首页返回 | ✅ C |
 | goDesktop() | — | Android 退到桌面（moveTaskToBack），iOS 忽略 | ✅ X1（`src/native/register.ts`，首页导入 native 后注册，待实机验证） |
-| alert(object, cb) | `{title, message, button, cancelable?}` 或标题字符串 → cb(null) | 原生 Alert；取消只释放回调 | ✅ X1 |
+| alert(object, cb) | `{title, message, button}` 或标题字符串 → 点按钮 cb(null) | 原生对话框 `src/ui/Dialog.tsx`（单按钮） | ✅ X1 |
 | toast(object, callback?) | `{message, type?, duration?, long?, gravity?, action?}` 或字符串；type 为 success / error / warning / info；action 为按钮文字，点了回调 callback（提示消失即释放） | sonner-native，两端同一样式；网页 `$A.messageSuccess / Info / Warning / Error` 在 App 里经此显示（messageSuccess 可带按钮，如收藏后「修改备注」） | ✅ X1（ToastHost 已挂到根布局 `src/app/_layout.tsx`） |
-| modalInput(object, callback) | `{id, title, value?, placeholder?, okText?, cancelText?, okTone?, multiline?, maxLength?}`；okTone 为 primary / warning / danger | 原生输入弹窗 `src/ui/InputModal.tsx`，样式照网页 `$A.modalInput`；点确定回调 `{event: 'ok', value}`（可多次），网页处理完调 `modalInputDone`；点取消回调 `{event: 'cancel'}` | ✅（网页 `$A.modalInput` 在 App 里经此显示） |
-| modalInputDone(id, close) | 输入弹窗 id；close 为 true 关闭，false 停止转圈留着继续改 | 配合 modalInput | ✅ |
+| modalInput(object, callback) | `{id, title, value?, placeholder?, okText?, cancelText?, okStyle?, multiline?, maxLength?}` | 原生输入弹窗 `src/ui/InputSheet.tsx`（底部弹窗）；点确定回调 `{event: 'ok', value}`（可多次），网页处理完调 `modalDone`；点取消回调 `{event: 'cancel'}` | ✅（网页 `$A.modalInput` 在 App 里经此显示） |
+| modalDialog(object, callback) | `{id, title?, message?, icon?, buttons: [{text, style?, wait?}]}`；message 只认 `<br>` 与 `<b>`/`<strong>`，icon 为 error / warning / success / info，style 为 default / destructive / warning / cancel / secondary，okStyle 为 default / destructive / warning | 原生对话框 `src/ui/Dialog.tsx`；点按钮回调按钮下标，wait 的按钮转圈等网页调 `modalDone`，其余点了就关 | ✅（网页 `$A.modalConfirm / Info / Success / Warning / Error / Alert` 在 App 里经此显示） |
+| modalDone(id, close) | 输入弹窗或对话框的 id；close 为 true 关闭，false 停止转圈留着 | 配合 modalInput、modalDialog | ✅ |
 | openWeb(url) | — | 用系统浏览器打开 | ✅ X1 |
 | keepScreenOn() / keepScreenOff() | — | expo-keep-awake | ✅ X1 |
 | keyboardHide() | — | Keyboard.dismiss + WebView blur | ✅ X1 |

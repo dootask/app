@@ -1,10 +1,11 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { Alert, AppState, DeviceEventEmitter, Platform, type AppStateStatus } from 'react-native';
+import { AppState, DeviceEventEmitter, Platform, type AppStateStatus } from 'react-native';
 import {
   ChannelProfileType, ClientRoleType, ConnectionStateType, createAgoraRtcEngine, FrameRate, OrientationMode,
   VideoMirrorModeType, VideoSourceType, type IRtcEngine, type IRtcEngineEventHandler,
 } from 'react-native-agora';
 
+import { showDialog } from '../../ui/Dialog';
 import { startMeetingService, stopMeetingService } from '../../../modules/meeting';
 import { getPage, type PageHandle } from '../../bridge/pages';
 import { meetingEvent, type MeetingEvent } from './events';
@@ -123,10 +124,10 @@ export class MeetingSession {
     if (this.ended || this.leaveAlert) return;
     this.leaveAlert = true;
     const alert = { ...this.strings.alert, ...this.params.alert };
-    Alert.alert(alert.title, alert.message, [
+    showDialog({ title: alert.title, message: alert.message, buttons: [
       { text: alert.cancel, style: 'cancel', onPress: () => { this.leaveAlert = false; } },
       { text: alert.confirm, style: 'destructive', onPress: () => { this.leaveAlert = false; this.finish(); } },
-    ], { cancelable: true, onDismiss: () => { this.leaveAlert = false; } });
+    ] });
   }
 
   private async service(video: boolean, audio: boolean) {
@@ -370,7 +371,7 @@ export class MeetingSession {
     if (this.ended) return;
     this.send(meetingEvent('error', this.uid));
     this.finish();
-    if (showAlert && message) Alert.alert(this.strings.meeting, message, [{ text: this.strings.ok }]);
+    if (showAlert && message) showDialog({ title: this.strings.meeting, message, buttons: [{ text: this.strings.ok }] });
   }
 
   finish() {

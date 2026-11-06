@@ -10,6 +10,8 @@ const light = {
   surface2: '#F7F8FA',
   fill: '#F0F1F3',
   fillPressed: '#E6E7EA',
+  /** 对话框里的灰色药丸按钮（取消等），比 fill 深一档，压在白底上看得出 */
+  fillButton: '#E9EAEE',
   /** 分段控件里选中的那一段（叠在 fill 上） */
   segmentActive: '#FFFFFF',
   separator: '#E5E6EB',
@@ -54,6 +56,7 @@ const dark: Colors = {
   surface2: '#2C2C2E',
   fill: '#2C2C2E',
   fillPressed: '#3A3A3C',
+  fillButton: '#3A3A3C',
   segmentActive: '#636366',
   separator: '#38383A',
   text: '#F2F2F2',
@@ -154,6 +157,8 @@ export const radius = {
   block: 10,
   image: 12,
   sheet: Platform.OS === 'ios' ? 14 : 28,
+  /** 居中对话框（iOS 26 / MD3 的大圆角） */
+  dialog: Platform.OS === 'ios' ? 32 : 28,
   pill: 999,
 };
 

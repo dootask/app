@@ -1,11 +1,12 @@
 import { router, usePreventRemove } from 'expo-router';
 import { AlignLeft, CalendarClock, ChevronDown, Eye, Flag, ListPlus, SquarePen, UserRound, UsersRound } from 'lucide-react-native';
 import { useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
+import { showDialog } from '../../ui/Dialog';
 import { UserAvatar } from '../../ui/Avatar';
 import { Chip } from '../../ui/Chip';
 import { Icon } from '../../ui/Icon';
@@ -57,10 +58,10 @@ export function TaskAddScreen() {
   const preview = useContentPreview(content);
 
   const disablePrevention = usePreventRemove(!done && isAddDirty(form), ({ repeat }) => {
-    Alert.alert(t('确定要放弃新建任务吗？'), undefined, [
+    showDialog({ title: t('确定要放弃新建任务吗？'), buttons: [
       { text: t('取消'), style: 'cancel' },
       { text: t('放弃'), style: 'destructive', onPress: repeat },
-    ]);
+    ] });
   });
 
   const valid = canSubmit(form) && !saving;

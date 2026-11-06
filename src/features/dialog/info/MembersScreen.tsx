@@ -1,10 +1,11 @@
 import { router, useFocusEffect } from 'expo-router';
 import { Check, MessageCircle, ShieldCheck, ShieldOff, UserMinus, UserPlus, UserRound } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
+import { showDialog } from '../../../ui/Dialog';
 import { UserAvatar } from '../../../ui/Avatar';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
@@ -91,10 +92,10 @@ function MemberList({ dialogId, transfer, info, members, error, colors, onChange
       setActing(member);
       return;
     }
-    Alert.alert(t('转让群主身份'), member.nickname, [
+    showDialog({ title: t('转让群主身份'), message: member.nickname, buttons: [
       { text: t('取消'), style: 'cancel' },
       { text: t('确定转让'), onPress: () => api.transfer(dialogId, member.userid).then(() => router.back()).catch(failed) },
-    ]);
+    ] });
   };
 
   return (
@@ -193,10 +194,10 @@ function MemberActions({ dialogId, member, info, colors, onChanged, onClose }: {
       icon: UserMinus,
       label: t('移出群组'),
       danger: true,
-      run: () => Alert.alert(t('移出群组'), t('你确定要将【(*)】移出群组吗？', member.nickname), [
+      run: () => showDialog({ title: t('移出群组'), message: t('你确定要将【(*)】移出群组吗？', member.nickname), buttons: [
         { text: t('取消'), style: 'cancel' },
         { text: t('移出群组'), style: 'destructive', onPress: () => api.removeMember(dialogId, member.userid).then(() => onChanged()).catch(failed) },
-      ]),
+      ] }),
     },
   ].filter((item) => !!item);
   return (

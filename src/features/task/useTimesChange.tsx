@@ -5,7 +5,7 @@ import { UserAvatar } from '../../ui/Avatar';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { t } from '../../ui/i18n';
 import { GroupBand } from '../../ui/List';
-import { showInputModal } from '../../ui/InputModal';
+import { showInputSheet } from '../../ui/InputSheet';
 import { spacing, typography, type Colors } from '../../ui/tokens';
 import type { WebUser } from '../dialog/message/types';
 import { taskApi, type Conflict } from './api';
@@ -47,10 +47,10 @@ const DESC_TITLES = {
 function askDesc(clear: boolean, subtask: boolean): Promise<string> {
   const placeholder = t(clear ? '请输入清除备注' : '请输入修改备注');
   return new Promise((resolve, reject) => {
-    showInputModal({
+    showInputSheet({
       title: t(DESC_TITLES[subtask ? 'subtask' : 'task'][clear ? 1 : 0]),
       placeholder,
-      okTone: clear ? 'warning' : 'primary',
+      okStyle: clear ? 'destructive' : 'default',
       onOk: (value) => {
         if (!value.trim()) return Promise.reject(new Error(placeholder));
         resolve(value.trim());

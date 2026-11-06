@@ -1,7 +1,8 @@
 import { Camera } from 'expo-camera';
 import { router } from 'expo-router';
-import { Alert, Linking, Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 
+import { showDialog } from '../../ui/Dialog';
 import { registerMessage, registerModule } from '../../bridge/dispatcher';
 import { getPage, type PageHandle } from '../../bridge/pages';
 import { getMainPage } from '../shared-webview/coordinator';
@@ -38,10 +39,10 @@ async function openScaner(page: PageHandle, options: unknown, callbackRef: unkno
     if (!permission.granted && permission.canAskAgain) permission = await Camera.requestCameraPermissionsAsync();
     if (!permission.granted) {
       removeRequest(handle);
-      Alert.alert('无法使用相机', '请在系统设置中允许 DooTask 使用相机，以便扫描二维码或条码。', [
+      showDialog({ title: '无法使用相机', message: '请在系统设置中允许 DooTask 使用相机，以便扫描二维码或条码。', buttons: [
         { text: '取消', style: 'cancel' },
         { text: '前往设置', onPress: () => { void Linking.openSettings().catch((error) => console.warn('[media] 无法打开设置', error)); } },
-      ]);
+      ] });
       return;
     }
     if (getPage(page.pageName) !== page) { removeRequest(handle); return; }

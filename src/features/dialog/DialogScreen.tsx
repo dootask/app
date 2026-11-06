@@ -6,11 +6,12 @@ import {
   Captions, Copy, Eye, Flag, FlagOff, Forward, ImageDown, Languages, ListChecks, ListTodo, ListX, MessagesSquare, Pencil, Phone, Pin, PinOff, Reply, Share2, SquarePlus, Star, StarOff, TextSelect, Undo2,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActionSheetIOS, Alert, Linking, Platform, Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 import { KeyboardController } from 'react-native-keyboard-controller';
 
 import { ChatView, measureInWindow, type ChatViewHandle, type MessageRenderInfo, type ScrollToBottomInfo } from '../../../packages/chat-ui/src';
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
+import { showDialog } from '../../ui/Dialog';
 import { t, useTranslations } from '../../ui/i18n';
 import { spacing, typography, useColors } from '../../ui/tokens';
 import { openMediaPreview } from '../media';
@@ -163,7 +164,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     ...(!thread && dialog?.canCall ? ['call' as const, 'anon' as const] : []),
   ], [ai.openCompose, thread, isGroup, dialog?.ai, dialog?.canCall]);
   const callPeer = useCallback(() => {
-    Alert.alert(t('是否拨打电话给 (*)？', dialog?.name ?? ''), undefined, [
+    showDialog({ title: t('是否拨打电话给 (*)？', dialog?.name ?? ''), buttons: [
       { text: t('取消'), style: 'cancel' },
       {
         text: t('拨打电话'),
@@ -173,7 +174,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
           });
         },
       },
-    ], { cancelable: true });
+    ] });
   }, [dialog?.name, dialogId]);
   const openMeeting = useCallback(() => setSheet({ kind: 'meeting' }), []);
   const { composer, accessory, panel, emojiPanel, panelHeights, sheet: composerSheet, openWordChain, startReply, startEdit, reEdit, replaceText, fillText, getDraft, replyId, quoting } = useDialogComposer({
@@ -281,22 +282,17 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     }
   }, [openGallery, fileUrl, played]);
 
-  /** 发送失败的消息：iOS 底部操作表，Android 系统对话框 */
+  /** 发送失败的消息：重新发送、删除或取消（重发结果由消息状态体现，点了就关） */
   const onFailed = useCallback((localId: string) => {
-    const retry = () => resend(localId).catch((err: Error) => showToast({ message: err.message || t('发送失败'), type: 'error' }));
-    const remove = () => discard(localId);
-    if (Platform.OS === 'ios') {
-      ActionSheetIOS.showActionSheetWithOptions(
-        { options: [t('重新发送'), t('删除'), t('取消')], destructiveButtonIndex: 1, cancelButtonIndex: 2 },
-        (index) => (index === 0 ? retry() : index === 1 && remove()),
-      );
-      return;
-    }
-    Alert.alert(t('发送失败'), t('消息没有发出，可以重新发送或删除'), [
-      { text: t('取消'), style: 'cancel' },
-      { text: t('删除'), style: 'destructive', onPress: remove },
-      { text: t('重新发送'), onPress: retry },
-    ]);
+    showDialog({
+      title: t('发送失败'),
+      message: t('消息没有发出，可以重新发送或删除'),
+      buttons: [
+        { text: t('重新发送'), onPress: () => { resend(localId).catch((err: Error) => showToast({ message: err.message || t('发送失败'), type: 'error' })); } },
+        { text: t('删除'), style: 'destructive', onPress: () => discard(localId) },
+        { text: t('取消'), style: 'cancel' },
+      ],
+    });
   }, [resend, discard]);
 
   const openTodoList = useCallback((msg: WebMsg) => {
@@ -417,10 +413,10 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
           label: t('撤回'),
           icon: Undo2,
           danger: true,
-          onPress: () => Alert.alert(t('确定撤回此信息吗？'), undefined, [
+          onPress: () => showDialog({ title: t('确定撤回此信息吗？'), buttons: [
             { text: t('取消'), style: 'cancel' },
             { text: t('撤回'), style: 'destructive', onPress: () => withdraw(msg.id).catch(failed) },
-          ]),
+          ] }),
         });
       }
       const topped = dialog?.top?.id === msg.id;
@@ -434,10 +430,10 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
               key: 'todo',
               label: t('取消待办'),
               icon: ListX,
-              onPress: () => Alert.alert(t('你确定取消待办吗？'), undefined, [
+              onPress: () => showDialog({ title: t('你确定取消待办吗？'), buttons: [
                 { text: t('取消'), style: 'cancel' },
                 { text: t('确定'), onPress: () => setTodo(msg.id, { type: 'cancel' }).then((res) => showToast({ message: res.msg, type: 'success' })).catch(failed) },
-              ]),
+              ] }),
             },
           ]
           : [{ key: 'todo', label: t('设待办'), icon: ListTodo, onPress: () => setSheet({ kind: 'setTodo', id: msg.id }) }]),

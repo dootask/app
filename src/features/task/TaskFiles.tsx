@@ -15,7 +15,7 @@ import { fileKind, formatBytes } from '../dialog/message/MessageBody';
 import { cancelUpload, uploadFile, UploadCancelled, useUploadProgress, type LocalFile } from '../dialog/upload';
 import { openMediaPreview } from '../media';
 import { taskApi } from './api';
-import { confirmAlert } from './confirm';
+import { confirmDialog } from '../../ui/Dialog';
 import { AddRow, RowSeparator, SectionButton, TaskSection } from './TaskSection';
 import { toastError } from './useTaskStatusMenu';
 import type { TaskFile } from './useTaskSession';
@@ -139,7 +139,7 @@ export function TaskFiles({ files, fileNum, uploads, editable, language, colors,
   };
 
   const remove = (file: TaskFile) => {
-    confirmAlert({ title: t('删除文件'), message: t('你确定要删除文件【(*)】吗？', file.name), okText: t('删除'), destructive: true })
+    confirmDialog({ title: t('删除文件'), message: t('你确定要删除文件【(*)】吗？', file.name), okText: t('删除'), destructive: true })
       .then(() => taskApi.deleteFile(file.id).catch(toastError), () => {});
   };
 

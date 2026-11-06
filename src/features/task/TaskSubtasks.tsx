@@ -13,7 +13,7 @@ import type { Rect } from '../dialog/ActionMenu';
 import type { WebUser } from '../dialog/message/types';
 import { formatDay, formatTime } from '../dialog/parts';
 import { flowColor, taskApi, type Msg } from './api';
-import { confirmAlert } from './confirm';
+import { confirmDialog } from '../../ui/Dialog';
 import { MEMBER_LIMIT, MemberSheet } from './TaskProps';
 import { AddRow, AvatarStack, RowSeparator, SectionButton, SHEET_ROW_INDENT, SheetRow, TaskSection } from './TaskSection';
 import { TaskTimeSheet } from './TaskTimeSheet';
@@ -338,7 +338,7 @@ function SubtaskDetail({ subtask, own, users, colors, openStatusMenu, onStep, on
   };
 
   const upgrade = (close: () => void) => {
-    confirmAlert({ title: t('升级为主任务'), message: t('你确定要将子任务【(*)】升级为主任务吗？', subtask.name) })
+    confirmDialog({ title: t('升级为主任务'), message: t('你确定要将子任务【(*)】升级为主任务吗？', subtask.name) })
       .then(() => taskApi.upgrade(subtask.id))
       .then((res) => {
         toastMsg(res);
@@ -349,7 +349,7 @@ function SubtaskDetail({ subtask, own, users, colors, openStatusMenu, onStep, on
   };
 
   const remove = (close: () => void) => {
-    confirmAlert({ title: t('删除子任务'), message: t('你确定要删除子任务【(*)】吗？', subtask.name), okText: t('删除'), destructive: true })
+    confirmDialog({ title: t('删除子任务'), message: t('你确定要删除子任务【(*)】吗？', subtask.name), okText: t('删除'), destructive: true })
       .then(() => taskApi.remove(subtask.id))
       .then((res) => {
         toastMsg(res);

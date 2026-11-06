@@ -3,12 +3,13 @@ import {
   Bold, Heading, ImagePlus, Italic, Link, List, ListOrdered, ListTodo, Underline, type LucideIcon,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
+import { showDialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { t, useTranslations } from '../../ui/i18n';
 import { PageHeader } from '../../ui/PageHeader';
@@ -105,10 +106,10 @@ export function TaskContentEditor({ id }: { id: number }) {
       leave(repeat);
       return;
     }
-    Alert.alert(t('修改的内容尚未保存，确定要放弃修改吗？'), undefined, [
+    showDialog({ title: t('修改的内容尚未保存，确定要放弃修改吗？'), buttons: [
       { text: t('取消'), style: 'cancel' },
       { text: t('放弃'), style: 'destructive', onPress: () => leave(repeat) },
-    ]);
+    ] });
   });
 
   const onMessage = (event: WebViewMessageEvent) => {

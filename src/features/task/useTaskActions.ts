@@ -7,7 +7,8 @@ import { t } from '../../ui/i18n';
 import { spacing } from '../../ui/tokens';
 import type { MenuItem, MenuRequest, Rect } from '../dialog/ActionMenu';
 import { taskApi } from './api';
-import { confirmAlert, toastFailure } from './confirm';
+import { confirmDialog } from '../../ui/Dialog';
+import { toastFailure } from './confirm';
 import { toastError, toastMsg } from './useTaskStatusMenu';
 import type { TaskColor, WebTask } from './useTaskSession';
 
@@ -44,14 +45,14 @@ export function useTaskActions(task: WebTask | null, colorList: TaskColor[], ope
   }, [id]);
 
   const toggleArchive = useCallback(() => {
-    confirmAlert({
+    confirmDialog({
       title: t(archived ? '还原归档任务' : '归档任务'),
       message: t(archived ? '你确定要还原归档任务【(*)】吗？' : '你确定要归档任务【(*)】吗？', name),
     }).then(() => run(() => taskApi.archive(id, archived)), () => {});
   }, [id, name, archived, run]);
 
   const remove = useCallback(() => {
-    confirmAlert({ title: t('删除任务'), message: t('你确定要删除任务【(*)】吗？', name), okText: t('删除'), destructive: true })
+    confirmDialog({ title: t('删除任务'), message: t('你确定要删除任务【(*)】吗？', name), okText: t('删除'), destructive: true })
       .then(() => run(() => taskApi.remove(id), () => router.back()), () => {});
   }, [id, name, run]);
 
