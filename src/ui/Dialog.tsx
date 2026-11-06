@@ -39,6 +39,8 @@ export interface DialogOptions {
 
 /** 关闭时先淡出再卸载、再弹排队的下一个 */
 const CLOSE_DURATION = 150;
+/** 结果在这之内回来就不显示转圈（网页确认框的确定都要等网页回结果，多数立刻就回） */
+const SPIN_DELAY = 150;
 const WIDTH = 300;
 const SIDE_GAP = 24;
 const PADDING_X = 20;
@@ -49,8 +51,10 @@ interface Entry {
   key: number;
   options: DialogOptions;
   open: boolean;
-  /** 正在等结果的按钮 */
+  /** 正在等结果的按钮（等待期间按钮都不可点） */
   loading: number | null;
+  /** 等了超过 SPIN_DELAY：按钮转圈、其他按钮变灰 */
+  spinning: boolean;
 }
 
 let entry: Entry | null = null;
@@ -73,7 +77,7 @@ function subscribe(listener: () => void) {
  * 同时弹多个时排队，前一个关掉再弹下一个；网页的 $A.modalXXX 经桥接也走这里
  */
 export function showDialog(options: DialogOptions) {
-  const next: Entry = { key: ++nextKey, options, open: true, loading: null };
+  const next: Entry = { key: ++nextKey, options, open: true, loading: null, spinning: false };
   if (entry) queue.push(next);
   else update(next);
 }
@@ -94,7 +98,7 @@ export function confirmDialog({ title, message, okText, destructive }: { title?:
 
 function close() {
   if (!entry?.open) return;
-  update({ ...entry, open: false, loading: null });
+  update({ ...entry, open: false, loading: null, spinning: false });
   setTimeout(() => update(queue.shift() ?? null), CLOSE_DURATION);
 }
 
@@ -108,10 +112,13 @@ function press(index: number) {
     return;
   }
   update({ ...entry, loading: index });
-  result.then(() => {
+  const timer = setTimeout(() => {
+    if (entry?.key === key && entry.loading === index) update({ ...entry, spinning: true });
+  }, SPIN_DELAY);
+  result.finally(() => clearTimeout(timer)).then(() => {
     if (entry?.key === key) close();
   }, (error: unknown) => {
-    if (entry?.key === key && entry.open) update({ ...entry, loading: null });
+    if (entry?.key === key && entry.open) update({ ...entry, loading: null, spinning: false });
     const message = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
     if (message) showToast({ message, type: 'error' });
   });
@@ -146,7 +153,7 @@ export function DialogHost() {
   if (!current) return null;
   const layer = (
     <View style={StyleSheet.absoluteFill} pointerEvents={open ? 'auto' : 'none'}>
-      {open && <Dialog key={current.key} options={current.options} loading={current.loading} />}
+      {open && <Dialog key={current.key} options={current.options} loading={current.spinning ? current.loading : null} busy={current.loading !== null} />}
     </View>
   );
   return Platform.OS === 'ios' ? <FullWindowOverlay>{layer}</FullWindowOverlay> : layer;
@@ -192,7 +199,7 @@ function textWidth(text: string) {
   return width * BUTTON_FONT;
 }
 
-function Dialog({ options, loading }: { options: DialogOptions; loading: number | null }) {
+function Dialog({ options, loading, busy }: { options: DialogOptions; loading: number | null; busy: boolean }) {
   const colors = useColors();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const width = Math.min(WIDTH, screenWidth - SIDE_GAP * 2);
@@ -235,7 +242,7 @@ function Dialog({ options, loading }: { options: DialogOptions; loading: number 
                 <Pressable
                   key={index}
                   onPress={() => press(index)}
-                  disabled={loading !== null}
+                  disabled={busy}
                   style={({ pressed: down }) => [
                     styles.button,
                     !vertical && styles.buttonFlex,
