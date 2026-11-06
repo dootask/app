@@ -114,6 +114,10 @@ export const userApi = {
   meetingStart: ({ name, userids, tracks }: MeetingStart) => shellRequest('user.meetingStart', { name, userids, tracks }),
   /** 按会议频道 ID 加入，进入会议后 resolve */
   meetingJoin: ({ meetingId, tracks }: MeetingStart) => shellRequest('user.meetingJoin', { meetingid: meetingId, tracks }),
+  /** 会议里邀请成员（经会议机器人发给对方），resolve 为成功提示 */
+  meetingInvite: (meetingId: string, userids: number[]) => shellRequest<string>('user.meetingInvite', { meetingid: meetingId, userids }),
+  /** 会议邀请链接 */
+  meetingLink: (meetingId: string) => shellRequest<string>('user.meetingLink', { meetingid: meetingId }),
   /** 打开与其的单聊 */
   chat: (userid: number) => shellRequest('dialog.openUser', { userid }),
 };

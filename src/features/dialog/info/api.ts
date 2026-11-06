@@ -147,8 +147,8 @@ export const dialogInfoApi = {
   savePrompt: (dialogId: number, value: string) => shellRequest<{ msg?: string }>('bot.savePrompt', { dialogId, value }),
   searchMsgs: (dialogId: number, key: string) => shellRequest<SearchedMsg[]>('dialog.searchMsgs', { dialogId, key }),
   media: (dialogId: number, type: MediaType, prevId: number) => shellRequest<{ list: MediaItem[]; prevId: number; language: string }>('dialog.media', { dialogId, type, prevId }),
-  /** toast：AI 建议按钮执行成功的提示 */
-  openLink: (href: string) => shellRequest<{ leave: boolean; toast?: string }>('dialog.openLink', { href }),
+  /** toast：AI 建议按钮执行成功的提示；external：网页不处理的网址，要用系统打开（见 openHref） */
+  openLink: (href: string) => shellRequest<{ leave: boolean; toast?: string; external?: boolean }>('dialog.openLink', { href }),
   openMicroApp: (config: Record<string, unknown>) => shellRequest<{ leave: boolean }>('dialog.openMicroApp', { config }),
   openFile: (file: { id: number; name: string; size: number }) => shellRequest<boolean>('dialog.openFile', file),
   tel: (dialogId: number) => shellRequest<{ tel: string }>('dialog.tel', { dialogId }),

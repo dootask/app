@@ -1,5 +1,4 @@
 import { useCallback } from 'react';
-import { Linking } from 'react-native';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { t } from '../../../ui/i18n';
@@ -7,6 +6,7 @@ import { useBackToWeb } from '../../shared-webview/useBackToWeb';
 import { taskApi } from '../../task/api';
 import { openUserProfile } from '../../user/openUserProfile';
 import { dialogInfoApi } from '../info/api';
+import { openHref } from '../openHref';
 import type { Run } from './types';
 
 function failed(error: unknown) {
@@ -15,7 +15,7 @@ function failed(error: unknown) {
 
 /**
  * 点富文本里的可点片段（会话页、长文阅读页、合并转发详情共用）：
- * `@成员` 打开资料页，`#任务` 打开任务，网址交给系统，`dootask://` 与微应用交给网页（结果在网页层时退出原生页），
+ * `@成员` 打开资料页，`#任务` 打开任务，链接与微应用交给网页（结果在网页层时退出原生页，网页不处理的网址用系统打开，见 openHref），
  * 快捷命令填进输入栏（只有会话页给 `onFill`）
  */
 export function useRunPress(onFill?: (text: string, how: 'set' | 'insert') => void) {
@@ -40,11 +40,7 @@ export function useRunPress(onFill?: (text: string, how: 'set' | 'insert') => vo
       return;
     }
     if (!run.href) return;
-    if (!run.href.startsWith('dootask://')) {
-      Linking.openURL(run.href).catch(() => {});
-      return;
-    }
-    dialogInfoApi.openLink(run.href)
+    openHref(run.href)
       .then(({ leave, toast }) => {
         if (toast) showToast({ message: toast, type: 'success' });
         if (leave) backToWeb();

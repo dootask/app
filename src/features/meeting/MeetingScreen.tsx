@@ -6,7 +6,8 @@ import { StatusBar } from 'expo-status-bar';
 import { RenderModeType, RtcSurfaceView, RtcTextureView, VideoSourceType } from 'react-native-agora';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { meetingEvent } from './events';
+import { useColors } from '../../ui/tokens';
+import { MeetingInviteSheet } from './MeetingInviteSheet';
 import type { Participant } from './participants';
 import { findMeeting } from './registry';
 import type { MeetingSession, MeetingSnapshot } from './session';
@@ -94,7 +95,7 @@ function MeetingToast({ notice }: { notice: string }) {
   );
 }
 
-function LiveMeeting({ session }: { session: MeetingSession }) {
+function LiveMeeting({ session, onInvite }: { session: MeetingSession; onInvite: () => void }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
   const { width } = useWindowDimensions();
   const columns = width >= 700 ? 3 : 2;
@@ -148,7 +149,7 @@ function LiveMeeting({ session }: { session: MeetingSession }) {
         <Control label={strings.speaker} icon={snapshot.speaker ? require('../../../assets/meeting/meeting_speaker_on.png') : require('../../../assets/meeting/meeting_speaker_off.png')} toggle active={snapshot.speaker} disabled={disabled} onPress={() => session.toggleSpeaker()} />
       </View>
       <View style={styles.controls}>
-        <Control label={strings.invite} icon={require('../../../assets/meeting/meeting_invent.png')} disabled={!joined} onPress={() => { minimize(); session.send(meetingEvent('invent', session.params.meetingid)); }} />
+        <Control label={strings.invite} icon={require('../../../assets/meeting/meeting_invent.png')} disabled={!joined} onPress={onInvite} />
         <Control label={strings.minimize} icon={require('../../../assets/meeting/meeting_mini.png')} disabled={!joined} onPress={minimize} />
         <Control label={strings.leave} icon={require('../../../assets/meeting/meeting_exit.png')} danger onPress={() => session.confirmLeave()} />
       </View>
@@ -164,22 +165,29 @@ export default function MeetingScreen() {
   // 不用 SafeAreaView：iOS 首次弹出全屏模态时它尚未挂到窗口，量到的安全区为 0，标题会顶进状态栏；
   // 根部 Provider 的窗口安全区始终可用
   const insets = useSafeAreaInsets();
+  const colors = useColors();
+  const [inviting, setInviting] = useState(false);
   return (
-    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
+    <View style={styles.root}>
       <Stack.Screen options={{ headerShown: false, gestureEnabled: false }} />
       <StatusBar style="light" />
-      {session ? <LiveMeeting session={session} /> : (
-        <View style={styles.expired}>
-          <Text style={styles.white}>{strings.expired}</Text>
-          <Pressable accessibilityRole="button" onPress={closeRoute} style={styles.expiredButton}><Text style={styles.white}>{strings.close}</Text></Pressable>
-        </View>
-      )}
+      <View style={[styles.safe, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
+        {session ? <LiveMeeting session={session} onInvite={() => setInviting(true)} /> : (
+          <View style={styles.expired}>
+            <Text style={styles.white}>{strings.expired}</Text>
+            <Pressable accessibilityRole="button" onPress={closeRoute} style={styles.expiredButton}><Text style={styles.white}>{strings.close}</Text></Pressable>
+          </View>
+        )}
+      </View>
+      {/* 弹窗挂在安全区内边距外面，遮罩与弹窗底色才能铺到状态栏和底部横条 */}
+      {session && inviting && <MeetingInviteSheet meetingId={session.params.meetingid} colors={colors} onClose={() => setInviting(false)} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#111827' },
+  safe: { flex: 1 },
   content: { flex: 1 },
   header: { paddingHorizontal: 20, paddingVertical: 16, flexDirection: 'row', alignItems: 'center', gap: 16 },
   titleContainer: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },

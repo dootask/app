@@ -60,11 +60,10 @@ test('uid 完整 uint32、自动分配；拒绝空值、布尔值、溢出和畸
   }
 });
 
-test('全部旧事件字段完全对齐：字符串 uuid / meetingid，布尔 status，保留 invent 拼写', () => {
+test('全部旧事件字段完全对齐：字符串 uuid，布尔 status', () => {
   for (const act of ['getInfo', 'success', 'error', 'endMeeting']) {
     assert.deepEqual(plain(events.meetingEvent(act, 4294967295)), { act, uuid: '4294967295' });
   }
-  assert.deepEqual(plain(events.meetingEvent('invent', 12)), { act: 'invent', meetingid: '12' });
   assert.deepEqual(plain(events.meetingEvent('status', true)), { act: 'status', status: true });
   assert.deepEqual(plain(events.meetingEvent('status', false)), { act: 'status', status: false });
 });

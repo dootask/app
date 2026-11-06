@@ -23,6 +23,65 @@ const INVITE_MAX = 20;
 const NAME_MAX = 50;
 const MEMBER_SIZE = 48;
 
+/** 邀请名单：fixed（自己）总在且不能移出，最多 INVITE_MAX 人 */
+export function useInviteList(initial: number[], fixed?: number) {
+  const [invited, setInvited] = useState(initial);
+  const toggle = (userid: number) => {
+    if (userid === fixed) return;
+    if (invited.includes(userid)) {
+      setInvited(invited.filter((id) => id !== userid));
+    } else if (invited.length >= INVITE_MAX) {
+      showToast({ message: t('最多邀请(*)人', INVITE_MAX) });
+    } else {
+      setInvited([...invited, userid]);
+    }
+  };
+  return { invited, setInvited, toggle };
+}
+
+/** 邀请的人：横排头像，点头像移出（fixed 不能移出），末尾「添加」 */
+export function InviteRow({ invited, fixed, userOf, colors, onToggle, onAdd }: {
+  invited: number[];
+  fixed?: number;
+  userOf: (userid: number) => WebUser | undefined;
+  colors: Colors;
+  onToggle: (userid: number) => void;
+  onAdd: () => void;
+}) {
+  return (
+    <>
+      <Text style={[typography.footnote, styles.label, { color: colors.text3 }]}>{`${t('邀请成员')} · ${invited.length}`}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.members} keyboardShouldPersistTaps="handled">
+        {invited.map((userid) => {
+          const user = userOf(userid);
+          return (
+            <Pressable
+              key={userid}
+              disabled={userid === fixed}
+              onPress={() => onToggle(userid)}
+              style={({ pressed: down }) => [styles.member, down && { opacity: pressed.iconOpacity }]}
+            >
+              <UserAvatar userid={userid} uri={user?.userimg} name={user?.nickname ?? ''} bot={user?.bot} size={MEMBER_SIZE} />
+              {userid !== fixed && (
+                <View style={[styles.remove, { backgroundColor: colors.text3, borderColor: colors.surface }]}>
+                  <Icon icon={X} color={colors.surface} size={10} />
+                </View>
+              )}
+              <Text style={[typography.caption, styles.memberName, { color: colors.text2 }]} numberOfLines={1}>{user?.nickname ?? ''}</Text>
+            </Pressable>
+          );
+        })}
+        <Pressable onPress={onAdd} style={({ pressed: down }) => [styles.member, down && { opacity: pressed.iconOpacity }]}>
+          <View style={[styles.add, { borderColor: colors.text4 }]}>
+            <Icon icon={Plus} color={colors.text2} size={22} />
+          </View>
+          <Text style={[typography.caption, styles.memberName, { color: colors.text2 }]} numberOfLines={1}>{t('添加')}</Text>
+        </Pressable>
+      </ScrollView>
+    </>
+  );
+}
+
 export interface MeetingStart {
   name: string;
   /** 按频道 ID 加入时填的 ID */
@@ -34,11 +93,11 @@ export interface MeetingStart {
 /**
  * 新会议 / 加入会议：主题、邀请成员、麦克风与摄像头，填好后直接进会议
  * 会话里（有 loadMembers）默认邀请会话里的人、从会话成员里选；不在会话里（通讯录等）默认邀请 invite，从全部用户里选
- * join 时只选麦克风与摄像头；byId 时（快捷菜单「加入会议」）先填会议频道 ID
+ * join 时只选麦克风与摄像头；byId 时（快捷菜单「加入会议」）先填会议频道 ID，会议链接带来的 ID 只显示不能改
  */
 export function MeetingSheet({ join, userId, users, loadMembers, invite, colors, onStart, onClose }: {
-  /** 加入会议：点会议消息时为会议主题，byId 为按频道 ID 加入 */
-  join?: { name: string } | 'byId';
+  /** 加入会议：点会议消息时为会议主题，byId 为按频道 ID 加入（填 ID），meetingId 为链接带来的频道 ID（只读） */
+  join?: { name: string } | { meetingId: string } | 'byId';
   userId: number;
   users: Record<number, WebUser>;
   loadMembers?: () => Promise<WebMember[]>;
@@ -50,8 +109,8 @@ export function MeetingSheet({ join, userId, users, loadMembers, invite, colors,
   onClose: () => void;
 }) {
   const [name, setName] = useState('');
-  const [meetingId, setMeetingId] = useState('');
-  const [invited, setInvited] = useState<number[]>(() => (invite?.includes(userId) ? invite : [userId, ...(invite ?? [])]));
+  const [meetingId, setMeetingId] = useState(() => (typeof join === 'object' && 'meetingId' in join ? join.meetingId : ''));
+  const { invited, setInvited, toggle: toggleInvite } = useInviteList(invite?.includes(userId) ? invite : [userId, ...(invite ?? [])], userId);
   // 从全部用户里选到的人（users 里没有）
   const [picked, setPicked] = useState<Record<number, WebUser>>({});
   const [members, setMembers] = useState<WebMember[] | null>(null);
@@ -71,19 +130,12 @@ export function MeetingSheet({ join, userId, users, loadMembers, invite, colors,
       setMembers(humans);
       if (!touched.current) setInvited([userId, ...humans.map((member) => member.userid).filter((id) => id !== userId)]);
     }).catch(() => setMembersFailed(true));
-  }, [join, userId]);
+  }, [join, userId, setInvited]);
 
   const userOf = (userid: number): WebUser | undefined => users[userid] ?? picked[userid] ?? members?.find((member) => member.userid === userid);
   const toggle = (userid: number) => {
-    if (userid === userId) return;
     touched.current = true;
-    if (invited.includes(userid)) {
-      setInvited(invited.filter((id) => id !== userid));
-    } else if (invited.length >= INVITE_MAX) {
-      showToast({ message: t('最多邀请(*)人', INVITE_MAX) });
-    } else {
-      setInvited([...invited, userid]);
-    }
+    toggleInvite(userid);
   };
 
   const byId = join === 'byId';
@@ -151,6 +203,11 @@ export function MeetingSheet({ join, userId, users, loadMembers, invite, colors,
             placeholder={t('会议频道ID')}
             returnKeyType="done"
           />
+        ) : join && 'meetingId' in join ? (
+          <View style={styles.linked}>
+            <Text style={[typography.footnote, { color: colors.text3 }]}>{t('会议频道ID')}</Text>
+            <Text style={[typography.title2, { color: colors.text }]} numberOfLines={1} selectable>{join.meetingId}</Text>
+          </View>
         ) : join ? (
           <Text style={[typography.title2, styles.topic, { color: colors.text }]} numberOfLines={2}>{join.name}</Text>
         ) : (
@@ -163,34 +220,7 @@ export function MeetingSheet({ join, userId, users, loadMembers, invite, colors,
               placeholder={t('会议主题（选填）')}
               returnKeyType="done"
             />
-            <Text style={[typography.footnote, styles.label, { color: colors.text3 }]}>{`${t('邀请成员')} · ${invited.length}`}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.members} keyboardShouldPersistTaps="handled">
-              {invited.map((userid) => {
-                const user = userOf(userid);
-                return (
-                  <Pressable
-                    key={userid}
-                    disabled={userid === userId}
-                    onPress={() => toggle(userid)}
-                    style={({ pressed: down }) => [styles.member, down && { opacity: pressed.iconOpacity }]}
-                  >
-                    <UserAvatar userid={userid} uri={user?.userimg} name={user?.nickname ?? ''} bot={user?.bot} size={MEMBER_SIZE} />
-                    {userid !== userId && (
-                      <View style={[styles.remove, { backgroundColor: colors.text3, borderColor: colors.surface }]}>
-                        <Icon icon={X} color={colors.surface} size={10} />
-                      </View>
-                    )}
-                    <Text style={[typography.caption, styles.memberName, { color: colors.text2 }]} numberOfLines={1}>{user?.nickname ?? ''}</Text>
-                  </Pressable>
-                );
-              })}
-              <Pressable onPress={() => setPicking(true)} style={({ pressed: down }) => [styles.member, down && { opacity: pressed.iconOpacity }]}>
-                <View style={[styles.add, { borderColor: colors.text4 }]}>
-                  <Icon icon={Plus} color={colors.text2} size={22} />
-                </View>
-                <Text style={[typography.caption, styles.memberName, { color: colors.text2 }]} numberOfLines={1}>{t('添加')}</Text>
-              </Pressable>
-            </ScrollView>
+            <InviteRow invited={invited} fixed={userId} userOf={userOf} colors={colors} onToggle={toggle} onAdd={() => setPicking(true)} />
           </>
         )}
         <View style={styles.devices}>
@@ -224,6 +254,7 @@ const styles = StyleSheet.create({
   body: { paddingBottom: spacing.lg, gap: spacing.md },
   action: { fontWeight: '600' },
   topic: { marginHorizontal: spacing.page, textAlign: 'center' },
+  linked: { marginHorizontal: spacing.page, alignItems: 'center', gap: spacing.xs },
   field: { marginHorizontal: spacing.page },
   label: { marginHorizontal: spacing.page, marginTop: spacing.xs },
   members: { gap: spacing.md, paddingHorizontal: spacing.page },

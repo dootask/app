@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { File, Link2, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, SectionList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, SectionList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
@@ -18,6 +18,7 @@ import { formatBytes } from '../message/MessageBody';
 import { formatDay, formatTime } from '../parts';
 import { dialogInfoApi as api, type MediaItem, type MediaType } from './api';
 import { locateMsg } from './locateMsg';
+import { openHref } from '../openHref';
 import { MSG_TYPE_COLORS, MSG_TYPE_ICONS } from '../msgTypeIcons';
 
 const TAB_LABELS: Record<MediaType, string> = { image: '图片', file: '文件', link: '链接', tag: '标注', todo: '事项' };
@@ -131,7 +132,7 @@ function MediaList({ dialogId, type, colors }: { dialogId: number; type: MediaTy
     if (item.file) {
       api.openFile({ id: item.id, name: item.file.name, size: item.file.size }).catch(() => showToast({ message: t('打开失败'), type: 'error' }));
     } else if (type === 'link' && item.href) {
-      api.openLink(item.href).then(({ leave }) => leave && backToWeb()).catch(() => Linking.openURL(item.href ?? '').catch(() => {}));
+      openHref(item.href).then(({ leave }) => leave && backToWeb()).catch(() => showToast({ message: t('打开失败'), type: 'error' }));
     } else {
       locateMsg(dialogId, item.id);
     }

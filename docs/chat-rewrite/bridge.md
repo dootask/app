@@ -366,6 +366,8 @@
 | `user.basics` | `{userids}` | `[{userid, nickname, userimg, bot}]`：一组用户的基本信息（没缓存的向服务器取），取不到的不返回；网页「创建群组」预选的成员、「发起会议」默认邀请的人用 |
 | `user.meetingStart` | `{name, userids, tracks}` | `true`：网页「发起会议」开的原生新会议弹窗点开始，参数同 `dialog.meetingStart`，不需要会话 |
 | `user.meetingJoin` | `{meetingid, tracks}` | `true`：网页「加入会议」开的原生弹窗点加入，参数同 `dialog.meetingJoin`，不需要会话 |
+| `user.meetingInvite` | `{meetingid, userids}` | 成功提示：原生会议页「邀请」选好的人，经会议机器人发会议卡片（最多 20 人，网页同时存下发出的消息） |
+| `user.meetingLink` | `{meetingid}` | 会议邀请链接：原生会议页「邀请」里的「复制链接」 |
 
 ## 机器人（bot.*）
 
@@ -378,7 +380,7 @@
 
 ## 链接（dialog.openLink）
 
-`dialog.openLink` `{href}` 返回 `{leave, toast?}`：处理 `dootask://` 链接（link、task、project、file、contact、message），以及 AI 建议的采纳 / 忽略按钮（`dootask://ai-apply/...`、`dootask://ai-dismiss/...`，在网页执行完，`toast` 为成功提示，失败走错误）。网页页面（项目、文件、日历、设置等）叠一层 H5 打开，`leave` 为 false；只有目的地是主页面底栏那几页（仪表盘、消息、应用、项目列表）时网页跳主页面路由，`leave` 为 true，原生页要退出才看得到。其他链接由原生用系统打开。
+`dialog.openLink` `{href}` 返回 `{leave, toast?, external?}`：原生页里点的链接都先交给它（`openHref`）。处理 `dootask://` 链接（link、task、project、file、contact、message），以及 AI 建议的采纳 / 忽略按钮（`dootask://ai-apply/...`、`dootask://ai-dismiss/...`，在网页执行完，`toast` 为成功提示，失败走错误）。网页页面（项目、文件、日历、设置等）叠一层 H5 打开，`leave` 为 false；只有目的地是主页面底栏那几页（仪表盘、消息、应用、项目列表）时网页跳主页面路由，`leave` 为 true，原生页要退出才看得到。本站会议链接（`/meeting/<频道ID>/<分享码>`）开原生加入会议弹窗；其他网址 `external` 为 true，由原生用系统打开（网页不可用时网址也直接用系统打开）。
 
 `dialog.openMicroApp` `{config}` 返回 `{leave: false}`：用富文本 `run.app` 的配置打开微应用，叠一层 H5 显示；未安装时以「应用未安装」失败，由原生提示。
 
@@ -412,7 +414,7 @@
 | 点头像、通讯录长按「查看详情」（`openUser` 事件，网页资料弹窗 `UserDetail`） | `userProfile` → `/user-profile` | `{userid}` |
 | 「创建群组」（加号菜单、应用页、通讯录长按、网页资料弹窗；`createGroup` 事件） | `groupCreate` → `/group-create` | `{userids}`：预选成员，逗号分隔，不含自己；原生用 `user.basics` 取资料 |
 | 「新会议」（加号菜单、应用页、通讯录长按「发起会议」；不在会话里发起的才改） | `meetingCreate` → `/meeting-create` | `{self, userids}`：自己与默认邀请的人（逗号分隔，不含自己）；开始走 `user.meetingStart` |
-| 「加入会议」（加号菜单、应用页；链接带来频道 ID 的仍走网页） | `meetingJoin` → `/meeting-join` | 无；加入走 `user.meetingJoin` |
+| 「加入会议」（加号菜单、应用页、本站会议链接） | `meetingJoin` → `/meeting-join` | `{meetingid?}`：会议链接带来的频道 ID（只读显示），没有时在弹窗里填；加入走 `user.meetingJoin` |
 
 `/group-create`、`/meeting-create`、`/meeting-join` 是透明页，只有底部弹窗，下面露出网页，不盖 WebView。
 
