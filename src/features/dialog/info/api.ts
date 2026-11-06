@@ -105,8 +105,16 @@ export interface MediaItem {
   time: number;
   text: string;
   images: { src: string; url: string }[];
-  file?: { name: string; size: number };
+  file?: { name: string; ext: string; size: number };
   href?: string;
+}
+
+/** 文件分享码（dootask://file/<code>）指向的上传文件 */
+export interface LinkedFile {
+  id: number;
+  url: string;
+  name: string;
+  size: number;
 }
 
 /** 会话内搜索结果 */
@@ -147,10 +155,13 @@ export const dialogInfoApi = {
   savePrompt: (dialogId: number, value: string) => shellRequest<{ msg?: string }>('bot.savePrompt', { dialogId, value }),
   searchMsgs: (dialogId: number, key: string) => shellRequest<SearchedMsg[]>('dialog.searchMsgs', { dialogId, key }),
   media: (dialogId: number, type: MediaType, prevId: number) => shellRequest<{ list: MediaItem[]; prevId: number; language: string }>('dialog.media', { dialogId, type, prevId }),
-  /** toast：AI 建议按钮执行成功的提示；external：网页不处理的网址，要用系统打开（见 openHref） */
-  openLink: (href: string) => shellRequest<{ leave: boolean; toast?: string; external?: boolean }>('dialog.openLink', { href }),
+  /** toast：AI 建议按钮执行成功的提示；external：网页不处理的网址，要用系统打开；file：文件分享码指向的上传文件，要下载后用系统打开（见 openHref） */
+  openLink: (href: string) => shellRequest<{ leave: boolean; toast?: string; external?: boolean; file?: LinkedFile | null }>('dialog.openLink', { href }),
   openMicroApp: (config: Record<string, unknown>) => shellRequest<{ leave: boolean }>('dialog.openMicroApp', { config }),
+  /** 打开网页的文件详情页（在线预览） */
   openFile: (file: { id: number; name: string; size: number }) => shellRequest<boolean>('dialog.openFile', file),
+  /** 文件消息的下载地址（带身份），不依赖会话页 */
+  fileUrl: (id: number) => shellRequest<{ url: string }>('dialog.fileUrl', { id }),
   tel: (dialogId: number) => shellRequest<{ tel: string }>('dialog.tel', { dialogId }),
   reportImage: (image64: string) => shellRequest<{ path: string }>('dialog.reportImage', { image64 }, UPLOAD_TIMEOUT),
   report: (dialogId: number, type: number, reason: string, paths: string[]) => shellRequest<boolean>('dialog.report', { dialogId, type, reason, paths }),

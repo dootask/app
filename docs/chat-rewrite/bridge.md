@@ -64,7 +64,7 @@
 | `msg.played` | `{session, id}` | —：收到的语音播放过了，去掉未播放红点 |
 | `msg.withdraw` | `{session, id}` | —：撤回自己的消息，成功后随推送移除 |
 | `msg.top` | `{session, id}` | —：置顶 / 取消置顶（`id` 为当前置顶时即取消），结果随 `dialog.update` 的 `top` 到达 |
-| `msg.download` | `{session, id}` | `{url, name}`：文件消息的下载地址（带身份）与文件名，原生下载到缓存后交给系统分享 |
+| `msg.download` | `{session, id}` | `{url, name}`：文件消息的下载地址（带身份）与文件名，原生下载到缓存后用系统打开或交给系统分享 |
 | `msg.newTask` | `{session, id}` | `{content}`：文本消息正文转成的任务描述 HTML（待办、列表改成编辑器的格式），原生带着它打开新建任务页 `/task-add` |
 | `msg.todoOptions` | `{session, id}` | `{quick: number[]}`：设待办时默认列出的人（自己、单聊对方（非机器人）、消息里 @ 到的人） |
 | `msg.todo` | `{session, id, type, userids?, remind?}` | `{msg}`：`type` 为 `all` 所有成员、`user` 指定成员（`userids`）、`cancel` 取消待办；`remind` 为 `1h` / `tonight` / `tomorrow`，或本机选的 `YYYY-MM-DD HH:mm`，空为不提醒，不传则不动已有成员的提醒（编辑成员）；结果与提示消息随推送到达，`msg` 为接口提示 |
@@ -330,7 +330,8 @@
 | `dialog.setColor` | `{dialogId, color}` | `{info, msg}`：空字符串为默认 |
 | `dialog.markUnread` | `{dialogId}` | `{info, msg}`：已读未读互换 |
 | `dialog.media` | `{dialogId, type, prevId?}` | `{list, prevId, language}`：`type` 取 `image / file / link / tag / todo`；`list` 项 `{id, time, text, images:[{src, url}], file?:{name, size}, href?}` |
-| `dialog.openFile` | `{id, name, size}` | 打开网页文件页 |
+| `dialog.openFile` | `{id, name, size}` | 打开网页文件页（长按「在线预览」） |
+| `dialog.fileUrl` | `{id}` | `{url}`：文件消息的下载地址（带身份），不依赖会话页；合并转发、聊天内容里的文件下载后用系统打开 |
 | `dialog.openLinked` | `{dialogId}` | `{leave}`：打开关联的项目、任务或 OKR（与网页标题下的入口一致）。项目页与 OKR 微应用在原生页上面叠一层 H5 打开（见「叠层打开网页内容」），任务开原生任务页，`leave` 都为 false |
 | `dialog.tel` | `{dialogId}` | `{tel}`：取对方电话，后端在会话里留一条提示 |
 | `dialog.reportImage` | `{image64}` 等上传参数 | `{path}`：上传举报图片 |
@@ -380,7 +381,7 @@
 
 ## 链接（dialog.openLink）
 
-`dialog.openLink` `{href}` 返回 `{leave, toast?, external?}`：原生页里点的链接都先交给它（`openHref`）。处理 `dootask://` 链接（link、task、project、file、contact、message），以及 AI 建议的采纳 / 忽略按钮（`dootask://ai-apply/...`、`dootask://ai-dismiss/...`，在网页执行完，`toast` 为成功提示，失败走错误）。网页页面（项目、文件、日历、设置等）叠一层 H5 打开，`leave` 为 false；只有目的地是主页面底栏那几页（仪表盘、消息、应用、项目列表）时网页跳主页面路由，`leave` 为 true，原生页要退出才看得到。本站会议链接（`/meeting/<频道ID>/<分享码>`）开原生加入会议弹窗；其他网址 `external` 为 true，由原生用系统打开（网页不可用时网址也直接用系统打开）。
+`dialog.openLink` `{href}` 返回 `{leave, toast?, external?, file?}`：原生页里点的链接都先交给它（`openHref`）。处理 `dootask://` 链接（link、task、project、file、contact、message），以及 AI 建议的采纳 / 忽略按钮（`dootask://ai-apply/...`、`dootask://ai-dismiss/...`，在网页执行完，`toast` 为成功提示，失败走错误）。网页页面（项目、文件、日历、设置等）叠一层 H5 打开，`leave` 为 false；只有目的地是主页面底栏那几页（仪表盘、消息、应用、项目列表）时网页跳主页面路由，`leave` 为 true，原生页要退出才看得到。`dootask://file/<分享码>` 指向上传的文件时 `file` 为 `{id, url, name, size}`，原生下载后用系统打开；在线文档（没有文件实体）网页用单文件页打开，`file` 为 null。本站会议链接（`/meeting/<频道ID>/<分享码>`）开原生加入会议弹窗；其他网址 `external` 为 true，由原生用系统打开（网页不可用时网址也直接用系统打开）。
 
 `dialog.openMicroApp` `{config}` 返回 `{leave: false}`：用富文本 `run.app` 的配置打开微应用，叠一层 H5 显示；未安装时以「应用未安装」失败，由原生提示。
 

@@ -1,8 +1,10 @@
+import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { measureInWindow } from '../../../packages/chat-ui/src';
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
 import { UserAvatar } from '../../ui/Avatar';
 import { t, useTranslations } from '../../ui/i18n';
@@ -11,7 +13,8 @@ import { spacing, typography, useColors } from '../../ui/tokens';
 import { openMediaPreview } from '../media';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
 import { shellRequest } from '../shared-webview/shellRpc';
-import { dialogInfoApi } from './info/api';
+import { ActionMenu, type MenuRequest } from './ActionMenu';
+import { MSG_FILE_TEXTS, msgFileMenu, openMsgFile } from './info/msgFile';
 import { galleryOf } from './message/gallery';
 import { BODY_TEXTS, isStickerBody, MessageBody, StickerBody } from './message/MessageBody';
 import { bubbleTones } from './message/MessageRow';
@@ -22,7 +25,7 @@ import { useRunPress } from './message/useRunPress';
 import { toggleVoice } from './message/voice';
 import { formatDay, formatTime } from './parts';
 
-const TEXTS = [...BODY_TEXTS, '加载失败', '打开失败', '操作失败'] as const;
+const TEXTS = [...BODY_TEXTS, ...MSG_FILE_TEXTS, '加载失败'] as const;
 
 interface MergedMsg {
   id: number;
@@ -47,6 +50,7 @@ export function MergeDetailScreen({ id, title }: { id: number; title: string }) 
   const [users, setUsers] = useState<Record<number, WebUser>>({});
   const [language, setLanguage] = useState('');
   const [error, setError] = useState(false);
+  const [menu, setMenu] = useState<MenuRequest | null>(null);
 
   useEffect(() => {
     shellRequest<{ msgs: MergedMsg[]; users: WebUser[]; language: string }>('msg.mergeDetail', { id }).then((data) => {
@@ -75,11 +79,21 @@ export function MergeDetailScreen({ id, title }: { id: number; title: string }) 
       case 'rich': if (body.long) router.push({ pathname: '/dialog-long', params: { id: msg.id } }); break;
       case 'image': openGallery(body.url); break;
       case 'video': openMediaPreview({ kind: 'video', path: body.url, language }); break;
-      case 'file': dialogInfoApi.openFile({ id: msg.id, name: body.name, size: body.size }).catch(() => showToast({ message: t('打开失败'), type: 'error' })); break;
+      case 'file': openMsgFile({ id: msg.id, name: body.name, size: body.size }); break;
       case 'record': toggleVoice(body.url); break;
       case 'location': openLocation(body).catch(failed); break;
       case 'mergeForward': router.push({ pathname: '/dialog-merge', params: { id: msg.id, title: body.title } }); break;
     }
+  };
+
+  /** 长按文件：在线预览、分享 */
+  const fileMenu = (msg: MergedMsg, bubble: ComponentRef<typeof View>) => {
+    if (msg.body.kind !== 'file') return;
+    const file = { id: msg.id, name: msg.body.name, size: msg.body.size };
+    measureInWindow(bubble).then((anchor) => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      setMenu({ anchor, align: 'left', inset: anchor.x, groups: [msgFileMenu(file)] });
+    }).catch(() => {});
   };
 
   return (
@@ -107,11 +121,15 @@ export function MergeDetailScreen({ id, title }: { id: number; title: string }) 
                       <Text style={[typography.caption, styles.name, { color: colors.text3 }]} numberOfLines={1}>{user?.nickname ?? ''}</Text>
                       <Text style={[typography.caption, { color: colors.text3 }]}>{formatTime(item.createdAt)}</Text>
                     </View>
-                    <Pressable onPress={() => open(item)} style={[styles.bubble, { backgroundColor: colors.surface }]}>
+                    <Bubble
+                      color={colors.surface}
+                      onPress={() => open(item)}
+                      onLongPress={item.body.kind === 'file' ? (bubble) => fileMenu(item, bubble) : undefined}
+                    >
                       {isStickerBody(item.body)
                         ? <StickerBody body={item.body} />
-                        : <MessageBody body={item.body} tone={tone} users={users} handlers={handlers} />}
-                    </Pressable>
+                        : <MessageBody body={item.body} msgId={item.id} tone={tone} users={users} handlers={handlers} />}
+                    </Bubble>
                   </View>
                 </View>
               </>
@@ -119,7 +137,25 @@ export function MergeDetailScreen({ id, title }: { id: number; title: string }) 
           }}
         />
       )}
+      {menu && <ActionMenu request={menu} colors={colors} onClose={() => setMenu(null)} />}
     </View>
+  );
+}
+
+/** 气泡；onLongPress 的参数为气泡视图（菜单贴着它显示） */
+function Bubble({ color, onPress, onLongPress, children }: {
+  color: string; onPress: () => void; onLongPress?: (bubble: ComponentRef<typeof View>) => void; children: ReactNode;
+}) {
+  const ref = useRef<ComponentRef<typeof View>>(null);
+  return (
+    <Pressable
+      ref={ref}
+      onPress={onPress}
+      onLongPress={onLongPress && (() => ref.current && onLongPress(ref.current))}
+      style={[styles.bubble, { backgroundColor: color }]}
+    >
+      {children}
+    </Pressable>
   );
 }
 

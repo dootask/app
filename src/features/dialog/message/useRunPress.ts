@@ -1,12 +1,12 @@
 import { useCallback } from 'react';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
-import { t } from '../../../ui/i18n';
+import { t, useTranslations } from '../../../ui/i18n';
 import { useBackToWeb } from '../../shared-webview/useBackToWeb';
 import { taskApi } from '../../task/api';
 import { openUserProfile } from '../../user/openUserProfile';
 import { dialogInfoApi } from '../info/api';
-import { openHref } from '../openHref';
+import { OPEN_HREF_TEXTS, openHref } from '../openHref';
 import type { Run } from './types';
 
 function failed(error: unknown) {
@@ -19,6 +19,7 @@ function failed(error: unknown) {
  * 快捷命令填进输入栏（只有会话页给 `onFill`）
  */
 export function useRunPress(onFill?: (text: string, how: 'set' | 'insert') => void) {
+  useTranslations(OPEN_HREF_TEXTS);
   const backToWeb = useBackToWeb();
   return useCallback((run: Run) => {
     if (run.fill) {
