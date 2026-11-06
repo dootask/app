@@ -48,11 +48,12 @@ export function useTaskActions(task: WebTask | null, colorList: TaskColor[], ope
     confirmDialog({
       title: t(archived ? '还原归档任务' : '归档任务'),
       message: t(archived ? '你确定要还原归档任务【(*)】吗？' : '你确定要归档任务【(*)】吗？', name),
+      okStyle: archived ? undefined : 'warning',
     }).then(() => run(() => taskApi.archive(id, archived)), () => {});
   }, [id, name, archived, run]);
 
   const remove = useCallback(() => {
-    confirmDialog({ title: t('删除任务'), message: t('你确定要删除任务【(*)】吗？', name), okText: t('删除'), destructive: true })
+    confirmDialog({ title: t('删除任务'), message: t('你确定要删除任务【(*)】吗？', name), okText: t('删除'), okStyle: 'destructive' })
       .then(() => run(() => taskApi.remove(id), () => router.back()), () => {});
   }, [id, name, run]);
 

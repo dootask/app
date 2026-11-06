@@ -53,7 +53,7 @@ registerModule('eeui', {
   },
 
   /**
-   * 输入弹窗（$A.modalInput）：options 为 id、title、value、placeholder、okText、cancelText、okStyle、multiline、maxLength。
+   * 输入弹窗（$A.modalInput）：options 为 id、title、value、placeholder、okText、cancelText、okStyle、multiline、maxLength、numeric（只填数字，弹数字键盘）。
    * 点确定回调 { event: 'ok', value }（可多次），网页处理完调 modalDone(id, 是否关闭)；点取消回调 { event: 'cancel' } 并释放
    */
   modalInput(page, options: unknown, callbackRef: unknown) {
@@ -70,6 +70,7 @@ registerModule('eeui', {
       okStyle: typeof data.okStyle === 'string' && OK_STYLES.includes(data.okStyle) ? data.okStyle as InputSheetOptions['okStyle'] : undefined,
       multiline: !!data.multiline,
       maxLength: typeof data.maxLength === 'number' ? data.maxLength : undefined,
+      keyboardType: data.numeric ? 'number-pad' : undefined,
       onOk: (value) => {
         page.callback(callbackRef, { event: 'ok', value }, true);
         return waitDone(id).then(() => page.release(callbackRef));

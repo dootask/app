@@ -27,7 +27,7 @@ export function TaskRelated({ taskId, projectId, related, editable, colors }: {
   if (related.length === 0) return null;
 
   const remove = (item: RelatedTask) => {
-    confirmDialog({ title: t('温馨提示'), message: t('确定要解除与任务 #(*) 的关联吗？', item.id), okText: t('解除关联'), destructive: true })
+    confirmDialog({ title: t('温馨提示'), message: t('确定要解除与任务 #(*) 的关联吗？', item.id), okText: t('解除关联'), okStyle: 'destructive' })
       .then(() => taskApi.removeRelated(taskId, item.id))
       .catch((error: unknown) => error instanceof Error && error.message && toastError(error));
   };

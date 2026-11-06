@@ -1,14 +1,12 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View, type KeyboardTypeOptions } from 'react-native';
-import { FullWindowOverlay } from 'react-native-screens';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type KeyboardTypeOptions } from 'react-native';
 
 import { showToast } from '../bridge/modules/eeui/ToastHost';
 import { BottomSheet, type SheetControl } from './BottomSheet';
 import { FilledInput } from './FilledInput';
-import { t, useTranslations } from './i18n';
+import { t } from './i18n';
+import { pushLayer, removeLayer } from './ModalStack';
 import { pressed, radius, spacing, typography, useColors } from './tokens';
-
-export const INPUT_SHEET_TEXTS = ['确定', '取消'] as const;
 
 export interface InputSheetOptions {
   title: string;
@@ -35,47 +33,18 @@ export interface InputSheetOptions {
   onCancel?: () => void;
 }
 
-interface Entry {
-  /** 每弹一次换一个，重新挂载（输入内容随之重置） */
-  key: number;
-  options: InputSheetOptions;
-}
-
-let entry: Entry | null = null;
-let nextKey = 0;
-const listeners = new Set<() => void>();
-
-function update(next: Entry | null) {
-  entry = next;
-  listeners.forEach((listener) => listener());
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
 /**
  * 输入弹窗（底部弹窗，网页 $A.modalInput 经桥接也走这里）：左上取消、右上确认，键盘弹出时整体抬起。
- * 同时只有一个，再弹新的会取消旧的
+ * 放进弹窗栈：与对话框互相叠加，后弹的在上面
  */
 export function showInputSheet(options: InputSheetOptions) {
-  entry?.options.onCancel?.();
-  update({ key: ++nextKey, options });
-}
-
-/** 由集成方在根布局挂载一次（在 DialogHost、ToastHost 之前） */
-export function InputSheetHost() {
-  useTranslations(INPUT_SHEET_TEXTS);
-  const current = useSyncExternalStore(subscribe, () => entry);
-  if (!current) return null;
-  const sheet = <InputSheet key={current.key} entryKey={current.key} options={current.options} />;
-  return Platform.OS === 'ios' ? <FullWindowOverlay>{sheet}</FullWindowOverlay> : sheet;
+  pushLayer((key) => <InputSheet layerKey={key} options={options} />);
 }
 
 const LINE = 22;
+const NUMBER_PADS = new Set<KeyboardTypeOptions | undefined>(['number-pad', 'decimal-pad', 'numeric', 'phone-pad']);
 
-function InputSheet({ entryKey, options }: { entryKey: number; options: InputSheetOptions }) {
+function InputSheet({ layerKey, options }: { layerKey: number; options: InputSheetOptions }) {
   const colors = useColors();
   const [value, setValue] = useState(options.value ?? '');
   const [loading, setLoading] = useState(false);
@@ -106,9 +75,7 @@ function InputSheet({ entryKey, options }: { entryKey: number; options: InputShe
   };
 
   const onClose = () => {
-    // 换成了新的输入弹窗时，旧的已在 showInputSheet 里取消过
-    if (entry?.key !== entryKey) return;
-    update(null);
+    removeLayer(layerKey);
     if (!submitted.current) options.onCancel?.();
   };
 
@@ -157,7 +124,8 @@ function InputSheet({ entryKey, options }: { entryKey: number; options: InputShe
               placeholder={options.placeholder}
               maxLength={options.maxLength}
               keyboardType={options.keyboardType}
-              returnKeyType="done"
+              // iOS 数字键盘没有回车键，设了 returnKeyType 时 RN 会在键盘上补一条「Done」工具条
+              returnKeyType={NUMBER_PADS.has(options.keyboardType) ? undefined : 'done'}
               submitBehavior="submit"
               onSubmitEditing={() => submit(control)}
               editable={!loading}

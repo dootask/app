@@ -1,15 +1,13 @@
 import { Check, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react-native';
-import { useEffect, useSyncExternalStore } from 'react';
-import { ActivityIndicator, BackHandler, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View, Pressable } from 'react-native';
-import Animated, { FadeIn, FadeOut, Keyframe } from 'react-native-reanimated';
-import { FullWindowOverlay } from 'react-native-screens';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { ActivityIndicator, BackHandler, ScrollView, StyleSheet, Text, useWindowDimensions, View, Pressable } from 'react-native';
+import Animated, { Keyframe } from 'react-native-reanimated';
 
 import { showToast } from '../bridge/modules/eeui/ToastHost';
 import { Icon } from './Icon';
-import { t, useTranslations } from './i18n';
+import { t } from './i18n';
+import { leaveLayer, pushLayer, removeLayer } from './ModalStack';
 import { pressed, radius, useColors, type Colors } from './tokens';
-
-export const DIALOG_TEXTS = ['确定', '取消'] as const;
 
 export type DialogIcon = 'error' | 'warning' | 'success' | 'info';
 
@@ -37,7 +35,7 @@ export interface DialogOptions {
   buttons?: DialogButton[];
 }
 
-/** 关闭时先淡出再卸载、再弹排队的下一个 */
+/** 关闭时卡片先淡出再移出弹窗栈 */
 const CLOSE_DURATION = 150;
 /** 结果在这之内回来就不显示转圈（网页确认框的确定都要等网页回结果，多数立刻就回） */
 const SPIN_DELAY = 150;
@@ -47,116 +45,90 @@ const PADDING_X = 20;
 const BUTTON_GAP = 10;
 const BUTTON_FONT = 16;
 
-interface Entry {
-  key: number;
-  options: DialogOptions;
-  open: boolean;
-  /** 正在等结果的按钮（等待期间按钮都不可点） */
-  loading: number | null;
-  /** 等了超过 SPIN_DELAY：按钮转圈、其他按钮变灰 */
-  spinning: boolean;
-}
-
-let entry: Entry | null = null;
-const queue: Entry[] = [];
-let nextKey = 0;
-const listeners = new Set<() => void>();
-
-function update(next: Entry | null) {
-  entry = next;
-  listeners.forEach((listener) => listener());
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
 /**
  * 居中对话框（docs/native-ui-spec.md §5）：确认、提示、错误等，点遮罩不关闭，系统返回键按「取消」（只有一个按钮时按它）。
- * 同时弹多个时排队，前一个关掉再弹下一个；网页的 $A.modalXXX 经桥接也走这里
+ * 放进弹窗栈：同时弹多个时后弹的盖在上面；网页的 $A.modalXXX 经桥接也走这里
  */
 export function showDialog(options: DialogOptions) {
-  const next: Entry = { key: ++nextKey, options, open: true, loading: null, spinning: false };
-  if (entry) queue.push(next);
-  else update(next);
+  pushLayer((key) => <DialogLayer layerKey={key} options={options} />);
 }
 
 /** 确认对话框：点确定 resolve，点取消（或返回键）reject（错误信息为空，调用方据此不提示） */
-export function confirmDialog({ title, message, okText, destructive }: { title?: string; message?: string; okText?: string; destructive?: boolean }): Promise<void> {
+export function confirmDialog({ title, message, okText, okStyle }: { title?: string; message?: string; okText?: string; okStyle?: 'destructive' | 'warning' }): Promise<void> {
   return new Promise((resolve, reject) => {
     showDialog({
       title,
       message,
       buttons: [
         { text: t('取消'), style: 'cancel', onPress: () => reject(new Error('')) },
-        { text: okText ?? t('确定'), style: destructive ? 'destructive' : 'default', onPress: () => resolve() },
+        { text: okText ?? t('确定'), style: okStyle ?? 'default', onPress: () => resolve() },
       ],
     });
   });
 }
 
-function close() {
-  if (!entry?.open) return;
-  update({ ...entry, open: false, loading: null, spinning: false });
-  setTimeout(() => update(queue.shift() ?? null), CLOSE_DURATION);
-}
+/** 弹窗栈里的一层：自己管开关、等待与返回键，关闭动画结束后移出栈 */
+function DialogLayer({ layerKey, options }: { layerKey: number; options: DialogOptions }) {
+  const [open, setOpen] = useState(true);
+  /** 正在等结果的按钮（等待期间按钮都不可点） */
+  const [loading, setLoading] = useState<number | null>(null);
+  /** 等了超过 SPIN_DELAY：按钮转圈、其他按钮变灰 */
+  const [spinning, setSpinning] = useState(false);
+  const state = useRef({ open: true, loading: null as number | null });
 
-function press(index: number) {
-  if (!entry?.open || entry.loading !== null) return;
-  const { key } = entry;
-  const button = entry.options.buttons?.[index];
-  const result = button?.onPress?.();
-  if (!(result instanceof Promise)) {
-    close();
-    return;
-  }
-  update({ ...entry, loading: index });
-  const timer = setTimeout(() => {
-    if (entry?.key === key && entry.loading === index) update({ ...entry, spinning: true });
-  }, SPIN_DELAY);
-  result.finally(() => clearTimeout(timer)).then(() => {
-    if (entry?.key === key) close();
-  }, (error: unknown) => {
-    if (entry?.key === key && entry.open) update({ ...entry, loading: null, spinning: false });
-    const message = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
-    if (message) showToast({ message, type: 'error' });
+  const close = () => {
+    if (!state.current.open) return;
+    state.current.open = false;
+    setOpen(false);
+    leaveLayer(layerKey);
+    setTimeout(() => removeLayer(layerKey), CLOSE_DURATION);
+  };
+
+  const press = (index: number) => {
+    if (!state.current.open || state.current.loading !== null) return;
+    const result = options.buttons?.[index]?.onPress?.();
+    if (!(result instanceof Promise)) {
+      close();
+      return;
+    }
+    state.current.loading = index;
+    setLoading(index);
+    const timer = setTimeout(() => setSpinning(true), SPIN_DELAY);
+    result.finally(() => {
+      clearTimeout(timer);
+      state.current.loading = null;
+    }).then(close, (error: unknown) => {
+      setLoading(null);
+      setSpinning(false);
+      const message = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+      if (message) showToast({ message, type: 'error' });
+    });
+  };
+
+  // 系统返回键：按「取消」，只有一个按钮时按它；都不是时不响应
+  const onBack = useEffectEvent(() => {
+    const buttons = options.buttons;
+    if (!buttons?.length) close();
+    else {
+      const index = buttons.length === 1 ? 0 : buttons.findIndex((button) => button.style === 'cancel');
+      if (index >= 0) press(index);
+    }
   });
-}
-
-/** 系统返回键：按「取消」，只有一个按钮时按它；都不是时不响应 */
-function back() {
-  const buttons = entry?.options.buttons;
-  if (!buttons?.length) {
-    close();
-    return;
-  }
-  const index = buttons.length === 1 ? 0 : buttons.findIndex((button) => button.style === 'cancel');
-  if (index >= 0) press(index);
-}
-
-/** 由集成方在根布局挂载一次（在底部弹窗之后、ToastHost 之前：盖在弹窗上，错误提示又盖在它上面） */
-export function DialogHost() {
-  useTranslations(DIALOG_TEXTS);
-  const current = useSyncExternalStore(subscribe, () => entry);
-  const open = !!current?.open;
-
+  // 只在打开时注册一次：后弹的层后注册、先响应，重新注册会排到最前、盖住上面的层
   useEffect(() => {
     if (!open) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      back();
+      onBack();
       return true;
     });
     return () => sub.remove();
   }, [open]);
 
-  if (!current) return null;
-  const layer = (
+  return (
     <View style={StyleSheet.absoluteFill} pointerEvents={open ? 'auto' : 'none'}>
-      {open && <Dialog key={current.key} options={current.options} loading={current.spinning ? current.loading : null} busy={current.loading !== null} />}
+      {open && <Dialog options={options} press={press} loading={spinning ? loading : null} />}
     </View>
   );
-  return Platform.OS === 'ios' ? <FullWindowOverlay>{layer}</FullWindowOverlay> : layer;
 }
 
 const cardEntering = new Keyframe({
@@ -199,7 +171,7 @@ function textWidth(text: string) {
   return width * BUTTON_FONT;
 }
 
-function Dialog({ options, loading, busy }: { options: DialogOptions; loading: number | null; busy: boolean }) {
+function Dialog({ options, press, loading }: { options: DialogOptions; press: (index: number) => void; loading: number | null }) {
   const colors = useColors();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const width = Math.min(WIDTH, screenWidth - SIDE_GAP * 2);
@@ -218,48 +190,45 @@ function Dialog({ options, loading, busy }: { options: DialogOptions; loading: n
   const hasTitle = !!options.title;
 
   return (
-    <>
-      <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(CLOSE_DURATION)} style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} />
-      <View style={styles.center} pointerEvents="box-none">
-        <Animated.View entering={cardEntering} exiting={cardExiting} style={[styles.card, { width, backgroundColor: colors.surface }]}>
-          {icon && iconColor && (
-            <View style={[styles.icon, { backgroundColor: `${iconColor}1F` }]}>
-              <Icon icon={icon.icon} color={iconColor} size={24} />
-            </View>
-          )}
-          {hasTitle && <Text style={[styles.title, { color: colors.text }]}>{options.title}</Text>}
-          {!!options.message && (
-            <ScrollView style={{ maxHeight: screenHeight * 0.45 }} contentContainerStyle={hasTitle && styles.messageBox} bounces={false}>
-              <Text style={[hasTitle ? styles.message : styles.messageOnly, { color: hasTitle ? colors.text2 : colors.text }]}><MessageText message={options.message} /></Text>
-            </ScrollView>
-          )}
-          <View style={[styles.buttons, vertical && styles.buttonsVertical]}>
-            {ordered.map(({ button, index }) => {
-              const tone = BUTTON_TONES[button.style ?? 'default'](colors);
-              const textColor = tone === colors.fillButton ? colors.text : '#FFFFFF';
-              const busy = loading === index;
-              return (
-                <Pressable
-                  key={index}
-                  onPress={() => press(index)}
-                  disabled={busy}
-                  style={({ pressed: down }) => [
-                    styles.button,
-                    !vertical && styles.buttonFlex,
-                    { backgroundColor: tone },
-                    down && { opacity: pressed.primaryOpacity },
-                    loading !== null && !busy && styles.dimmed,
-                  ]}
-                >
-                  {busy && <ActivityIndicator size="small" color={textColor} />}
-                  <Text style={[styles.buttonText, { color: textColor }]} numberOfLines={1}>{button.text}</Text>
-                </Pressable>
-              );
-            })}
+    <View style={styles.center} pointerEvents="box-none">
+      <Animated.View entering={cardEntering} exiting={cardExiting} style={[styles.card, { width, backgroundColor: colors.surface }]}>
+        {icon && iconColor && (
+          <View style={[styles.icon, { backgroundColor: `${iconColor}1F` }]}>
+            <Icon icon={icon.icon} color={iconColor} size={24} />
           </View>
-        </Animated.View>
-      </View>
-    </>
+        )}
+        {hasTitle && <Text style={[styles.title, { color: colors.text }]}>{options.title}</Text>}
+        {!!options.message && (
+          <ScrollView style={{ maxHeight: screenHeight * 0.45 }} contentContainerStyle={hasTitle && styles.messageBox} bounces={false}>
+            <Text style={[hasTitle ? styles.message : styles.messageOnly, { color: hasTitle ? colors.text2 : colors.text }]}><MessageText message={options.message} /></Text>
+          </ScrollView>
+        )}
+        <View style={[styles.buttons, vertical && styles.buttonsVertical]}>
+          {ordered.map(({ button, index }) => {
+            const tone = BUTTON_TONES[button.style ?? 'default'](colors);
+            const textColor = tone === colors.fillButton ? colors.text : '#FFFFFF';
+            const busy = loading === index;
+            return (
+              <Pressable
+                key={index}
+                onPress={() => press(index)}
+                disabled={busy}
+                style={({ pressed: down }) => [
+                  styles.button,
+                  !vertical && styles.buttonFlex,
+                  { backgroundColor: tone },
+                  down && { opacity: pressed.primaryOpacity },
+                  loading !== null && !busy && styles.dimmed,
+                ]}
+              >
+                {busy && <ActivityIndicator size="small" color={textColor} />}
+                <Text style={[styles.buttonText, { color: textColor }]} numberOfLines={1}>{button.text}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </Animated.View>
+    </View>
   );
 }
 

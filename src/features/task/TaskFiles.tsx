@@ -139,7 +139,7 @@ export function TaskFiles({ files, fileNum, uploads, editable, language, colors,
   };
 
   const remove = (file: TaskFile) => {
-    confirmDialog({ title: t('删除文件'), message: t('你确定要删除文件【(*)】吗？', file.name), okText: t('删除'), destructive: true })
+    confirmDialog({ title: t('删除文件'), message: t('你确定要删除文件【(*)】吗？', file.name), okText: t('删除'), okStyle: 'destructive' })
       .then(() => taskApi.deleteFile(file.id).catch(toastError), () => {});
   };
 

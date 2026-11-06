@@ -432,7 +432,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
               icon: ListX,
               onPress: () => showDialog({ title: t('你确定取消待办吗？'), buttons: [
                 { text: t('取消'), style: 'cancel' },
-                { text: t('确定'), onPress: () => setTodo(msg.id, { type: 'cancel' }).then((res) => showToast({ message: res.msg, type: 'success' })).catch(failed) },
+                { text: t('确定'), style: 'destructive', onPress: () => setTodo(msg.id, { type: 'cancel' }).then((res) => showToast({ message: res.msg, type: 'success' })).catch(failed) },
               ] }),
             },
           ]

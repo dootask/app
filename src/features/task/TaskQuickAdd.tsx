@@ -65,7 +65,7 @@ export function TaskQuickAdd({ colors, onClose }: { colors: Colors; onClose: () 
   }, []);
 
   const beforeClose = () => (isAddDirty(addForm.get())
-    ? confirmDialog({ title: t('确定要放弃新建任务吗？'), okText: t('放弃'), destructive: true })
+    ? confirmDialog({ title: t('确定要放弃新建任务吗？'), okText: t('放弃'), okStyle: 'destructive' })
     : Promise.resolve());
 
   const expand = () => {

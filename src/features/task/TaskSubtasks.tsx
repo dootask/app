@@ -349,7 +349,7 @@ function SubtaskDetail({ subtask, own, users, colors, openStatusMenu, onStep, on
   };
 
   const remove = (close: () => void) => {
-    confirmDialog({ title: t('删除子任务'), message: t('你确定要删除子任务【(*)】吗？', subtask.name), okText: t('删除'), destructive: true })
+    confirmDialog({ title: t('删除子任务'), message: t('你确定要删除子任务【(*)】吗？', subtask.name), okText: t('删除'), okStyle: 'destructive' })
       .then(() => taskApi.remove(subtask.id))
       .then((res) => {
         toastMsg(res);

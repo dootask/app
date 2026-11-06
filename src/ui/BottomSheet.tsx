@@ -1,5 +1,5 @@
 import { X } from 'lucide-react-native';
-import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useState, type ReactNode } from 'react';
 import { BackHandler, Keyboard, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from './Icon';
 import { t } from './i18n';
+import { LayerContext, leaveLayer } from './ModalStack';
 import { pressed, radius, spacing, typography, useColors } from './tokens';
 
 /** 弹出与拖动回弹：临界阻尼，不过冲（同 iOS 系统抽屉） */
@@ -64,6 +65,8 @@ export function BottomSheet({ title, left, cancelText, right, onClose, beforeClo
   list?: boolean;
 }) {
   const colors = useColors();
+  // 在弹窗栈里（如输入弹窗）时遮罩由栈来画，这里只留点击关闭
+  const layerKey = useContext(LayerContext);
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const keyboard = useReanimatedKeyboardAnimation();
@@ -86,12 +89,13 @@ export function BottomSheet({ title, left, cancelText, right, onClose, beforeClo
     if (closing.get()) return;
     closing.set(true);
     openSheets.count -= 1;
+    if (layerKey !== null) leaveLayer(layerKey);
     Keyboard.dismiss();
     backdrop.set(withTiming(0, { duration: CLOSE_DURATION }));
     offset.set(withTiming(height, { duration: CLOSE_DURATION }, (done) => {
       if (done) runOnJS(finish)();
     }));
-  }, [closing, backdrop, offset, height, finish]);
+  }, [closing, layerKey, backdrop, offset, height, finish]);
 
   // 用户发起的关闭：有 beforeClose 时先弹回原位再问
   const requestClose = useCallback(() => {
@@ -109,13 +113,15 @@ export function BottomSheet({ title, left, cancelText, right, onClose, beforeClo
     Keyboard.dismiss();
   }, []);
 
+  // 只注册一次：叠在弹窗栈里时，后弹的层后注册、先响应，重新注册会排到最前、盖住上面的层
+  const onBack = useEffectEvent(() => requestClose());
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      requestClose();
+      onBack();
       return true;
     });
     return () => sub.remove();
-  }, [requestClose]);
+  }, []);
 
   const onLayout = (layoutHeight: number) => {
     setHeight(layoutHeight);
@@ -157,7 +163,7 @@ export function BottomSheet({ title, left, cancelText, right, onClose, beforeClo
   const sideInset = screenWidth >= WIDE_SCREEN ? (screenWidth - MAX_WIDTH) / 2 : 0;
   return (
     <GestureHandlerRootView style={StyleSheet.absoluteFill}>
-      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }, backdropStyle]}>
+      <Animated.View style={[StyleSheet.absoluteFill, layerKey === null && { backgroundColor: colors.overlay }, backdropStyle]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={requestClose} />
       </Animated.View>
       <Animated.View

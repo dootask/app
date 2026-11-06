@@ -42,7 +42,7 @@ export function VoteBody({ body, tone, users, handlers, onVote }: {
   const confirm = (type: VoteAction, title: string) => {
     showDialog({ title: t(title), buttons: [
       { text: t('取消'), style: 'cancel' },
-      { text: t('确定'), onPress: () => run(type) },
+      { text: t('确定'), style: type === 'finish' ? 'warning' : 'default', onPress: () => run(type) },
     ] });
   };
   const toggle = (id: string | number) => {
