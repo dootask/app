@@ -67,7 +67,8 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
 }) {
   const single = max === 1;
   const [selected, setSelected] = useState<Picked[]>(initial);
-  const [pages, setPages] = useState<{ stack: PageKey[]; back: boolean }>({ stack: ['home'], back: false });
+  // move：怎么到的当前页，刚打开不动，往里走从右滑入，返回从左滑入
+  const [pages, setPages] = useState<{ stack: PageKey[]; move: 'open' | 'forward' | 'back' }>({ stack: ['home'], move: 'open' });
   const [key, setKey] = useState('');
   const [recents, setRecents] = useState<(PickUser | PickGroup)[] | null>(null);
   const [sources, setSources] = useState<PickSources | 'failed' | null>(null);
@@ -134,10 +135,10 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
 
   const push = (next: PageKey) => {
     setKey('');
-    setPages(({ stack }) => ({ stack: [...stack, next], back: false }));
+    setPages(({ stack }) => ({ stack: [...stack, next], move: 'forward' }));
     if (isMemberKey(next)) loadMembers(next);
   };
-  const pop = () => setPages(({ stack }) => ({ stack: stack.slice(0, -1), back: true }));
+  const pop = () => setPages(({ stack }) => ({ stack: stack.slice(0, -1), move: 'back' }));
 
   // 搜索：同一个词只请求一次
   useEffect(() => {
@@ -225,9 +226,9 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
       loading = found === undefined;
       if (!loading && rows.length === 0) empty = found === 'failed' ? t('加载失败') : t('没有找到「(*)」', word);
     } else if (page === 'home') {
-      rows.push({ type: 'header', id: 'h-recent', title: dialogs ? t('最近会话') : t('最近联系') }, ...pickRows(recents ?? [], 'r-'));
+      // 没有最近记录时整块不显示，只留入口
+      if (recents?.length) rows.push({ type: 'header', id: 'h-recent', title: dialogs ? t('最近会话') : t('最近联系') }, ...pickRows(recents, 'r-'));
       loading = recents === null;
-      if (recents?.length === 0) empty = t('暂无');
     } else if (page === 'depts' || page === 'projs') {
       rows.push(...(page === 'depts' ? departmentRows() : projectRows()));
       loading = sources === null;
@@ -276,7 +277,7 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
     const id = Number(page.slice(5));
     const total = state.total ?? (page === 'all' ? loaded?.total : page.startsWith('dept:') ? departmentOf(id)?.count : projectOf(id)?.userids.length) ?? 0;
     const count = page === 'all' ? selectedIds.size : selectedIn(page);
-    const pool = state.list.filter((user) => !user.self && !disabled?.[user.userid]);
+    const pool = state.list.filter((user) => !disabled?.[user.userid]);
     const complete = state.page > 0 && state.page >= state.last;
     const pillCount = complete ? pool.length : total - (state.list.length - pool.length);
     const on = complete && pool.length > 0 && pool.every((user) => selectedIds.has(user.userid));
@@ -288,11 +289,11 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
         setPillLoading(true);
         await loadAll(page);
         setPillLoading(false);
-        const list = (membersRef.current[page]?.list ?? []).filter((user) => !user.self && !disabled?.[user.userid]);
+        const list = (membersRef.current[page]?.list ?? []).filter((user) => !disabled?.[user.userid]);
         const current = selectedRef.current;
         const keys = new Set(current.map(pickKey));
         if (list.length > 0 && list.every((user) => keys.has(pickKey(user)))) {
-          const remove = new Set(list.map(pickKey));
+          const remove = new Set(list.filter((user) => !locked(user)).map(pickKey));
           setSelected(current.filter((item) => !remove.has(pickKey(item))));
         } else {
           const add = list.filter((user) => !keys.has(pickKey(user)));
@@ -321,7 +322,7 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
     if (word) {
       // 从搜索结果进部门、项目：退出搜索，返回时经过它的列表
       setKey('');
-      setPages({ stack: ['home', memberKey.startsWith('dept:') ? 'depts' : 'projs', memberKey], back: false });
+      setPages({ stack: ['home', memberKey.startsWith('dept:') ? 'depts' : 'projs', memberKey], move: 'forward' });
       loadMembers(memberKey);
       return;
     }
@@ -445,7 +446,7 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
             </View>
             <Animated.View
               key={word ? 'search' : `${depth}-${page}`}
-              entering={word ? undefined : (pages.back ? SlideInLeft : SlideInRight).duration(PAGE_SLIDE)}
+              entering={word || pages.move === 'open' ? undefined : (pages.move === 'back' ? SlideInLeft : SlideInRight).duration(PAGE_SLIDE)}
               style={styles.page}
             >
               {memberBar && <MemberBar text={memberBar.text} pill={memberBar.pill} colors={colors} />}
@@ -469,7 +470,12 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
                 ListHeaderComponent={page === 'home' && !word ? <EntryPanel entries={entries} colors={colors} onPress={(entry) => push(entry as PageKey)} /> : undefined}
                 ListFooterComponent={view.loading
                   ? <ActivityIndicator style={styles.placeholder} color={colors.text3} />
-                  : view.empty ? <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{view.empty}</Text> : undefined}
+                  : view.empty ? (
+                    <View style={styles.empty}>
+                      <Icon icon={Search} color={colors.text3} size={28} />
+                      <Text style={[typography.subhead, { color: colors.text3 }]}>{view.empty}</Text>
+                    </View>
+                  ) : undefined}
                 style={styles.list}
                 contentContainerStyle={letterRows.length > 0 && styles.withIndex}
               />
@@ -532,7 +538,8 @@ const styles = StyleSheet.create({
   page: { flex: 1 },
   list: { flex: 1 },
   withIndex: { paddingRight: spacing.lg },
-  placeholder: { marginVertical: spacing.xxl, textAlign: 'center' },
+  placeholder: { marginVertical: spacing.xxl },
+  empty: { alignItems: 'center', gap: spacing.sm, paddingTop: 70, paddingHorizontal: spacing.lg },
   index: { position: 'absolute', right: 2, top: 0, bottom: 0, width: 20, justifyContent: 'center', alignItems: 'center' },
   letter: { height: LETTER_HEIGHT, lineHeight: LETTER_HEIGHT, textAlign: 'center', width: 20 },
 });

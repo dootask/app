@@ -61,7 +61,13 @@ export function Highlight({ text, word, colors }: { text: string; word: string; 
 
 /** 勾选圈：多选为打勾，单选为圆点；锁定为锁 */
 function Tick({ on, single, locked, colors }: { on: boolean; single: boolean; locked: boolean; colors: Colors }) {
-  if (locked) return <Icon icon={Lock} color={colors.text3} size={18} />;
+  if (locked) {
+    return (
+      <View style={styles.tickBox}>
+        <Icon icon={Lock} color={colors.text3} size={18} />
+      </View>
+    );
+  }
   if (single) {
     return <View style={[styles.tick, { borderColor: on ? colors.primary : colors.text4 }, on && styles.radioOn]} />;
   }
@@ -348,6 +354,8 @@ const styles = StyleSheet.create({
   texts: { flex: 1, gap: 2 },
   tick: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   radioOn: { borderWidth: 7 },
+  // 锁占勾选圈同样的位置，和别的行对齐
+  tickBox: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
   badge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontWeight: '600' },
   tile: { alignItems: 'center', justifyContent: 'center' },
