@@ -216,17 +216,6 @@ const DRAFT_DELAY = 500;
 /** 退出时不在底部的会话：下次打开回到这条（App 运行期间有效） */
 const lastPositions = new Map<number, number>();
 
-/** 转发目标：id 形如 u:用户 / d:会话，group 是群类型（单聊为空） */
-export interface ForwardTarget {
-  id: string;
-  name: string;
-  avatar: string;
-  /** 群类型，单聊为空 */
-  group: string;
-  /** AI 机器人单聊（可开启新会话） */
-  ai: boolean;
-}
-
 /**
  * thread 为回复线程的根消息：只看它与它的回复，发出的都回复它（0 为整个会话）
  */
@@ -660,10 +649,6 @@ export function useDialogSession(dialogId: number, thread = 0) {
     [runBusy],
   );
   const hideTranslation = useCallback((id: number) => shellRequest('msg.translate', { session, id, hide: true }), [session]);
-  const forwardTargets = useCallback(
-    (key: string) => shellRequest<{ targets: ForwardTarget[]; showSource: boolean; aiNew: boolean }>('forward.targets', { key }),
-    [],
-  );
   const forward = useCallback(
     (ids: number[], options: { merge: boolean; targets: string[]; showSource: boolean; message: string; aiNew?: boolean; aiUserids: number[] }) => (
       shellRequest<{ msg: string }>('msg.forward', { session, ids, ...options })
@@ -830,7 +815,6 @@ export function useDialogSession(dialogId: number, thread = 0) {
     translate,
     hideTranslation,
     translateLanguages,
-    forwardTargets,
     forward,
     tag,
     favorited,

@@ -8,7 +8,7 @@ import { BottomSheet } from '../../ui/BottomSheet';
 import { t, useTranslations } from '../../ui/i18n';
 import { GroupBand, ListRow } from '../../ui/List';
 import { type Colors, spacing, typography } from '../../ui/tokens';
-import { InviteRow, useInviteList } from '../dialog/MeetingSheet';
+import { INVITE_MAX, InviteRow, useInviteList } from '../dialog/MeetingSheet';
 import type { WebUser } from '../dialog/message/types';
 import { USER_PICKER_TEXTS, UserPicker } from '../user/UserPicker';
 import { userApi } from '../user/api';
@@ -24,7 +24,7 @@ function failed(error: unknown) {
  */
 export function MeetingInviteSheet({ meetingId, colors, onClose }: { meetingId: string; colors: Colors; onClose: () => void }) {
   useTranslations(TEXTS);
-  const { invited, toggle } = useInviteList([]);
+  const { invited, setInvited, toggle } = useInviteList([]);
   const [picked, setPicked] = useState<Record<number, WebUser>>({});
   const [picking, setPicking] = useState(false);
   const [sending, setSending] = useState(false);
@@ -33,14 +33,16 @@ export function MeetingInviteSheet({ meetingId, colors, onClose }: { meetingId: 
   if (picking) {
     return (
       <UserPicker
-        selected={invited}
+        title={t('邀请成员')}
+        initial={invited.flatMap((id) => (picked[id] ? [picked[id]] : []))}
+        max={INVITE_MAX}
         humans
         colors={colors}
-        onToggle={(user) => {
-          setPicked((current) => ({ ...current, [user.userid]: user }));
-          toggle(user.userid);
+        onConfirm={(list) => {
+          setPicked((current) => ({ ...current, ...Object.fromEntries(list.map((user) => [user.userid, user])) }));
+          setInvited(list.map((user) => user.userid));
         }}
-        onBack={() => setPicking(false)}
+        onClose={() => setPicking(false)}
       />
     );
   }

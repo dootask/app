@@ -16,7 +16,7 @@ import { userApi } from './api';
 import { USER_PICKER_TEXTS, UserPicker } from './UserPicker';
 
 export const CREATE_GROUP_TEXTS = [
-  ...USER_PICKER_TEXTS, '创建群组', '创建', '群名称（选填）', '群成员', '添加', '最多选择(*)人', '操作失败',
+  ...USER_PICKER_TEXTS, '创建群组', '创建', '群名称（选填）', '群成员', '添加', '操作失败',
 ] as const;
 
 /** 与网页一致：除自己外最多选 100 人 */
@@ -37,15 +37,7 @@ export function CreateGroupSheet({ initial, colors, onClose }: { initial: Candid
   // 关闭动画里调用的是点「创建」那一刻的 onClose，新群 ID 用 ref 才读得到
   const created = useRef(0);
 
-  const toggle = (user: Candidate) => {
-    if (selected.some((item) => item.userid === user.userid)) {
-      setSelected(selected.filter((item) => item.userid !== user.userid));
-    } else if (selected.length >= MAX_MEMBERS) {
-      showToast({ message: t('最多选择(*)人', MAX_MEMBERS) });
-    } else {
-      setSelected([...selected, user]);
-    }
-  };
+  const remove = (userid: number) => setSelected(selected.filter((item) => item.userid !== userid));
 
   const changeAvatar = () => {
     pickAvatar().then((next) => next && setImage64(next)).catch(() => showToast({ message: t('操作失败'), type: 'error' }));
@@ -62,7 +54,7 @@ export function CreateGroupSheet({ initial, colors, onClose }: { initial: Candid
     });
   };
 
-  if (picking) return <UserPicker selected={selected.map((user) => user.userid)} colors={colors} onToggle={toggle} onBack={() => setPicking(false)} />;
+  if (picking) return <UserPicker initial={selected} max={MAX_MEMBERS} colors={colors} onConfirm={setSelected} onClose={() => setPicking(false)} />;
 
   const canCreate = selected.length > 0 && !creating;
   return (
@@ -102,7 +94,7 @@ export function CreateGroupSheet({ initial, colors, onClose }: { initial: Candid
         <Text style={[typography.footnote, styles.label, { color: colors.text3 }]}>{`${t('群成员')} · ${selected.length + 1}`}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.members} keyboardShouldPersistTaps="handled">
           {selected.map((user) => (
-            <Pressable key={user.userid} onPress={() => toggle(user)} style={({ pressed: down }) => [styles.member, down && { opacity: pressed.iconOpacity }]}>
+            <Pressable key={user.userid} onPress={() => remove(user.userid)} style={({ pressed: down }) => [styles.member, down && { opacity: pressed.iconOpacity }]}>
               <UserAvatar uri={user.userimg} name={user.nickname} size={MEMBER_SIZE} />
               <View style={[styles.remove, { backgroundColor: colors.text3, borderColor: colors.surface }]}>
                 <Icon icon={X} color={colors.surface} size={10} />

@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
-import { Check, MessageCircle, ShieldCheck, ShieldOff, UserMinus, UserPlus, UserRound } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { MessageCircle, ShieldCheck, ShieldOff, UserMinus, UserPlus, UserRound } from 'lucide-react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
@@ -14,25 +14,22 @@ import { PageHeader } from '../../../ui/PageHeader';
 import { type Colors, inputTypography, pressed, radius, size, spacing, typography, useColors } from '../../../ui/tokens';
 import { useCoverTopLayer } from '../../shared-webview/useCoverTopLayer';
 import { openUserProfile } from '../../user/openUserProfile';
-import { dialogInfoApi as api, type Candidate, type DialogInfo, type Member } from './api';
+import { AddMembersSheet, ADD_MEMBERS_TEXTS } from './AddMembersSheet';
+import { dialogInfoApi as api, type DialogInfo, type Member } from './api';
 
 const TEXTS = [
-  '群成员 ((*)人)', '转让群主', '转让群主身份', '确定转让', '添加成员', '搜索', '群主', '群管理员', '机器人', '暂无', '加载失败', '操作失败', '取消', '添加',
-  '查看资料', '发送消息', '任命群管理员', '罢免群管理员', '移出群组', '你确定要将【(*)】移出群组吗？', '最多选择(*)人', '已在群中',
+  ...ADD_MEMBERS_TEXTS, '群成员 ((*)人)', '转让群主', '转让群主身份', '确定转让', '搜索', '群主', '群管理员', '机器人', '暂无', '加载失败', '操作失败', '取消',
+  '查看资料', '发送消息', '任命群管理员', '罢免群管理员', '移出群组', '你确定要将【(*)】移出群组吗？',
 ] as const;
-
-/** 一次最多邀请的人数（与网页一致） */
-const MAX_ADD = 100;
-const SEARCH_DELAY = 300;
 
 function failed(error: unknown) {
   showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
 }
 
 /**
- * 群成员页：mode 为空时浏览与管理（点成员弹出操作），transfer 为选新群主，add 为邀请成员
+ * 群成员页：mode 为空时浏览与管理（点成员弹出操作、右上角加人），transfer 为选新群主
  */
-export function MembersScreen({ dialogId, mode }: { dialogId: number; mode?: 'transfer' | 'add' }) {
+export function MembersScreen({ dialogId, mode }: { dialogId: number; mode?: 'transfer' }) {
   useTranslations(TEXTS);
   useCoverTopLayer();
   const colors = useColors();
@@ -55,9 +52,6 @@ export function MembersScreen({ dialogId, mode }: { dialogId: number; mode?: 'tr
   // 从这里点开的单聊回来时，成员可能已有变化
   useFocusEffect(load);
 
-  if (mode === 'add') {
-    return <AddMembers dialogId={dialogId} members={members} colors={colors} />;
-  }
   return (
     <MemberList
       dialogId={dialogId}
@@ -81,6 +75,7 @@ function MemberList({ dialogId, transfer, info, members, error, colors, onChange
   const insets = useSafeAreaInsets();
   const [key, setKey] = useState('');
   const [acting, setActing] = useState<Member | null>(null);
+  const [adding, setAdding] = useState(false);
   const word = key.trim().toLowerCase();
   const list = useMemo(() => {
     const all = transfer ? (members ?? []).filter((m) => m.role !== 'owner' && !m.bot) : members ?? [];
@@ -106,7 +101,7 @@ function MemberList({ dialogId, transfer, info, members, error, colors, onChange
           <Pressable
             hitSlop={8}
             accessibilityLabel={t('添加成员')}
-            onPress={() => router.push({ pathname: '/dialog-members', params: { dialogId, mode: 'add' } })}
+            onPress={() => setAdding(true)}
             style={({ pressed: down }) => [styles.barButton, down && { opacity: pressed.iconOpacity }]}
           >
             <Icon icon={UserPlus} color={colors.text} size={22} />
@@ -156,6 +151,7 @@ function MemberList({ dialogId, transfer, info, members, error, colors, onChange
           onClose={() => setActing(null)}
         />
       )}
+      {adding && <AddMembersSheet dialogId={dialogId} members={members ?? []} colors={colors} onAdded={() => onChanged()} onClose={() => setAdding(false)} />}
     </View>
   );
 }
@@ -223,118 +219,15 @@ function MemberActions({ dialogId, member, info, colors, onChanged, onClose }: {
   );
 }
 
-/**
- * 邀请成员：最近单聊对象或搜索结果，多选后添加；已在群里的显示为不可选
- */
-function AddMembers({ dialogId, members, colors }: { dialogId: number; members: Member[] | null; colors: Colors }) {
-  const insets = useSafeAreaInsets();
-  const [key, setKey] = useState('');
-  const [list, setList] = useState<Candidate[] | null>(null);
-  const [error, setError] = useState(false);
-  const [selected, setSelected] = useState<Candidate[]>([]);
-  const [saving, setSaving] = useState(false);
-  const joined = useMemo(() => new Set((members ?? []).map((m) => m.userid)), [members]);
-
-  useEffect(() => {
-    let stale = false;
-    const timer = setTimeout(() => {
-      api.candidates(key).then((data) => {
-        if (stale) return;
-        setList(data);
-        setError(false);
-      }).catch(() => !stale && setError(true));
-    }, key ? SEARCH_DELAY : 0);
-    return () => {
-      stale = true;
-      clearTimeout(timer);
-    };
-  }, [key]);
-
-  const toggle = (user: Candidate) => {
-    if (selected.some((item) => item.userid === user.userid)) {
-      setSelected(selected.filter((item) => item.userid !== user.userid));
-    } else if (selected.length >= MAX_ADD) {
-      showToast({ message: t('最多选择(*)人', MAX_ADD) });
-    } else {
-      setSelected([...selected, user]);
-    }
-  };
-  const submit = () => {
-    setSaving(true);
-    api.addMembers(dialogId, selected.map((item) => item.userid)).then(({ msg }) => {
-      if (msg) showToast({ message: msg, type: 'success' });
-      router.back();
-    }).catch((e: unknown) => {
-      failed(e);
-      setSaving(false);
-    });
-  };
-  const canSave = selected.length > 0 && !saving && !!members;
-
-  return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.page, { backgroundColor: colors.surface }]}>
-      <PageHeader
-        title={t('添加成员')}
-        right={(
-          <Pressable hitSlop={8} disabled={!canSave} onPress={submit} style={styles.barText}>
-            {saving
-              ? <ActivityIndicator color={colors.text3} />
-              : <Text style={[typography.body, { color: canSave ? colors.primaryText : colors.text4 }]}>{t('添加')}{selected.length > 0 ? ` ${selected.length}` : ''}</Text>}
-          </Pressable>
-        )}
-        colors={colors}
-        onBack={() => router.back()}
-      >
-        <TextInput
-          value={key}
-          onChangeText={setKey}
-          placeholder={t('搜索')}
-          placeholderTextColor={colors.text3}
-          style={[inputTypography.body, styles.search, { backgroundColor: colors.fill, color: colors.text }]}
-        />
-      </PageHeader>
-      {!list && (error
-        ? <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>
-        : <ActivityIndicator style={styles.placeholder} color={colors.text3} />)}
-      {!!list && (
-        <FlatList
-          data={list}
-          keyExtractor={(item) => String(item.userid)}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingBottom: insets.bottom + spacing.md }}
-          ListEmptyComponent={<Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('暂无')}</Text>}
-          renderItem={({ item }) => {
-            const inGroup = joined.has(item.userid);
-            const on = inGroup || selected.some((user) => user.userid === item.userid);
-            return (
-              <Pressable disabled={inGroup} onPress={() => toggle(item)} style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}>
-                <View style={[styles.check, { borderColor: on ? colors.primary : colors.text4 }, on && { backgroundColor: colors.primary }, inGroup && styles.checkLocked]}>
-                  {on && <Icon icon={Check} color="#FFFFFF" size={14} />}
-                </View>
-                <UserAvatar uri={item.userimg} name={item.nickname} size={40} />
-                <Text style={[typography.body, styles.name, { color: colors.text }]} numberOfLines={1}>{item.nickname}</Text>
-                {inGroup ? <Text style={[typography.footnote, { color: colors.text3 }]}>{t('已在群中')}</Text> : item.bot && <Tag text={t('机器人')} colors={colors} />}
-              </Pressable>
-            );
-          }}
-        />
-      )}
-    </KeyboardAvoidingView>
-  );
-}
-
 const styles = StyleSheet.create({
   page: { flex: 1 },
   barButton: { width: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center' },
-  barText: { minWidth: size.touch, height: size.touch, paddingHorizontal: spacing.md, alignItems: 'center', justifyContent: 'center' },
   search: { marginHorizontal: spacing.page, marginVertical: spacing.sm, borderRadius: radius.block, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, minHeight: 40 },
   placeholder: { marginTop: spacing.xxl * 2, textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: size.rowDouble, paddingHorizontal: spacing.page },
   name: { flex: 1 },
   onlineDot: { position: 'absolute', right: 0, bottom: 0, width: 12, height: 12, borderRadius: 6, borderWidth: 2 },
   tag: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  check: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  checkLocked: { opacity: 0.4 },
   sheetList: { paddingBottom: spacing.md },
   sheetRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48, paddingHorizontal: spacing.lg },
 });

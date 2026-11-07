@@ -2,7 +2,6 @@ import { shellRequest } from '../shared-webview/shellRpc';
 import type { Colors } from '../../ui/tokens';
 import type { AiBody, Block, MsgBody, WebMember, WebUser } from '../dialog/message/types';
 import type { UploadTarget } from '../dialog/upload';
-import type { ForwardTarget } from '../dialog/useDialogSession';
 
 /**
  * 任务的网页接口（网页端见 utils/sharedWebViewTask*.js，协议见 docs/chat-rewrite/bridge.md「任务」）
@@ -281,9 +280,7 @@ export const taskApi = {
   addSub: (id: number, name: string) => shellRequest<{ id: number }>('task.addSub', { id, name }),
   /** 解除关联任务 */
   removeRelated: (id: number, relatedId: number) => shellRequest<boolean>('task.removeRelated', { id, relatedId }),
-  /** 发送任务可选的会话（同转发） */
-  sendTargets: (key: string) => shellRequest<{ targets: ForwardTarget[]; showSource: boolean; aiNew: boolean }>('forward.targets', { key }),
-  /** 发送任务到会话，targets 为 sendTargets 给的 id；aiNew、aiUserids 为发给 AI 前开启新会话 */
+  /** 发送任务到会话，targets 为 "u:用户id" / "d:会话id"；aiNew、aiUserids 为发给 AI 前开启新会话 */
   send: (id: number, options: { targets: string[]; message: string; aiNew?: boolean; aiUserids: number[] }) => shellRequest<Msg>('task.send', { id, ...options }),
   /** 目标项目的工作流状态，没有工作流时为空 */
   moveFlow: (id: number, projectId: number) => shellRequest<FlowItem[]>('task.moveFlow', { id, projectId }),

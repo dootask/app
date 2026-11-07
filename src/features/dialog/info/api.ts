@@ -140,7 +140,6 @@ export const dialogInfoApi = {
   rename: (dialogId: number, name: string) => shellRequest<Changed>('group.rename', { dialogId, name }),
   setAvatar: (dialogId: number, image64: string) => shellRequest<Changed>('group.setAvatar', { dialogId, image64 }, UPLOAD_TIMEOUT),
   members: (dialogId: number) => shellRequest<Member[]>('group.members', { dialogId }),
-  candidates: (key: string) => shellRequest<Candidate[]>('group.candidates', { key }),
   addMembers: (dialogId: number, userids: number[]) => shellRequest<{ msg: string }>('group.addMembers', { dialogId, userids }),
   removeMember: (dialogId: number, userid: number) => shellRequest<{ msg: string }>('group.removeMember', { dialogId, userid }),
   setDeputy: (dialogId: number, userid: number, deputy: boolean) => shellRequest<Changed>('group.setDeputy', { dialogId, userid, deputy }),

@@ -101,6 +101,15 @@ export const avatarColors = {
   user: '#84C56A',
 };
 
+/** 人员选择页里部门、项目的图标色块（与网页 UserSelect 一致），配白色图标；部门按顺序轮换 */
+export const sourceColors = {
+  all: '#7BA7D9',
+  departments: ['#7BA7D9', '#8FC1A9', '#D9A27B', '#B49AD6', '#D98F9F', '#7FBFC9', '#C9B26F', '#9AA6B8'],
+  noDepartment: '#C2C6CC',
+  departmentEntry: '#5BC7B0',
+  project: '#6E99EB',
+};
+
 /** 消息卡片里的图标色块（文件类型、位置、会议），两种主题通用，配白色图标 */
 export const tileColors = {
   pdf: '#E8584F',

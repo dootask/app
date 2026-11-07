@@ -18,6 +18,7 @@ import { useBackToWeb } from '../../shared-webview/useBackToWeb';
 import { useCoverTopLayer } from '../../shared-webview/useCoverTopLayer';
 import { userApi, type UserTag } from '../../user/api';
 import { CREATE_GROUP_TEXTS, CreateGroupSheet } from '../../user/CreateGroupSheet';
+import { ADD_MEMBERS_TEXTS, AddMembersSheet } from './AddMembersSheet';
 import { openUserProfile } from '../../user/openUserProfile';
 import { dialogInfoApi as api, GROUP_TYPE_TEXTS, type DialogInfo, type Member } from './api';
 import { dialogInfoCache } from './infoCache';
@@ -28,6 +29,7 @@ import { pickAvatar } from './pickAvatar';
 const TEXTS = [
   '会话将从消息列表中隐藏，收到新消息时会重新出现', '不显示',
   ...CREATE_GROUP_TEXTS,
+  ...ADD_MEMBERS_TEXTS,
   '搜索消息', '聊天内容', '匿名消息', '发送匿名消息', '匿名发送', '匿名消息将通过匿名消息（机器人）发送给对方，不会记录你的任何身份信息', '举报投诉', ...Object.values(GROUP_TYPE_TEXTS), '聊天资料', '群组设置', '共(*)人', '机器人', '群成员', '查看全部', '添加', '置顶该聊天', '消息免打扰', '标记未读', '标记已读',
   '颜色', '默认', '不显示该会话', '创建群组', '机器人设置', '转让群主', '退出群组', '解散群组', '群名称', '群头像', '完成', '取消', '操作失败', '加载失败',
   '你确定要退出群组吗？', '你确定要解散【(*)】群组吗？', '打开项目', '打开任务', '打开OKR', '查看头像', '修改头像',
@@ -66,7 +68,7 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
   /** null 为还没取到（成员区显示骨架） */
   const [members, setMembers] = useState(() => dialogInfoCache.members(dialogId));
   const [peerTags, setPeerTags] = useState<UserTag[]>(() => info?.peer?.bot === false ? info.peer.tags.slice(0, PEER_TAGS) : []);
-  const [sheet, setSheet] = useState<'rename' | 'color' | 'anon' | 'avatar' | 'createGroup' | null>(null);
+  const [sheet, setSheet] = useState<'rename' | 'color' | 'anon' | 'avatar' | 'createGroup' | 'addMembers' | null>(null);
   const [uploading, setUploading] = useState(false);
 
   const setInfo = useCallback((next: DialogInfo) => {
@@ -137,6 +139,14 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
       { text: t('取消'), style: 'cancel' },
       { text: action, style: 'destructive', onPress: onConfirm },
     ] });
+  };
+  // 加人之后：人数与成员都变了
+  const refreshMembers = () => {
+    Promise.all([api.info(dialogId), api.members(dialogId)]).then(([next, list]) => {
+      setInfo(next);
+      dialogInfoCache.saveMembers(dialogId, list);
+      setMembers(list);
+    }).catch(() => {});
   };
   const openMembers = (mode?: 'transfer') => {
     router.push({ pathname: '/dialog-members', params: { dialogId, ...(mode ? { mode } : {}) } });
@@ -209,7 +219,7 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
             colors={colors}
             onAll={() => openMembers()}
             onMember={(member) => openUserProfile(member.userid, member)}
-            onAdd={() => router.push({ pathname: '/dialog-members', params: { dialogId, mode: 'add' } })}
+            onAdd={() => setSheet('addMembers')}
           />
         )}
 
@@ -287,10 +297,14 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
       )}
       {sheet === 'createGroup' && !!peer && (
         <CreateGroupSheet
-          initial={[{ userid: peer.userid, nickname: info.name, userimg: info.avatar, bot: peer.bot }]}
+          // 和自己的单聊不带入对方（自己已默认在群里），与网页一致
+          initial={peer.userid === info.me ? [] : [{ userid: peer.userid, nickname: info.name, userimg: info.avatar, bot: peer.bot }]}
           colors={colors}
           onClose={() => setSheet(null)}
         />
+      )}
+      {sheet === 'addMembers' && (
+        <AddMembersSheet dialogId={dialogId} members={members ?? []} colors={colors} onAdded={refreshMembers} onClose={() => setSheet(null)} />
       )}
       {sheet === 'anon' && !!peer && <AnonSheet userid={peer.userid} colors={colors} onClose={() => setSheet(null)} />}
       {sheet === 'avatar' && (

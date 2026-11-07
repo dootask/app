@@ -19,7 +19,7 @@ export const MEETING_SHEET_TEXTS = [
 ] as const;
 
 /** 与网页一致：一次最多邀请的人数、主题长度 */
-const INVITE_MAX = 20;
+export const INVITE_MAX = 20;
 const NAME_MAX = 50;
 const MEMBER_SIZE = 48;
 
@@ -155,14 +155,20 @@ export function MeetingSheet({ join, userId, users, loadMembers, invite, colors,
   if (picking && !loadMembers) {
     return (
       <UserPicker
-        selected={invited}
+        title={t('邀请成员')}
+        initial={invited.flatMap((id) => {
+          const user = id === userId ? undefined : userOf(id);
+          return user ? [user] : [];
+        })}
+        max={INVITE_MAX - 1}
         humans
         colors={colors}
-        onToggle={(user) => {
-          setPicked((current) => ({ ...current, [user.userid]: user }));
-          toggle(user.userid);
+        onConfirm={(list) => {
+          touched.current = true;
+          setPicked((current) => ({ ...current, ...Object.fromEntries(list.map((user) => [user.userid, user])) }));
+          setInvited([userId, ...list.map((user) => user.userid)]);
         }}
-        onBack={() => setPicking(false)}
+        onClose={() => setPicking(false)}
       />
     );
   }

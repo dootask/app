@@ -55,7 +55,7 @@
 | `msg.voice2text` | `{session, id}` | —：语音转文字，结果随消息推送（`body.text`） |
 | `msg.translate` | `{session, id, language?, force?, hide?}` | —：翻译，结果随消息推送（`translation`）；`language` 换目标语言并记住，`force` 重新翻译，`hide` 隐藏译文 |
 | `msg.translateLanguages` | — | `{languages: [{value, label}], active}`：可选翻译语言与当前语言 |
-| `forward.targets` | `{key}` | `{targets: [{id, name, avatar, group, ai}], showSource, aiNew}`：转发可选目标（`id` 形如 `u:用户` / `d:会话`；`group` 为群类型，单聊为空；`ai` 为 AI 机器人单聊；`aiNew` 为上次「AI开启新会话」的开关） |
+| `forward.options` | — | `{showSource, aiNew}`：转发、发送任务确认弹窗两个开关的默认值（上次的选择）；选目标走人员选择页（`picker.*` 的 `dialogs`） |
 | `msg.forward` | `{session, ids, merge, targets, showSource, message, aiNew?, aiUserids}` | `{msg}`：转发，一条或多条，`merge` 为合并转发；选了 AI 时传 `aiNew`（记住开关），为 true 时先给 `aiUserids` 里的 AI 开启新会话 |
 | `msg.tag` | `{session, id}` | —：标注 / 取消标注，结果与新增的提示消息随推送到达 |
 | `msg.favorited` | `{session, id}` | `boolean`：是否已收藏 |
@@ -298,7 +298,7 @@
 | `task.assign` | `{id, owners, version, note}` | `{msg}`：指派负责人，`owners` 为完整的目标负责人（含不可移除的） |
 | `task.addSub` | `{id, name}` | `{id}`：添加子任务，返回新子任务 id |
 | `task.removeRelated` | `{id, relatedId}` | 是否成功：解除与关联任务的关联 |
-| `task.send` | `{id, targets, message, aiNew?, aiUserids}` | `{msg}`：发送任务到会话，`targets` 为 `forward.targets` 给的 id，`message` 为附言；`aiNew`、`aiUserids` 同 `msg.forward` |
+| `task.send` | `{id, targets, message, aiNew?, aiUserids}` | `{msg}`：发送任务到会话，`targets` 同 `msg.forward`（`u:用户id` / `d:会话id`），`message` 为附言；`aiNew`、`aiUserids` 同 `msg.forward` |
 | `task.moveFlow` | `{id, projectId}` | `[{id, name, color, status}]`：目标项目的工作流状态，没有工作流时为空 |
 | `task.move` | `{id, copy, projectId, columnId, flowItemId, complete?, owners, assists}` | `{msg}`：移动（`copy` 为复制）任务；目标项目有工作流时 `flowItemId` 必填，没有时 `complete` 改完成 / 未完成，不传为不变 |
 | `taskAdd.init` | `{projectId?, columnId?}`（网页入口带来的项目 / 列表，有效时优先） | `{place, userId, users, defaultTime, language}`：新建任务的默认值。`place` 为 `{projectId, projectName, columnId, columnName}`（当前项目 → 上次新建用的 → 第一个项目，列表为上次用的 → 第一个），没有项目时为 null；`users` 为自己（结构同 `task.members`）；`defaultTime`、`language` 同 `task.watch` |
@@ -342,7 +342,6 @@
 | `group.rename` | `{dialogId, name}` | `{info, msg}` |
 | `group.setAvatar` | `{dialogId, image64}` | `{info, msg}`：网页上传后设为群头像，超时放宽到 60 秒 |
 | `group.members` | `{dialogId}` | `[{userid, nickname, userimg, bot, online, role, key}]`：群主、副群主在前；`role` 为 `owner` / `deputy` / 空；`key` 为搜索用的昵称、邮箱、拼音 |
-| `group.candidates` | `{key}` | `[{userid, nickname, userimg, bot}]`：添加成员的候选人，`key` 为空时是最近单聊 |
 | `group.addMembers` | `{dialogId, userids}` | `{msg}` |
 | `group.removeMember` | `{dialogId, userid}` | `{msg}` |
 | `group.setDeputy` | `{dialogId, userid, deputy}` | `{info, msg}` |
@@ -369,6 +368,17 @@
 | `user.meetingJoin` | `{meetingid, tracks}` | `true`：网页「加入会议」开的原生弹窗点加入，参数同 `dialog.meetingJoin`，不需要会话 |
 | `user.meetingInvite` | `{meetingid, userids}` | 成功提示：原生会议页「邀请」选好的人，经会议机器人发会议卡片（最多 20 人，网页同时存下发出的消息） |
 | `user.meetingLink` | `{meetingid}` | 会议邀请链接：原生会议页「邀请」里的「复制链接」 |
+
+## 人员选择（picker.*）
+
+人员选择页（`src/features/user/UserPicker.tsx`，建群、邀请开会、群里加人、转发、发送任务共用）的数据，与网页 UserSelect 同一套来源（网页端 `utils/sharedWebViewUserPicker.js`）。列表里的人都是 `{userid, nickname, userimg, bot, ai, sub, az, self}`：`ai` 为 AI 机器人，`sub` 为部门（多个用 · 连接，没有时为职位或邮箱），`az` 为拼音首字母（全部成员按它分组），`self` 为自己（原生锁定显示为已选，不计数、不交回）；App 隐藏 AI 时不含 AI 机器人；`humans` 为真时不含机器人。
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `picker.recents` | `{humans, dialogs}` | 最近联系：单聊对象，按置顶、待办、最近消息排序；`dialogs`（转发、发送任务选会话）时群也列出，为 `{dialogId, name, avatar, groupType, people, match}`（`match` 为原生搜群用的名字与拼音，小写） |
+| `picker.sources` | — | `{total, departments, projects}`：`total` 为全部成员数（在职、不含机器人，与 `picker.members` 同口径，同网页）；`departments` 为深度优先的扁平列表 `{id, name, level, count, ids}`（`count`、`ids` 含下级部门，没分部门的人在最后的「默认部门」，`id` 为 0）；`projects` 为我参与的团队项目 `{id, name, userids}` |
+| `picker.members` | `{departments?, projectId?, page}` | `{list, page, last, total}`：按拼音排序，每页 100 人，不含机器人（同网页，机器人只在搜索和最近里出现）；`departments` 为部门 ID 数组（含下级），都不给为全部成员 |
+| `picker.search` | `{key, humans}` | 按名字、邮箱、拼音、职位搜全部成员，最多 50 人 |
 
 ## 机器人（bot.*）
 

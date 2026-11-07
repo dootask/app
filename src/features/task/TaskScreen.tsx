@@ -13,7 +13,7 @@ import { PageHeader } from '../../ui/PageHeader';
 import { pressed, size, spacing, typography, useColors, type Colors } from '../../ui/tokens';
 import { measureInWindow } from '../../../packages/chat-ui/src';
 import { ActionMenu, type MenuRequest, type Rect } from '../dialog/ActionMenu';
-import { FORWARD_TEXTS, ForwardPicker } from '../dialog/ForwardPicker';
+import { FORWARD_TEXTS, ForwardSheet } from '../dialog/ForwardSheet';
 import { claimNativeOpen } from '../shared-webview/coordinator';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
 import { taskApi } from './api';
@@ -35,7 +35,7 @@ import { MOVE_TEXTS, TaskMoveSheet } from './TaskMoveSheet';
 import { useTaskSession, type TaskSession, type WebTask } from './useTaskSession';
 import { STATUS_MENU_TEXTS, toastError, toastMsg, useTaskStatusMenu } from './useTaskStatusMenu';
 
-const SEND_TEXTS = ['发送任务', '发送', ...FORWARD_TEXTS] as const;
+const SEND_TEXTS = ['发送任务', '确认发送', '发送', ...FORWARD_TEXTS] as const;
 
 const TEXTS = [
   '任务详情', '任务不存在或已被删除', '更多', '确认计划时间领取任务', '描述', '附件', '子任务',
@@ -389,16 +389,13 @@ function TaskDetail({ task, session, colors }: { task: WebTask; session: TaskSes
         <TaskMoveSheet key={actions.sheet} task={task} copy={actions.sheet === 'copy'} colors={colors} openMenu={openMenu} onClose={actions.closeSheet} />
       )}
       {actions.sheet === 'send' && (
-        <ForwardPicker
+        <ForwardSheet
           title={t('发送任务')}
+          confirmTitle={t('确认发送')}
           action={t('发送')}
           sourceOption={false}
           colors={colors}
-          loadTargets={taskApi.sendTargets}
-          onSubmit={({ targets, message, aiNew, aiUserids }) => taskApi.send(task.id, { targets, message, aiNew, aiUserids }).then((res) => {
-            toastMsg(res);
-            actions.closeSheet();
-          })}
+          onSubmit={({ targets, message, aiNew, aiUserids }) => taskApi.send(task.id, { targets, message, aiNew, aiUserids }).then(toastMsg)}
           onClose={actions.closeSheet}
         />
       )}

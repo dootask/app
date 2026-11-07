@@ -41,7 +41,7 @@ import { stopVoice, toggleVoice } from './message/voice';
 import { MEETING_SHEET_TEXTS, MeetingSheet } from './MeetingSheet';
 import { TODO_DETAIL_TEXTS, TodoDetailSheet } from './TodoDetailSheet';
 import { TODO_SET_TEXTS, TodoSetSheet } from './TodoSetSheet';
-import { FORWARD_TEXTS, ForwardPicker } from './ForwardPicker';
+import { FORWARD_TEXTS, ForwardSheet } from './ForwardSheet';
 import { SELECTION_TEXTS, SelectFrame, SelectionBar, useMsgSelection } from './MessageSelection';
 import { TEXT_READER_TEXTS, TextReader } from './TextReader';
 import { TRANSLATE_TEXTS, TranslateSheet } from './TranslateSheet';
@@ -52,7 +52,7 @@ type Sheet = { kind: 'meeting'; join?: { id: number; name: string } | 'byId' } |
 
 const TEXTS = [
   '禁言发言', '此账号已停用', '是否拨打电话给 (*)？', '拨打电话', '取消',
-  ...PARTS_TEXTS, ...BARS_TEXTS, ...ROW_TEXTS, ...COMPOSER_TEXTS, ...DIALOG_AI_TEXTS, ...FILE_ACTION_TEXTS, ...TODO_SET_TEXTS, ...TODO_DETAIL_TEXTS, ...MEETING_SHEET_TEXTS, ...TRANSLATE_TEXTS, ...TEXT_READER_TEXTS, ...FORWARD_TEXTS, ...SELECTION_TEXTS, '多选',
+  ...PARTS_TEXTS, ...BARS_TEXTS, ...ROW_TEXTS, ...COMPOSER_TEXTS, ...DIALOG_AI_TEXTS, ...FILE_ACTION_TEXTS, ...TODO_SET_TEXTS, ...TODO_DETAIL_TEXTS, ...MEETING_SHEET_TEXTS, ...TRANSLATE_TEXTS, ...TEXT_READER_TEXTS, ...FORWARD_TEXTS, ...SELECTION_TEXTS, '多选', '转发', '合并转发', '确认转发',
   '群成员 ((*)人)', '加载失败', '暂无消息', '修改备注', '回复', '回复消息', '编辑', '复制', '复制频道ID', '复制成功', '打开失败', '操作失败', '定位失败', '转文字', '翻译', '隐藏翻译', '标注', '取消标注', '(*) 标注了这条消息', '标注人员不存在',
   '收藏', '取消收藏', '撤回', '确定撤回此信息吗？', '取消', '确定', '在线预览', '置顶', '取消置顶', '设待办', '待办详情', '取消待办', '你确定取消待办吗？', '新任务', '重新发送', '删除', '消息没有发出，可以重新发送或删除', '完整对话',
 ] as const;
@@ -117,7 +117,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
   const {
     opened, userId, dialog, users, error, messages, hasEarlier, loadingEarlier, loadEarlier, resend, discard, language, openFile, played,
     hasNewer, loadingNewer, loadNewer, jumpTo, jumpToLatest, synced, unreadOne, lastPosition, onVisibleChange, startReading, mentionIds, passMentions,
-    emojis, react, voice2text, translate, translateLanguages, forwardTargets, forward, hideTranslation, tag, favorited, favorite, favoriteRemark, withdraw,
+    emojis, react, voice2text, translate, translateLanguages, forward, hideTranslation, tag, favorited, favorite, favoriteRemark, withdraw,
     toggleTop, todoDone, readList, reactionUsers, openUser, sendQuick, fileUrl, newTask, todoQuick, setTodo, todoList, todoRemind, loadMembers, vote, checkTodo, meetingJoin, meetingJoinById, meetingStart,
     filter, filtering, setFilter,
   } = session;
@@ -751,15 +751,14 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
         <TodoSheet todos={dialog.todos} colors={colors} onDone={todoDone} onJump={onQuote} onClose={closeSheet} />
       )}
       {sheet?.kind === 'forward' && (
-        <ForwardPicker
+        <ForwardSheet
           title={t(sheet.merge ? '合并转发' : '转发')}
+          confirmTitle={t('确认转发')}
           action={t('转发')}
           sourceOption={!sheet.merge}
           colors={colors}
-          loadTargets={forwardTargets}
           onSubmit={(options) => forward(sheet.ids, { merge: sheet.merge, ...options }).then((res) => {
             showToast({ message: res.msg, type: 'success' });
-            closeSheet();
             selection.exit();
           })}
           onClose={closeSheet}
