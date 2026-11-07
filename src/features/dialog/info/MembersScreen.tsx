@@ -136,7 +136,7 @@ function MemberList({ dialogId, transfer, info, members, error, colors, onChange
           renderItem={({ item }) => (
             <Pressable onPress={() => pick(item)} style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}>
               <View>
-                <UserAvatar userid={item.userid} uri={item.userimg} name={item.nickname} bot={item.bot} size={40} />
+                <UserAvatar uri={item.userimg} name={item.nickname} size={40} />
                 {item.online && <View style={[styles.onlineDot, { backgroundColor: colors.online, borderColor: colors.surface }]} />}
               </View>
               <Text style={[typography.body, styles.name, { color: colors.text }]} numberOfLines={1}>{item.nickname}</Text>
@@ -311,7 +311,7 @@ function AddMembers({ dialogId, members, colors }: { dialogId: number; members: 
                 <View style={[styles.check, { borderColor: on ? colors.primary : colors.text4 }, on && { backgroundColor: colors.primary }, inGroup && styles.checkLocked]}>
                   {on && <Icon icon={Check} color="#FFFFFF" size={14} />}
                 </View>
-                <UserAvatar userid={item.userid} uri={item.userimg} name={item.nickname} bot={item.bot} size={40} />
+                <UserAvatar uri={item.userimg} name={item.nickname} size={40} />
                 <Text style={[typography.body, styles.name, { color: colors.text }]} numberOfLines={1}>{item.nickname}</Text>
                 {inGroup ? <Text style={[typography.footnote, { color: colors.text3 }]}>{t('已在群中')}</Text> : item.bot && <Tag text={t('机器人')} colors={colors} />}
               </Pressable>

@@ -153,7 +153,7 @@ export function BotSettingsScreen({ dialogId }: { dialogId: number }) {
                 accessibilityLabel={t('头像')}
                 style={({ pressed: down }) => [styles.avatar, down && { opacity: pressed.iconOpacity }]}
               >
-                <UserAvatar userid={bot.userid} uri={image64 ?? bot.avatar} name={name || bot.name} bot size={AVATAR} />
+                <UserAvatar uri={image64 ?? bot.avatar} name={name || bot.name} size={AVATAR} />
                 <View style={[styles.camera, { backgroundColor: colors.fill, borderColor: colors.surface }]}>
                   <Icon icon={Camera} color={colors.text2} size={16} />
                 </View>

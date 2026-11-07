@@ -168,7 +168,7 @@ export function TodoSetSheet({ userId, quick, users, loadMembers, language, colo
                   onPress={() => toggle(userid)}
                   style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
                 >
-                  <UserAvatar userid={userid} uri={user?.userimg} name={user?.nickname ?? ''} bot={user?.bot} size={32} />
+                  <UserAvatar uri={user?.userimg} name={user?.nickname ?? ''} size={32} />
                   <Text style={[typography.body, styles.name, { color: colors.text }]} numberOfLines={1}>{user?.nickname ?? ''}</Text>
                   {userid === userId && (
                     <Text style={[typography.caption, styles.self, { color: colors.text3, backgroundColor: colors.fill }]}>{t('自己')}</Text>
@@ -288,7 +288,7 @@ export function MemberPicker({ title, standalone, members, failed, selected, col
                 onPress={() => onToggle(item.userid)}
                 style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
               >
-                <UserAvatar userid={item.userid} uri={item.userimg} name={item.nickname} bot={item.bot} size={32} />
+                <UserAvatar uri={item.userimg} name={item.nickname} size={32} />
                 <Text style={[typography.body, styles.name, { color: colors.text }]} numberOfLines={1}>{item.nickname}</Text>
                 <CheckMark checked={selected.includes(item.userid)} colors={colors} />
               </Pressable>

@@ -5,7 +5,7 @@ import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GroupAvatar, UserAvatar } from '../../ui/Avatar';
+import { DialogAvatar, UserAvatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
@@ -123,8 +123,8 @@ export function ForwardPicker({ title, action, sourceOption, colors, loadTargets
                     {on && <Icon icon={Check} color="#FFFFFF" size={14} />}
                   </View>
                   {item.group
-                    ? <GroupAvatar uri={item.avatar} groupType={item.group} size={40} />
-                    : <UserAvatar userid={Number(item.id.slice(2))} uri={item.avatar} name={item.name} bot={item.bot} size={40} />}
+                    ? <DialogAvatar uri={item.avatar} groupType={item.group} size={40} />
+                    : <UserAvatar uri={item.avatar} name={item.name} size={40} />}
                   <Text style={[typography.body, styles.name, { color: colors.text }]} numberOfLines={1}>{item.name}</Text>
                 </Pressable>
               );

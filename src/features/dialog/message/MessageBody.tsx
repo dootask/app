@@ -226,7 +226,7 @@ function MeetingBody({ body, tone, users }: {
       <View style={[styles.meetingRow, styles.meetingSection]}>
         <Text style={[typography.footnote, { color: tone.muted }]}>{t('创建人')}</Text>
         <View style={styles.meetingCreator}>
-          <UserAvatar userid={body.creatorId} uri={creator?.userimg} name={creator?.nickname ?? ''} size={20} />
+          <UserAvatar uri={creator?.userimg} name={creator?.nickname ?? ''} size={20} />
           <Text style={[typography.footnote, styles.meetingName, { color: tone.text }]} numberOfLines={1}>{creator?.nickname ?? ''}</Text>
         </View>
       </View>

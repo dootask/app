@@ -223,7 +223,6 @@ export interface ForwardTarget {
   avatar: string;
   /** 群类型，单聊为空 */
   group: string;
-  bot: boolean;
   /** AI 机器人单聊（可开启新会话） */
   ai: boolean;
 }

@@ -120,7 +120,7 @@ function VersionRow({ version, user, current, colors, onPress }: {
           {!!version.desc && <Text style={[typography.subhead, { color: colors.text2 }]} numberOfLines={2}>{version.desc}</Text>}
           {version.userid > 0 && (
             <View style={styles.author}>
-              <UserAvatar userid={version.userid} uri={user?.userimg} name={name} bot={user?.bot} size={20} />
+              <UserAvatar uri={user?.userimg} name={name} size={20} />
               <Text style={[typography.caption, { color: colors.text3 }]} numberOfLines={1}>{name}</Text>
             </View>
           )}

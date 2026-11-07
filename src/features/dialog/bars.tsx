@@ -372,7 +372,7 @@ export function UserListSheet<T extends WebUser>({ title, groups, load, lists: u
                   onPress={() => onPressUser(user, active, close)}
                   style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
                 >
-                  <UserAvatar userid={user.userid} uri={user.userimg} name={user.nickname} bot={user.bot} size={AVATAR_SIZE} />
+                  <UserAvatar uri={user.userimg} name={user.nickname} size={AVATAR_SIZE} />
                   <Text style={[typography.body, styles.barText, { color: colors.text }]} numberOfLines={1}>{user.nickname}</Text>
                   {trailing?.(user, active)}
                 </Pressable>

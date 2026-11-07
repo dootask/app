@@ -55,7 +55,7 @@
 | `msg.voice2text` | `{session, id}` | —：语音转文字，结果随消息推送（`body.text`） |
 | `msg.translate` | `{session, id, language?, force?, hide?}` | —：翻译，结果随消息推送（`translation`）；`language` 换目标语言并记住，`force` 重新翻译，`hide` 隐藏译文 |
 | `msg.translateLanguages` | — | `{languages: [{value, label}], active}`：可选翻译语言与当前语言 |
-| `forward.targets` | `{key}` | `{targets: [{id, name, avatar, group, bot, ai}], showSource, aiNew}`：转发可选目标（`id` 形如 `u:用户` / `d:会话`；`group` 为群类型，单聊为空；`ai` 为 AI 机器人单聊；`aiNew` 为上次「AI开启新会话」的开关） |
+| `forward.targets` | `{key}` | `{targets: [{id, name, avatar, group, ai}], showSource, aiNew}`：转发可选目标（`id` 形如 `u:用户` / `d:会话`；`group` 为群类型，单聊为空；`ai` 为 AI 机器人单聊；`aiNew` 为上次「AI开启新会话」的开关） |
 | `msg.forward` | `{session, ids, merge, targets, showSource, message, aiNew?, aiUserids}` | `{msg}`：转发，一条或多条，`merge` 为合并转发；选了 AI 时传 `aiNew`（记住开关），为 true 时先给 `aiUserids` 里的 AI 开启新会话 |
 | `msg.tag` | `{session, id}` | —：标注 / 取消标注，结果与新增的提示消息随推送到达 |
 | `msg.favorited` | `{session, id}` | `boolean`：是否已收藏 |
@@ -146,8 +146,8 @@
   - `reactions`：表情回应 `[{symbol, count, mine}]`
   - `unplayed`：收到的语音还没播放（红点）
   - `replyNum`（回复数）、`tag`（标注人 userid，0 为没有标注，标注人在 `users` 里）、`todo`（`'todo'` / `'done'` / `''`）、`todoCount`（待办消息的 `[未完成, 已完成]` 人数）、`modified`（已编辑）
-- `Dialog`：`{id, name, type: 'user' | 'group', groupType, avatar, bot, people}`
-  - `avatar`：群头像，单聊为对方头像（以用户缓存为准）；`bot`：与机器人的单聊
+- `Dialog`：`{id, name, type: 'user' | 'group', groupType, avatar, people}`
+  - `avatar`：群头像，单聊为对方头像（以用户缓存为准）
   - `canCall`：单聊真人（非机器人、非自己）显示电话按钮；`peerId`：单聊对方 userid，群聊为 0；`mentionIds`：@我 的消息 id
   - `inputBlock`：不能发言的原因，`'mute'` 全员禁言（管理员不受限）、`'disabled'` 会话已停用，`null` 可发言；输入栏换成提示条
   - `enterSend`：键盘回车发送（网页设置项），否则换行

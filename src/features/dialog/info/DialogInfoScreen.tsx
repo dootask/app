@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { showDialog } from '../../../ui/Dialog';
-import { GroupAvatar, UserAvatar } from '../../../ui/Avatar';
+import { DialogAvatar, UserAvatar } from '../../../ui/Avatar';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
 import { t, useTranslations } from '../../../ui/i18n';
@@ -154,7 +154,7 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
               accessibilityLabel={t('群头像')}
               style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}
             >
-              <GroupAvatar uri={info.avatar} groupType={info.groupType} size={64} />
+              <DialogAvatar uri={info.avatar} groupType={info.groupType} size={64} />
               {uploading && (
                 <View style={[styles.avatarBusy, { backgroundColor: colors.mediaScrim }]}>
                   <ActivityIndicator color="#FFFFFF" />
@@ -179,7 +179,7 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
             onPress={() => peer && openUserProfile(peer.userid, { userid: peer.userid, nickname: info.name, userimg: info.avatar, bot: peer.bot })}
             style={({ pressed: down }) => [styles.profile, down && { backgroundColor: colors.fillPressed }]}
           >
-            <UserAvatar userid={peer?.userid ?? 0} uri={info.avatar} name={info.name} bot={peer?.bot} size={64} />
+            {peer ? <UserAvatar uri={info.avatar} name={info.name} size={64} /> : <DialogAvatar person size={64} />}
             <View style={styles.profileTexts}>
               <Text style={[typography.title2, { color: colors.text }]} numberOfLines={2}>{info.name}</Text>
               {peer?.bot && <Text style={[typography.footnote, { color: colors.text3 }]}>{t('机器人')}</Text>}
@@ -395,7 +395,7 @@ function MemberGrid({ members, people, canAdd, colors, onAll, onAdd, onMember }:
             onPress={() => onMember(member)}
             style={({ pressed: down }) => [styles.tile, down && { opacity: pressed.iconOpacity }]}
           >
-            <UserAvatar userid={member.userid} uri={member.userimg} name={member.nickname} bot={member.bot} size={48} />
+            <UserAvatar uri={member.userimg} name={member.nickname} size={48} />
             <Text style={[typography.caption, styles.tileName, { color: colors.text2 }]} numberOfLines={1}>{member.nickname}</Text>
           </Pressable>
         ))}

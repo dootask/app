@@ -87,8 +87,9 @@ const dark: Colors = {
   onHero: '#FFFFFF',
 };
 
-/** 无图头像底色 */
+/** 无图头像底色（与网页一致） */
 export const avatarColors = {
+  // 会话头像按群类型；单聊没有对方资料时用 default
   group: {
     department: '#5BC7B0',
     project: '#6E99EB',
@@ -96,9 +97,8 @@ export const avatarColors = {
     okr: '#9B96DF',
     default: '#61B2F9',
   },
-  bot: '#61B2F9',
-  // 用户头像按 userid / 名称哈希取其一：低饱和底配白字
-  user: ['#7BA7D9', '#8FC1A9', '#D9A27B', '#B49AD6', '#D98F9F', '#7FBFC9', '#C9B26F', '#9AA6B8'],
+  // 成员头像（含机器人、系统）：主色底配白字或白色图标
+  user: '#84C56A',
 };
 
 /** 消息卡片里的图标色块（文件类型、位置、会议），两种主题通用，配白色图标 */

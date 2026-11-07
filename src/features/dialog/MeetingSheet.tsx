@@ -61,7 +61,7 @@ export function InviteRow({ invited, fixed, userOf, colors, onToggle, onAdd }: {
               onPress={() => onToggle(userid)}
               style={({ pressed: down }) => [styles.member, down && { opacity: pressed.iconOpacity }]}
             >
-              <UserAvatar userid={userid} uri={user?.userimg} name={user?.nickname ?? ''} bot={user?.bot} size={MEMBER_SIZE} />
+              <UserAvatar uri={user?.userimg} name={user?.nickname ?? ''} size={MEMBER_SIZE} />
               {userid !== fixed && (
                 <View style={[styles.remove, { backgroundColor: colors.text3, borderColor: colors.surface }]}>
                   <Icon icon={X} color={colors.surface} size={10} />

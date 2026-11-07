@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
-import { GroupAvatar, UserAvatar } from '../../../ui/Avatar';
+import { DialogAvatar, UserAvatar } from '../../../ui/Avatar';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
 import { radius, spacing, typography, type Colors } from '../../../ui/tokens';
@@ -166,8 +166,8 @@ function CandidateRow({ item, char, colors, onPress }: { item: WebMentionItem; c
         : (
           <View>
             {item.id === 0
-              ? <GroupAvatar groupType="" size={32} />
-              : <UserAvatar userid={item.id} uri={item.userimg || undefined} name={item.name} bot={item.bot} size={32} />}
+              ? <DialogAvatar size={32} />
+              : <UserAvatar uri={item.userimg || undefined} name={item.name} size={32} />}
             {!!item.online && !item.bot && <View style={[styles.online, { backgroundColor: colors.online, borderColor: colors.surface }]} />}
           </View>
         )}

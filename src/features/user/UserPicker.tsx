@@ -82,7 +82,7 @@ export function UserPicker({ selected, humans, colors, onToggle, onBack }: {
               const on = selected.includes(item.userid);
               return (
                 <Pressable onPress={() => onToggle(item)} style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}>
-                  <UserAvatar userid={item.userid} uri={item.userimg} name={item.nickname} bot={item.bot} size={32} />
+                  <UserAvatar uri={item.userimg} name={item.nickname} size={32} />
                   <Text style={[typography.body, styles.name, { color: colors.text }]} numberOfLines={1}>{item.nickname}</Text>
                   {item.bot && <Text style={[typography.caption, { color: colors.text3 }]}>{t('机器人')}</Text>}
                   <View style={[styles.check, on ? { backgroundColor: colors.primary, borderColor: colors.primary } : { borderColor: colors.text4 }]}>

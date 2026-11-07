@@ -235,8 +235,6 @@ export interface WebDialog {
   groupType: string;
   /** 群头像，单聊为对方头像 */
   avatar: string;
-  /** 与机器人的单聊 */
-  bot: boolean;
   people: number;
   /** 单聊真人才有电话按钮 */
   canCall: boolean;

@@ -4,7 +4,7 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from '
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
-import { GroupAvatar } from '../../ui/Avatar';
+import { DialogAvatar } from '../../ui/Avatar';
 import { t, useTranslations } from '../../ui/i18n';
 import { PageHeader } from '../../ui/PageHeader';
 import { spacing, typography, useColors } from '../../ui/tokens';
@@ -82,7 +82,7 @@ export function UserGroupsScreen({ userid, self }: { userid: number; self: boole
                 down && { backgroundColor: colors.fillPressed },
               ]}
             >
-              <GroupAvatar uri={item.avatar} groupType={item.groupType} size={40} />
+              <DialogAvatar uri={item.avatar} groupType={item.groupType} size={40} />
               <View style={[styles.rowMain, index > 0 && { borderTopColor: colors.separator, borderTopWidth: StyleSheet.hairlineWidth }]}>
                 <Text style={[typography.body, { color: colors.text }]} numberOfLines={1}>{item.name}</Text>
                 <Text style={[typography.footnote, { color: colors.text3 }]} numberOfLines={1}>

@@ -241,7 +241,7 @@ function SubtaskRow({ subtask, users, colors, onPress }: {
           <Text style={[typography.caption, { color: colors.text3 }]}>{`${formatDay(subtask.end)} ${formatTime(subtask.end)}`}</Text>
         )}
       </View>
-      {!!subtask.owner && <UserAvatar userid={subtask.owner} uri={owner?.userimg} name={owner?.nickname ?? ''} bot={owner?.bot} size={20} />}
+      {!!subtask.owner && <UserAvatar uri={owner?.userimg} name={owner?.nickname ?? ''} size={20} />}
     </Pressable>
   );
 }

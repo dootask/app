@@ -99,7 +99,7 @@ export function UserProfileScreen({ userid }: { userid: number }) {
               onPress={() => profile && openMediaPreview({ kind: 'pictures', paths: [profile.userimg], position: 0, language: profile.language })}
               style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}
             >
-              <UserAvatar userid={userid} uri={head.userimg} name={head.nickname} bot={head.bot} size={80} />
+              <UserAvatar uri={head.userimg} name={head.nickname} size={80} />
             </Pressable>
           ) : <View style={[styles.avatarBlank, { backgroundColor: colors.fill }]} />}
           {head ? (

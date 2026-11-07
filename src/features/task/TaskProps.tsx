@@ -424,7 +424,7 @@ export function People({ ids, users, colors }: { ids: number[]; users: Record<nu
     <View style={styles.inline}>
       {shown.map((userid) => {
         const user = users[userid];
-        return <UserAvatar key={userid} userid={userid} uri={user?.userimg} name={user?.nickname ?? ''} bot={user?.bot} size={24} />;
+        return <UserAvatar key={userid} uri={user?.userimg} name={user?.nickname ?? ''} size={24} />;
       })}
       {ids.length === 1 && (
         <Text style={[typography.callout, styles.name, { color: colors.text }]} numberOfLines={1}>{users[ids[0]]?.nickname ?? ''}</Text>

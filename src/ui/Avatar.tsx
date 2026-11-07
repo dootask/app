@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { Layers, ListTodo, Users, type LucideIcon } from 'lucide-react-native';
+import { Layers, ListTodo, User, Users, type LucideIcon } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -9,32 +9,42 @@ import { avatarColors } from './tokens';
 export type AvatarSize = 20 | 24 | 32 | 36 | 40 | 48 | 64 | 80;
 
 /**
- * 全 App 头像统一规则（与网页一致）：
- * - 用户：有图显示图片（服务端总会给：自传的、机器人专属的或文字头像）；没取到或加载失败时底色加首字，机器人用机器人底色，其他人按 userid 取色
- * - 群：有群头像显示图片，否则按群类型（部门、项目、任务 / OKR、普通群）显示图标与底色
+ * 全 App 头像统一规则（与网页 UserAvatar / DialogAvatar 一致）：
+ * - 成员：有图显示图片；没图或加载失败时主色底加首字（中文取一个字，其他取前两个字符），给了 icon（如系统）显示图标
+ * - 会话：有图显示图片；没图或加载失败时按群类型（部门、项目、任务 / OKR、普通群）显示图标与底色，单聊没有对方资料时显示单人图标
  */
-export function UserAvatar({ userid, uri, name, bot, size }: { userid: number; uri?: string; name: string; bot?: boolean; size: AvatarSize }) {
-  const color = bot ? avatarColors.bot : avatarColors.user[Math.abs(userid) % avatarColors.user.length];
+export function UserAvatar({ uri, name, icon, size }: { uri?: string; name: string; icon?: LucideIcon; size: AvatarSize }) {
   return (
-    <ImageOr uri={uri} size={size} color={color}>
-      <Text style={[styles.initial, { fontSize: Math.round(size * 0.42) }]} allowFontScaling={false}>{Array.from(name.trim())[0]?.toUpperCase() ?? ''}</Text>
+    <ImageOr uri={uri} size={size} color={avatarColors.user}>
+      {icon
+        ? <Icon icon={icon} color="#FFFFFF" size={Math.round(size * 0.6)} />
+        : <Text style={[styles.initial, { fontSize: Math.round(size * 0.42) }]} allowFontScaling={false}>{avatarInitial(name)}</Text>}
     </ImageOr>
   );
 }
 
-// 与网页一致（feat/lucide-icon 分支的会话头像图标）
-const GROUP_ICONS: Record<string, LucideIcon> = {
-  department: Users,
-  project: Layers,
-  task: ListTodo,
-  okr: ListTodo,
+/** 头像首字：中文取一个字，其他取前两个字符（与网页一致），没有名字时为 D */
+export function avatarInitial(name: string) {
+  const chars = Array.from(name.trim()).slice(0, 2);
+  if (!chars.length) return 'D';
+  return chars.every((c) => /[一-龥]/.test(c)) ? chars[0] : chars.join('');
+}
+
+// 图标与各字形在方框里的视觉占比（与网页 DialogAvatar 一致）
+const DIALOG_ICONS: Record<string, { icon: LucideIcon; ratio: number }> = {
+  department: { icon: Users, ratio: 0.5 },
+  project: { icon: Layers, ratio: 0.6 },
+  task: { icon: ListTodo, ratio: 0.57 },
+  okr: { icon: ListTodo, ratio: 0.57 },
 };
 
-export function GroupAvatar({ uri, groupType, size }: { uri?: string; groupType: string; size: AvatarSize }) {
-  const color = avatarColors.group[groupType as keyof typeof avatarColors.group] ?? avatarColors.group.default;
+export function DialogAvatar({ uri, groupType = '', person, size }: { uri?: string; groupType?: string; person?: boolean; size: AvatarSize }) {
+  const kind = person ? undefined : DIALOG_ICONS[groupType];
+  const color = (!person && avatarColors.group[groupType as keyof typeof avatarColors.group]) || avatarColors.group.default;
+  const { icon, ratio } = kind ?? { icon: person ? User : Users, ratio: 0.5 };
   return (
     <ImageOr uri={uri} size={size} color={color}>
-      <Icon icon={GROUP_ICONS[groupType] ?? Users} color="#FFFFFF" size={Math.round(size * 0.55)} />
+      <Icon icon={icon} color="#FFFFFF" size={Math.round(size * ratio)} />
     </ImageOr>
   );
 }

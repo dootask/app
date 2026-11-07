@@ -115,7 +115,7 @@ export function MergeDetailScreen({ id, title }: { id: number; title: string }) 
               <>
                 {newDay && <Text style={[typography.caption, styles.day, { color: colors.text3 }]}>{formatDay(item.createdAt)}</Text>}
                 <View style={styles.row}>
-                  <UserAvatar userid={item.userid} uri={user?.userimg} name={user?.nickname ?? ''} bot={user?.bot} size={32} />
+                  <UserAvatar uri={user?.userimg} name={user?.nickname ?? ''} size={32} />
                   <View style={styles.main}>
                     <View style={styles.head}>
                       <Text style={[typography.caption, styles.name, { color: colors.text3 }]} numberOfLines={1}>{user?.nickname ?? ''}</Text>

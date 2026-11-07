@@ -270,7 +270,7 @@ function MsgRow({ info, msg, busy, ctx }: { info: MessageRenderInfo<MsgData>; ms
   const name = userName(ctx, msg.userid, msg.senderName);
   const user = users[msg.userid];
   const avatar = peerInGroup && (
-    <UserAvatar userid={msg.userid} uri={user?.userimg} name={name} bot={msg.userid === -1 || user?.bot} size={32} />
+    <UserAvatar uri={user?.userimg} name={name} size={32} />
   );
   const leading = avatar && ctx.onAvatar && msg.userid > 0
     ? <TapPressable hitSlop={4} onPress={() => ctx.onAvatar?.(msg.userid)}>{avatar}</TapPressable>

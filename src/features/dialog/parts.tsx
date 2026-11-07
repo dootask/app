@@ -8,7 +8,7 @@ import Animated, { Easing, FadeIn, interpolate, runOnJS, useAnimatedStyle, useSh
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatInput, useChat, type MessageRenderInfo, type ScrollToBottomInfo } from '../../../packages/chat-ui/src';
-import { GroupAvatar, UserAvatar } from '../../ui/Avatar';
+import { DialogAvatar, UserAvatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
 import { TapPressable } from '../../ui/TapPressable';
@@ -113,8 +113,10 @@ export function HeaderAvatar({ dialog, onPress }: { dialog: WebDialog; onPress: 
   return (
     <Pressable onPress={onPress} style={({ pressed: down }) => [headerAvatarStyle, down && { opacity: pressed.iconOpacity }]}>
       {dialog.type === 'group'
-        ? <GroupAvatar uri={dialog.avatar} groupType={dialog.groupType} size={HEADER_AVATAR} />
-        : <UserAvatar userid={dialog.peerId} uri={dialog.avatar} name={dialog.name} bot={dialog.bot} size={HEADER_AVATAR} />}
+        ? <DialogAvatar uri={dialog.avatar} groupType={dialog.groupType} size={HEADER_AVATAR} />
+        : dialog.peerId
+          ? <UserAvatar uri={dialog.avatar} name={dialog.name} size={HEADER_AVATAR} />
+          : <DialogAvatar person size={HEADER_AVATAR} />}
     </Pressable>
   );
 }

@@ -97,7 +97,7 @@ export function DialogSearchScreen({ dialogId }: { dialogId: number }) {
 function ResultRow({ item, search, colors, onPress }: { item: SearchedMsg; search: string; colors: Colors; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}>
-      <UserAvatar userid={item.userid} uri={item.userimg} name={item.nickname} bot={item.bot} size={40} />
+      <UserAvatar uri={item.userimg} name={item.nickname} size={40} />
       <View style={[styles.rowMain, { borderBottomColor: colors.separator }]}>
         <View style={styles.rowHead}>
           <Text style={[typography.footnote, styles.name, { color: colors.text3 }]} numberOfLines={1}>{item.nickname}</Text>

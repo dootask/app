@@ -1,3 +1,4 @@
+import { UserStar } from 'lucide-react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -357,7 +358,7 @@ function Entry({ userid, at, first, users, colors, children }: {
   return (
     <View style={[styles.entry, !first && styles.entryNext]}>
       <View style={styles.avatar}>
-        {first && <UserAvatar userid={userid} uri={user?.userimg} name={name} bot={user?.bot} size={AVATAR} />}
+        {first && <UserAvatar uri={user?.userimg} name={name} icon={userid > 0 ? undefined : UserStar} size={AVATAR} />}
       </View>
       <View style={styles.entryMain}>
         {first && (

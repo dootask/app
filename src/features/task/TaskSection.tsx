@@ -102,7 +102,7 @@ export function AvatarStack({ ids, users, max }: { ids: number[]; users: Record<
         const user = users[userid];
         return (
           <View key={userid} style={index > 0 && styles.overlap}>
-            <UserAvatar userid={userid} uri={user?.userimg} name={user?.nickname ?? ''} bot={user?.bot} size={20} />
+            <UserAvatar uri={user?.userimg} name={user?.nickname ?? ''} size={20} />
           </View>
         );
       })}

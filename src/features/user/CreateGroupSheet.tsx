@@ -103,7 +103,7 @@ export function CreateGroupSheet({ initial, colors, onClose }: { initial: Candid
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.members} keyboardShouldPersistTaps="handled">
           {selected.map((user) => (
             <Pressable key={user.userid} onPress={() => toggle(user)} style={({ pressed: down }) => [styles.member, down && { opacity: pressed.iconOpacity }]}>
-              <UserAvatar userid={user.userid} uri={user.userimg} name={user.nickname} bot={user.bot} size={MEMBER_SIZE} />
+              <UserAvatar uri={user.userimg} name={user.nickname} size={MEMBER_SIZE} />
               <View style={[styles.remove, { backgroundColor: colors.text3, borderColor: colors.surface }]}>
                 <Icon icon={X} color={colors.surface} size={10} />
               </View>

@@ -445,7 +445,7 @@ function TaskRowView({ row, first, last, ctx }: { row: AiTaskRow; first: boolean
           {owners.length > 0 && (
             <View style={styles.owners}>
               {owners.map((userid) => (
-                <UserAvatar key={userid} userid={userid} uri={users[userid]?.userimg} name={users[userid]?.nickname ?? ''} bot={users[userid]?.bot} size={20} />
+                <UserAvatar key={userid} uri={users[userid]?.userimg} name={users[userid]?.nickname ?? ''} size={20} />
               ))}
             </View>
           )}

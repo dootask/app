@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { RenderModeType, RtcSurfaceView, RtcTextureView, VideoSourceType } from 'react-native-agora';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { avatarInitial } from '../../ui/Avatar';
 import { useColors } from '../../ui/tokens';
 import { MeetingInviteSheet } from './MeetingInviteSheet';
 import type { Participant } from './participants';
@@ -22,6 +23,7 @@ function ParticipantTile({ participant, snapshot, session }: { participant: Part
   const VideoView = Platform.OS === 'android' ? RtcTextureView : RtcSurfaceView;
   const name = participant.username || participant.uuid;
   const video = participant.local ? snapshot.video && participant.video : participant.video;
+  const [failedAvatar, setFailedAvatar] = useState<string>();
   return (
     <View style={styles.tile}>
       {snapshot.engineReady && snapshot.foreground && (
@@ -36,8 +38,9 @@ function ParticipantTile({ participant, snapshot, session }: { participant: Part
       )}
       {(!video || !snapshot.foreground) && (
         <View style={styles.avatar}>
-          {participant.avatar ? <Image source={{ uri: participant.avatar }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-            : <Text style={styles.initial}>{name.slice(0, 1)}</Text>}
+          {participant.avatar && participant.avatar !== failedAvatar
+            ? <Image source={{ uri: participant.avatar }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setFailedAvatar(participant.avatar)} />
+            : <Text style={styles.initial}>{avatarInitial(name)}</Text>}
         </View>
       )}
       {(!participant.audio || !video) && (

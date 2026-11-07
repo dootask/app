@@ -139,7 +139,7 @@ export function ConflictSheet({ prompt, colors, onContinue, onClose }: {
               {order > 0 && <GroupBand colors={colors} />}
               <View style={styles.group}>
                 <View style={styles.user}>
-                  <UserAvatar userid={item.userid} uri={user?.userimg} name={name} bot={user?.bot} size={24} />
+                  <UserAvatar uri={user?.userimg} name={name} size={24} />
                   <Text style={[typography.subhead, styles.flex, { color: colors.text }]} numberOfLines={1}>{name}</Text>
                 </View>
                 {item.projects.map((project, index) => (
