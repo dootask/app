@@ -1,3 +1,4 @@
+import * as Haptics from 'expo-haptics';
 import { Linking, Vibration } from 'react-native';
 
 import { registerMessage } from '../dispatcher';
@@ -29,6 +30,9 @@ registerMessage('setVibrate', (_page, payload) => {
   Vibration.cancel();
   Vibration.vibrate(time > 0 ? time : 500);
 });
+
+// 网页长按弹菜单时的轻触感，和原生页长按一致。
+registerMessage('haptic', () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
 
 registerMessage('gotoSetting', () => Linking.openSettings());
 

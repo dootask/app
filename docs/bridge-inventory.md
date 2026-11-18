@@ -84,6 +84,7 @@
 | updateTheme | `{themeName, themeDefault:{theme:{dark,light}, nav:{dark,light}}}` | 状态栏样式、背景色；缓存 themeName / themeDefault，保留 getThemeName 的系统主题语义 | ✅ X1（根布局 `src/app/_layout.tsx` 已改用 useAppTheme，重启和系统主题变化时状态栏一致） |
 | callTel | `{tel}` | `tel:` 链接 | ✅ X1 |
 | setVibrate | `{time?}` | Vibration；Android 缺省 500ms，iOS 使用系统振动 | ✅ X1 |
+| haptic | — | expo-haptics 轻触感（Light），网页长按弹菜单时调用 | ✅ 新网页专用（旧网页不发） |
 | gotoSetting | — | Linking.openSettings | ✅ X1 |
 | getNotificationPermission | → `window.__onNotificationPermissionStatus(ret)`，ret 为 boolean | 一期只查询权限，不弹窗 | ✅ X2（本地通知模块自注册；待集成 import，设备待验收） |
 | setBdageNotify / setBadgeNum | `{bdage}` | iOS 首次设置时申请角标 / 提醒 / 声音权限；Android 尽力设置 | ✅ X2（不注册推送 token；Android 桌面支持有限，插件配置见报告） |
