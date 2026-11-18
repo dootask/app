@@ -41,7 +41,7 @@
 | `dialog.emojis` | `{}` | `{type, emojis}[]`：按分类分组的完整 emoji |
 | `dialog.emoticons` | `{}` | `{name, icon, items: {name, keys, asset, src}[]}[]`：表情包 |
 | `dialog.stickerSearch` | `{key}` | `{name, src, asset}[]`：贴纸搜索结果 |
-| `dialog.editorPage` | `{text, mentions, html?}` | `{page, html}`：全屏编辑页（第二个 WebView 加载的完整 HTML，内含与网页输入框同一个 Quill）与转成编辑器格式的初始内容，见下节 |
+| `dialog.editorPage` | `{text, mentions, html?}` | `{page, html}`：全屏编辑页（第二个 WebView 加载的完整 HTML，内含与网页输入框同一套格式的编辑器）与转成编辑器格式的初始内容，见下节 |
 | `dialog.richPreview` | `{html}` | `Block[]`：带格式草稿（`Compose.html`）在输入栏里的只读预览，与消息气泡同一套块结构 |
 | `dialog.saveDraft` | `{session, text, mentions, html?}` | —：存为网页草稿（与网页输入框共用），空文本即清空 |
 | `msg.sendText` | `{session, text, mentions, html?, emoticon?, format?, silence?, replyId?, updateId?}`（`emoticon` 为 `{asset, name, src}` 时发表情，忽略 `text`）| `{update, id}`：发送或编辑成功后的差量与这条消息的 id |
@@ -126,7 +126,7 @@
 
 ### 全屏编辑页
 
-`dialog.editorPage` 给的页面在原生全屏编辑页的 WebView 里运行（`utils/sharedWebViewEditorPage.js`），只负责编辑，工具栏、候选、链接输入由原生提供。
+`dialog.editorPage` 给的页面在原生全屏编辑页的 WebView 里运行（网页端 `resources/web/src/editor-page/dialog.ts`），只负责编辑，工具栏、候选、链接输入由原生提供。
 
 - 页面 → 原生（`postMessage`，JSON）：`{type: 'boot'}` 脚本就绪；`{type: 'ready'}` 初始化完成且页面里已聚焦，原生让 WebView 获得焦点（Android 同时弹出键盘）；`{type: 'change', html, text, mentions, plain}` 内容变化，`plain` 为没有格式；`{type: 'state', formats}` 光标处的格式；`{type: 'query', query: {char, text, atStart} | null}` 光标前正在输入的候选查询（`@ # ~ %` 与 `/` 菜单），`atStart` 为符号前没有内容（机器人命令只在开头出）
 - 原生 → 页面（`window.editor.xxx`）：`init({html, append, placeholder, colors, chars})`、`theme(colors)`、`toggle(name, value)`、`link(url)`、`unlink()`、`mention({char, id, name})`、`replaceQuery(text)`（`/` 菜单选中项：把「/关键词」换成另一种候选的符号或机器人命令）、`focus()`；颜色经 CSS 变量传入，随主题切换
@@ -267,7 +267,7 @@
 | `task.upgrade` | `{id}` | `{msg}`：子任务升级为主任务 |
 | `task.favorited` | `{id}` | 是否已收藏 |
 | `task.favorite` | `{id}` | `{favorited, msg}`：切换收藏 |
-| `task.editorPage` | `{id}` | `{page, html, base}`：描述编辑页（第二个 WebView 以 `base` 为 baseUrl 加载 `page`，脚本见网页端 `utils/sharedWebViewTaskEditorPage.js`）与要编辑的描述原文；`id` 为 0 时是新建任务，`html` 为空，原文由原生自带 |
+| `task.editorPage` | `{id}` | `{page, html, base}`：描述编辑页（第二个 WebView 以 `base` 为 baseUrl 加载 `page`，脚本见网页端 `resources/web/src/editor-page/task.ts`，`base` 为服务器站点，描述里的相对地址按它解析）与要编辑的描述原文；`id` 为 0 时是新建任务，`html` 为空，原文由原生自带 |
 | `task.saveContent` | `{id, content}` | `{msg}`：保存描述 HTML，成功后同步内容缓存（订阅中的原生页经 `task.update` 更新） |
 | `task.check` | `{id, index, checked}` | `{msg}`：勾选 / 取消描述里的待办，`index` 为块结构里待办项的 `index` |
 | `task.contentHistory` | `{id, page}` | `{list: [{id, createdAt, desc, userid}], users, hasMore}`：描述历史版本，新的在前，第一页第一条为当前版本 |

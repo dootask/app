@@ -189,6 +189,8 @@ object SharedWebViewManager {
     settings.setSupportMultipleWindows(true)
     settings.javaScriptCanOpenWindowsAutomatically = true
     settings.setGeolocationEnabled(true)
+    // 原生页里聚焦的输入框随页面移除时，Android 把焦点顺延给 WebView；默认会聚焦网页第一个输入框并弹出键盘
+    settings.setNeedInitialFocus(false)
     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
     // ReactNativeWebView 承载 eeui 桥（沿用 react-native-webview 的对象名），SharedWebView 承载壳导航协议
     addJavascriptInterface(JsBridge("bridge"), "ReactNativeWebView")

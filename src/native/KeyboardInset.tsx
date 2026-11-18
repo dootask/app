@@ -60,6 +60,8 @@ function AndroidKeyboardInset({ children, style, enabled, offset }: {
       KeyboardEvents.addListener('keyboardWillShow', (event) => { keyboardHeight.current = event.height; update(); }),
       KeyboardEvents.addListener('keyboardDidShow', (event) => { keyboardHeight.current = event.height; update(); }),
       KeyboardEvents.addListener('keyboardWillHide', () => { keyboardHeight.current = 0; update(); }),
+      // 系统没走收起动画时（如全屏编辑页的 WebView 带着键盘被移除）库只补发 keyboardDidHide，不监听会一直留着 padding
+      KeyboardEvents.addListener('keyboardDidHide', () => { keyboardHeight.current = 0; update(); }),
     ];
     return () => subscriptions.forEach((subscription) => subscription.remove());
   }, [update]);
