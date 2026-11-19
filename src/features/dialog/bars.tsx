@@ -56,7 +56,7 @@ export function DialogBars({ dialog, users, filter, colors, onFilter, onOpenLink
   const sender = top && users[top.userid]?.nickname;
   const pinner = top && users[top.byUserid]?.nickname;
   return (
-    <>
+    <InputCollapse>
       <TypeBar dialog={dialog} filter={filter} colors={colors} onFilter={onFilter} onOpenLinked={onOpenLinked} />
       {!!top && !filter && (
         <Pressable onPress={() => onPressTop(top.id)} style={({ pressed: down }) => [styles.bar, down && { backgroundColor: colors.fillPressed }]}>
@@ -85,7 +85,35 @@ export function DialogBars({ dialog, users, filter, colors, onFilter, onOpenLink
           <Icon icon={ChevronRight} color={colors.primaryText} size={16} />
         </Pressable>
       )}
-    </>
+    </InputCollapse>
+  );
+}
+
+/**
+ * 标题栏下的条（类型条、置顶、待办提示）在键盘或面板弹出时收起，让出消息区域：
+ * 高度和透明度逐帧跟着弹出进度变，往上缩进标题栏。
+ * 先按自然高度排一次量出内容高度，之后内容改为绝对定位（不受外层限高影响，内容变了照样能量到），外层按进度限高；
+ * 量到之后不再回到不限高（动画样式去掉的属性不会被撤回，会卡在收起状态）
+ */
+function InputCollapse({ children }: { children: ReactNode }) {
+  const progress = useChatInputProgress();
+  const [contentHeight, setContentHeight] = useState(0);
+  const measured = contentHeight > 0;
+  const style = useAnimatedStyle(() => (measured
+    ? { height: contentHeight * (1 - progress.get()), opacity: 1 - progress.get() }
+    : {}));
+  return (
+    <Animated.View style={[styles.collapse, style]}>
+      <View
+        style={measured && styles.collapseContent}
+        onLayout={(event) => {
+          const height = event.nativeEvent.layout.height;
+          if (height > 0) setContentHeight(height);
+        }}
+      >
+        {children}
+      </View>
+    </Animated.View>
   );
 }
 
@@ -129,7 +157,7 @@ function TypeBar({ dialog, filter, colors, onFilter, onOpenLinked }: {
             style={({ pressed: down }) => [styles.type, (active || down) && { backgroundColor: colors.primarySoft }]}
           >
             <Icon icon={MSG_TYPE_ICONS[type]} color={MSG_TYPE_COLORS[type]} size={14} />
-            <Text style={[typography.footnote, active ? { color: colors.primaryText, fontWeight: '600' } : { color: colors.text2 }]}>
+            <Text style={[typography.footnote, active ? { color: colors.primaryText, fontWeight: '600' } : { color: colors.text2, fontWeight: '500' }]}>
               {t(FILTER_LABELS[type])}
             </Text>
             {count > 0 && (
@@ -146,7 +174,7 @@ function TypeBar({ dialog, filter, colors, onFilter, onOpenLinked }: {
           style={({ pressed: down }) => [styles.type, down && { backgroundColor: colors.primarySoft }]}
         >
           {!!linkedIcon && <Icon icon={linkedIcon} color={LINKED_COLORS[dialog.groupType as keyof typeof LINKED_COLORS]} size={14} />}
-          <Text style={[typography.footnote, { color: colors.text2 }]}>{t(linked)}</Text>
+          <Text style={[typography.footnote, { color: colors.text2, fontWeight: '500' }]}>{t(linked)}</Text>
         </Pressable>
       )}
     </ScrollView>
@@ -397,6 +425,8 @@ const styles = StyleSheet.create({
   types: { flexDirection: 'row', gap: spacing.xs, paddingHorizontal: spacing.page, paddingBottom: spacing.sm },
   type: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, height: 28, paddingHorizontal: spacing.md, borderRadius: radius.pill },
   quickWrap: { overflow: 'hidden', justifyContent: 'flex-end' },
+  collapse: { overflow: 'hidden' },
+  collapseContent: { position: 'absolute', top: 0, left: 0, right: 0 },
   quicks: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: QUICK_GAP_BOTTOM },
   quick: { height: QUICK_CHIP, paddingHorizontal: spacing.md, borderRadius: radius.pill, justifyContent: 'center' },
   list: { maxHeight: LIST_MAX_HEIGHT, overflow: 'hidden' },
