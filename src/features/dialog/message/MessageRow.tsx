@@ -12,7 +12,7 @@ import { Icon } from '../../../ui/Icon';
 import { isTap, markPressIn, TapPressable } from '../../../ui/TapPressable';
 import { t } from '../../../ui/i18n';
 import { radius, spacing, typography, type Colors } from '../../../ui/tokens';
-import { AiBodyView, type AiActions } from '../ai/AiBody';
+import { AiBodyView, isWideAi, type AiActions } from '../ai/AiBody';
 import { chained, formatTime, rowSpacing, type ChatStyles, type ViewRef, BubbleFrame } from '../parts';
 import type { LocalContent, MsgData } from '../useDialogSession';
 import { BODY_TEXTS, isMediaBody, isStickerBody, MediaBody, MessageBody, RecordBody, StickerBody } from './MessageBody';
@@ -356,7 +356,7 @@ function MsgRow({ info, msg, busy, ctx }: { info: MessageRenderInfo<MsgData>; ms
   }
 
   return (
-    <BubbleFrame info={info} colors={colors} styles={styles} leading={leading} onPress={onPress} {...gestures}>
+    <BubbleFrame info={info} colors={colors} styles={styles} leading={leading} fill={body.kind === 'ai' && isWideAi(body)} onPress={onPress} {...gestures}>
       {header}
       {body.kind === 'ai'
         ? <AiBodyView msgId={msg.id} body={body} tone={tone} colors={colors} users={users} handlers={ctx.handlers} actions={ctx.ai} />

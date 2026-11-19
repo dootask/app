@@ -10,7 +10,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { UserAvatar } from '../../../ui/Avatar';
 import { Icon } from '../../../ui/Icon';
-import { ShimmerText } from '../../../ui/ShimmerText';
+import { MatrixLoader } from '../../../ui/MatrixLoader';
 import { t } from '../../../ui/i18n';
 import { useKeepTop } from '../../../../packages/chat-ui/src';
 import { type Colors, inputTypography, monoFont, pressed, radius, spacing, typography } from '../../../ui/tokens';
@@ -54,10 +54,17 @@ interface Ctx {
 
 /** 卡片里可点的块（任务行、勾选）至少这么宽，避免气泡被短文字挤窄 */
 const CARD_MIN_WIDTH = 240;
+/** 状态行点阵的边长（同 footnote 字号） */
+const STATUS_LOADER_SIZE = 13;
 
 /**
  * AI 回复：执行过程、确认、计划、卡片、正文按发生顺序排列，进行中时末尾是状态行
  */
+/** 带执行过程、确认、计划或卡片（不只是正文）：气泡占满可用宽度，同网页 */
+export function isWideAi(body: AiBody) {
+  return body.blocks.some((block) => block.t !== 'text');
+}
+
 export const AiBodyView = memo(function AiBodyView({ msgId, body, tone, colors, users, handlers, actions }: {
   msgId: number; body: AiBody; tone: BubbleTone; colors: Colors; users: Record<number, WebUser>; handlers?: RichHandlers; actions?: AiActions;
 }) {
@@ -103,10 +110,11 @@ function StatusLine({ status, showTips, ctx }: { status: AiBody['status']; showT
   else if (!showTips) text = t('正在处理...');
   return (
     <View style={styles.status}>
-      {/* 同网页：不用转圈（与工具行的转圈区分），文字流光表示仍在工作 */}
-      <Animated.View key={text} entering={FadeIn.duration(200)} style={styles.flex}>
-        <ShimmerText text={text} style={[typography.footnote, { color: tone.text }]} />
-      </Animated.View>
+      {/* 同网页：点阵加文字，不用转圈（与工具行的转圈区分） */}
+      <View style={[styles.flex, styles.statusText]}>
+        <MatrixLoader size={STATUS_LOADER_SIZE} color={tone.muted} />
+        <Animated.Text key={text} entering={FadeIn.duration(200)} style={[typography.footnote, { color: tone.muted }]} numberOfLines={1}>{text}</Animated.Text>
+      </View>
       {mine && actions && (
         <Pressable
           onPress={() => actions.stop(msgId)}
@@ -584,6 +592,7 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.4 },
   status: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 24, minWidth: CARD_MIN_WIDTH },
   /** small 在 Android 上是 20，缩成与图标一样大 */
+  statusText: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   statusSpinner: { width: 16, height: 16, transform: [{ scale: 0.8 }] },
   stop: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, height: 24, borderRadius: radius.pill, paddingHorizontal: spacing.sm },
   group: { borderRadius: radius.block, overflow: 'hidden', minWidth: CARD_MIN_WIDTH },

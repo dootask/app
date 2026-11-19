@@ -242,9 +242,10 @@ export function rowSpacing(message: { authorId: string; createdAt: number }, old
  * onLongPress：长按气泡，参数为整行的视图（用于量位置）
  * onSwipe：气泡右滑越过阈值松手（回复），整行跟着平移
  * onDoubleTap：双击气泡；有 onPress（点开图片、文件）时单击要立刻响应，不支持双击
+ * fill：占满可用宽度（同网页带执行过程、卡片的 AI 回复），宽屏时内容最宽 560
  */
-export function BubbleFrame<T>({ info, colors, styles, leading, variant, onPress, onLongPress, onSwipe, onDoubleTap, children }: {
-  info: MessageRenderInfo<T>; colors: Colors; styles: ChatStyles; leading?: ReactNode; variant?: 'media' | 'bare';
+export function BubbleFrame<T>({ info, colors, styles, leading, variant, fill, onPress, onLongPress, onSwipe, onDoubleTap, children }: {
+  info: MessageRenderInfo<T>; colors: Colors; styles: ChatStyles; leading?: ReactNode; variant?: 'media' | 'bare'; fill?: boolean;
   onPress?: () => void; onLongPress?: (row: ViewRef) => void; onSwipe?: () => void; onDoubleTap?: () => void; children: ReactNode;
 }) {
   const rowRef = useRef<ViewRef>(null);
@@ -281,6 +282,7 @@ export function BubbleFrame<T>({ info, colors, styles, leading, variant, onPress
           styles.bubble,
           variant === 'bare' ? styles.bubbleBare : { backgroundColor: isOwn ? colors.bubbleOut : colors.bubbleIn, ...corner },
           variant === 'media' && styles.bubbleMedia,
+          fill && styles.bubbleFill,
           variant === 'bare' && { alignItems: isOwn ? 'flex-end' : 'flex-start' },
         ]}
       >
@@ -321,6 +323,8 @@ const SWIPE_MAX = 80;
 const SWIPE_BACK = { duration: 220, easing: Easing.out(Easing.cubic) };
 /** 气泡对侧至少留出的空白 */
 const BUBBLE_FAR_GAP = 40;
+/** 占满宽度的气泡内容最宽（同网页 AI 回复 max-w-140） */
+const FILL_CONTENT_MAX = 560;
 /** 点按期间手指移动超过这个距离就不算点按 */
 
 function swipeFeedback() {
@@ -622,6 +626,7 @@ export function createChatStyles(c: Colors) {
     leading: { width: 32, marginRight: spacing.sm },
     bubble: { flexShrink: 1, borderRadius: radius.bubble, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
     bubbleMedia: { padding: spacing.xs },
+    bubbleFill: { flexGrow: 1, maxWidth: FILL_CONTENT_MAX + spacing.md * 2 },
     bubbleBare: { padding: 0 },
     text: { ...typography.body },
     meta: { ...typography.caption2, alignSelf: 'flex-end', marginTop: 2 },
