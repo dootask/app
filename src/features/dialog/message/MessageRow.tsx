@@ -9,7 +9,8 @@ import Svg, { Circle } from 'react-native-svg';
 
 import { UserAvatar } from '../../../ui/Avatar';
 import { Icon } from '../../../ui/Icon';
-import { isTap, markPressIn, TapPressable } from '../../../ui/TapPressable';
+import { InlinePress } from '../../../ui/InlinePress';
+import { TapPressable } from '../../../ui/TapPressable';
 import { t } from '../../../ui/i18n';
 import { radius, spacing, typography, type Colors } from '../../../ui/tokens';
 import { AiBodyView, isWideAi, type AiActions } from '../ai/AiBody';
@@ -215,9 +216,10 @@ function SystemRow({ msg, ctx }: { msg: WebMsg; ctx: RowContext }) {
           </Text>
         ))}
         {msg.reEdit && ctx.onReEdit && (
-          <Text style={{ color: colors.link }} onPressIn={markPressIn} onPress={(event) => isTap(event) && ctx.onReEdit?.(msg.id)}>
-            {'  '}{t('重新编辑')}
-          </Text>
+          <>
+            {'  '}
+            <InlinePress tint={colors.link} style={{ color: colors.link }} onPress={() => ctx.onReEdit?.(msg.id)}>{t('重新编辑')}</InlinePress>
+          </>
         )}
       </Text>
     </View>

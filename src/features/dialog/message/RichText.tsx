@@ -7,7 +7,8 @@ import { ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { Icon } from '../../../ui/Icon';
-import { isTap, markPressIn, TapPressable } from '../../../ui/TapPressable';
+import { InlinePress } from '../../../ui/InlinePress';
+import { TapPressable } from '../../../ui/TapPressable';
 import { t } from '../../../ui/i18n';
 import { monoFont, radius, spacing, typography } from '../../../ui/tokens';
 import { fitSize, INLINE_IMAGE_BOX } from './media';
@@ -239,13 +240,9 @@ function RunText({ run, tone, handlers }: { run: Run; tone: BubbleTone; handlers
   };
   const pressable = !!run.href || !!run.app || !!run.fill || (!!run.mention && !!run.id);
   return (
-    <Text
-      style={style}
-      onPressIn={markPressIn}
-      onPress={pressable && handlers?.onPressRun ? (event) => isTap(event) && handlers.onPressRun?.(run) : undefined}
-    >
+    <InlinePress tint={tone.link} style={style} onPress={pressable && handlers?.onPressRun ? () => handlers.onPressRun?.(run) : undefined}>
       {run.text}
-    </Text>
+    </InlinePress>
   );
 }
 
