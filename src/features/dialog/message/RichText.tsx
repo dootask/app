@@ -2,7 +2,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { ChevronRight, Copy, Sigma, Square, SquareCheck } from 'lucide-react-native';
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
@@ -11,6 +11,7 @@ import { InlinePress } from '../../../ui/InlinePress';
 import { TapPressable } from '../../../ui/TapPressable';
 import { t } from '../../../ui/i18n';
 import { monoFont, radius, spacing, typography } from '../../../ui/tokens';
+import { BubbleLongPress } from './bubbleLongPress';
 import { fitSize, INLINE_IMAGE_BOX } from './media';
 import type { Block, ImageBlock, ListItem, Run } from './types';
 
@@ -239,8 +240,16 @@ function RunText({ run, tone, handlers }: { run: Run; tone: BubbleTone; handlers
     color: run.hl ? '#000000' : linked ? tone.link : undefined,
   };
   const pressable = !!run.href || !!run.app || !!run.fill || (!!run.mention && !!run.id);
+  // 可点的文字自己接住了长按，转给气泡弹菜单；按在链接上时菜单多一项复制链接
+  const bubbleLongPress = useContext(BubbleLongPress);
+  const link = run.href && !run.mention ? run.href : undefined;
   return (
-    <InlinePress tint={tone.link} style={style} onPress={pressable && handlers?.onPressRun ? () => handlers.onPressRun?.(run) : undefined}>
+    <InlinePress
+      tint={tone.link}
+      style={style}
+      onPress={pressable && handlers?.onPressRun ? () => handlers.onPressRun?.(run) : undefined}
+      onLongPress={pressable && bubbleLongPress ? () => bubbleLongPress({ link }) : undefined}
+    >
       {run.text}
     </InlinePress>
   );

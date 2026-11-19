@@ -44,8 +44,9 @@
 | `dialog.editorPage` | `{text, mentions, html?}` | `{page, html}`：全屏编辑页（第二个 WebView 加载的完整 HTML，内含与网页输入框同一套格式的编辑器）与转成编辑器格式的初始内容，见下节 |
 | `dialog.richPreview` | `{html}` | `Block[]`：带格式草稿（`Compose.html`）在输入栏里的只读预览，与消息气泡同一套块结构 |
 | `dialog.saveDraft` | `{session, text, mentions, html?}` | —：存为网页草稿（与网页输入框共用），空文本即清空 |
-| `msg.sendText` | `{session, text, mentions, html?, emoticon?, format?, silence?, replyId?, updateId?}`（`emoticon` 为 `{asset, name, src}` 时发表情，忽略 `text`）| `{update, id}`：发送或编辑成功后的差量与这条消息的 id |
-| `msg.sendQueued` | `{dialogId, text, mentions, html?, format?, silence?, replyId?}` | `true`：补发断网时排队的文本，不需要会话开着；存入缓存并做发送后的处理，同 `msg.sendText`，正开着的会话经 `dialog.update` 收到 |
+| `msg.sendText` | `{session, localId?, text, mentions, html?, emoticon?, format?, silence?, replyId?, updateId?}`（`emoticon` 为 `{asset, name, src}` 时发表情，忽略 `text`；带 `localId` 的可用 `msg.cancelSend` 取消）| `{update, id}`：发送或编辑成功后的差量与这条消息的 id |
+| `msg.cancelSend` | `{localId}` | `boolean`：中止带这个 `localId` 的 `msg.sendText`、`msg.sendRecord`、`msg.sendQueued` 请求，被中止的请求报错（空信息）；请求已经结束（已发出或失败）返回 `false` |
+| `msg.sendQueued` | `{localId?, dialogId, text, mentions, html?, format?, silence?, replyId?}` | `true`：补发断网时排队的文本，不需要会话开着；存入缓存并做发送后的处理，同 `msg.sendText`，正开着的会话经 `dialog.update` 收到 |
 | `msg.editContent` | `{session, id}` | `{text, mentions, html?, md}`：编辑时放进输入栏的内容；带格式时另有 `html`，输入栏按富文本草稿处理 |
 | `msg.withdrawnContent` | `{session, id}` | `{text, mentions, md}`：撤回占位"重新编辑"放回输入栏的原文；占位已过期（网页保留 5 分钟）报错「记录不存在」 |
 | `msg.openFile` | `{session, id}` | —：打开文件消息的详情页（在线预览、下载），与网页点文件消息一样 |
@@ -225,7 +226,7 @@
 - 网页端发送后走与网页输入框相同的后续处理：更新会话列表、最后一条消息、任务消息数、回复数
 - `format`：`auto`（默认，与网页一样按内容判断是否 Markdown）、`md`、`text`；`silence` 为无声发送；`replyId` 为回复的消息
 - 文件（相册、拍摄、文件）：每个文件一条本地消息，原生直接上传到 `msg.uploadTarget` 给的地址（multipart，文件字段 `files`，另带 `filename` 原名、`reply_id`），显示本地预览与上传进度，可取消；成功后把返回的消息交给 `msg.fileSent`，与 `msg.sendText` 一样在同一次更新里换掉本地消息。失败时标为失败，点击重传，也可丢弃。大文件走分片：算 MD5 后 `init`，3 片并发上传（网络问题每片重试 3 次），`merge` 返回的消息同样交给 `msg.fileSent`；`scene_params` 带 `client_attempt`（localId），重传时服务端按 hash + 目标续传已收的分片，取消或丢弃时调 `cancel` 清掉服务端会话
-- 语音：`msg.sendRecord {session, base64, duration, replyId}` 发送（`base64` 带 `data:audio/m4a;base64,` 前缀，`duration` 毫秒），本地消息与重发同文本；`msg.convertRecord {session, base64, duration}` 只转文字不发送，返回识别结果，由原生填进输入框
+- 语音：`msg.sendRecord {session, localId?, base64, duration, replyId}` 发送（`base64` 带 `data:audio/m4a;base64,` 前缀，`duration` 毫秒），本地消息与重发同文本；`msg.convertRecord {session, base64, duration, translate}` 只转文字不发送，返回识别结果（`translate` 为语言代码时返回译文，空为原文），由原生填进输入框
 - 编辑（`updateId`）：不插本地消息，原消息提交中半透明；成功后只更新这条消息，不动最后一条消息、任务消息数、回复数；失败时原生提示错误。Markdown 原文用 `format: 'md'` 提交
 
 ## AI 会话（ai）

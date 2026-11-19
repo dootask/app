@@ -13,6 +13,7 @@ import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
 import { TapPressable } from '../../ui/TapPressable';
 import { pressed, radius, size, spacing, typography, type Colors } from '../../ui/tokens';
+import { BubbleLongPress, type PressTarget } from './message/bubbleLongPress';
 import type { WebDialog, WebDialogTag } from './message/types';
 
 /** 原生视图实例（量位置用） */
@@ -239,14 +240,14 @@ export function rowSpacing(message: { authorId: string; createdAt: number }, old
  * 气泡外框：左右对齐、连续消息间距与圆角收紧、底色；内容由使用方填
  * leading：对方消息左侧的列（群聊头像位），连续消息只在最后一条显示头像，其余留空占位
  * variant：media 为图片视频（内边距收窄），bare 为不套气泡（贴纸）
- * onLongPress：长按气泡，参数为整行的视图（用于量位置）
+ * onLongPress：长按气泡，参数为整行的视图（用于量位置）与按到的东西（按在气泡里的链接上时）
  * onSwipe：气泡右滑越过阈值松手（回复），整行跟着平移
  * onDoubleTap：双击气泡；有 onPress（点开图片、文件）时单击要立刻响应，不支持双击
  * fill：占满可用宽度（同网页带执行过程、卡片的 AI 回复），宽屏时内容最宽 560
  */
 export function BubbleFrame<T>({ info, colors, styles, leading, variant, fill, onPress, onLongPress, onSwipe, onDoubleTap, children }: {
   info: MessageRenderInfo<T>; colors: Colors; styles: ChatStyles; leading?: ReactNode; variant?: 'media' | 'bare'; fill?: boolean;
-  onPress?: () => void; onLongPress?: (row: ViewRef) => void; onSwipe?: () => void; onDoubleTap?: () => void; children: ReactNode;
+  onPress?: () => void; onLongPress?: (row: ViewRef, target?: PressTarget) => void; onSwipe?: () => void; onDoubleTap?: () => void; children: ReactNode;
 }) {
   const rowRef = useRef<ViewRef>(null);
   const lastTap = useRef(0);
@@ -268,15 +269,15 @@ export function BubbleFrame<T>({ info, colors, styles, leading, variant, fill, o
     onDoubleTap?.();
   }, [onDoubleTap]);
   const tap = onPress ?? (onDoubleTap ? doubleTap : undefined);
-  const longPress = useCallback(() => {
-    if (rowRef.current) onLongPress?.(rowRef.current);
+  const longPress = useCallback((target?: PressTarget) => {
+    if (rowRef.current) onLongPress?.(rowRef.current, target);
   }, [onLongPress]);
   const swipe = useSwipeReply(onSwipe);
   const bubble = (
       <TapPressable
         disabled={!onPress && !onDoubleTap && !onLongPress}
         onPress={tap}
-        onLongPress={onLongPress ? longPress : undefined}
+        onLongPress={onLongPress ? () => longPress() : undefined}
         delayLongPress={350}
         style={[
           styles.bubble,
@@ -286,7 +287,7 @@ export function BubbleFrame<T>({ info, colors, styles, leading, variant, fill, o
           variant === 'bare' && { alignItems: isOwn ? 'flex-end' : 'flex-start' },
         ]}
       >
-        {children}
+        {onLongPress ? <BubbleLongPress.Provider value={longPress}>{children}</BubbleLongPress.Provider> : children}
       </TapPressable>
   );
   const row = (

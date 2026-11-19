@@ -10,23 +10,23 @@ import { spacing, typography, type Colors } from '../../ui/tokens';
 
 export const TRANSLATE_TEXTS = ['翻译', '重新翻译', '隐藏翻译'] as const;
 
-interface Languages {
+export interface TranslateLanguages {
   languages: { value: string; label: string }[];
   active: string;
 }
 
 /**
- * 点译文的语言标签：换目标语言（之后翻译都用它）、重新翻译、隐藏翻译
+ * 选翻译语言：点译文的语言标签时换目标语言（之后翻译都用它）、重新翻译、隐藏翻译；语音转文字时只选语言（不给后两项）
  */
 export function TranslateSheet({ loadLanguages, colors, onPick, onRetranslate, onHide, onClose }: {
-  loadLanguages: () => Promise<Languages>;
+  loadLanguages: () => Promise<TranslateLanguages>;
   colors: Colors;
   onPick: (language: string) => void;
-  onRetranslate: () => void;
-  onHide: () => void;
+  onRetranslate?: () => void;
+  onHide?: () => void;
   onClose: () => void;
 }) {
-  const [data, setData] = useState<Languages | null>(null);
+  const [data, setData] = useState<TranslateLanguages | null>(null);
   useEffect(() => {
     loadLanguages().then(setData).catch(() => setData({ languages: [], active: '' }));
   }, [loadLanguages]);
@@ -53,11 +53,15 @@ export function TranslateSheet({ loadLanguages, colors, onPick, onRetranslate, o
                 ))}
               </View>
             ) : <ActivityIndicator style={styles.loading} color={colors.text3} />}
-            {!(data && data.languages.length === 0) && <GroupBand colors={colors} />}
-            <View>
-              <Row icon={RefreshCw} label={t('重新翻译')} colors={colors} onPress={run(onRetranslate)} />
-              <Row icon={EyeOff} label={t('隐藏翻译')} colors={colors} onPress={run(onHide)} />
-            </View>
+            {(onRetranslate || onHide) && (
+              <>
+                {!(data && data.languages.length === 0) && <GroupBand colors={colors} />}
+                <View>
+                  {onRetranslate && <Row icon={RefreshCw} label={t('重新翻译')} colors={colors} onPress={run(onRetranslate)} />}
+                  {onHide && <Row icon={EyeOff} label={t('隐藏翻译')} colors={colors} onPress={run(onHide)} />}
+                </View>
+              </>
+            )}
           </ScrollView>
         );
       }}

@@ -3,7 +3,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
 import {
-  Captions, Copy, Eye, Flag, FlagOff, Forward, ImageDown, Languages, ListChecks, ListTodo, ListX, MessagesSquare, Pencil, Phone, Pin, PinOff, Reply, Share2, SquarePlus, Star, StarOff, TextSelect, Undo2,
+  Captions, CircleX, Copy, Eye, Flag, FlagOff, Forward, ImageDown, Languages, Link, ListChecks, ListTodo, ListX, MessagesSquare, Pencil, Phone, Pin, PinOff, Reply, RotateCw, Share2, SquarePlus, Star, StarOff, TextSelect, Trash2, Undo2,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
@@ -33,6 +33,7 @@ import {
   ChatHeader, COMPOSER_ROW_HEIGHT, createChatStyles, DayLabel, HeaderAvatar, IconButton, InputBlockBar, LoadingSpinner, MentionJump, NewMsgDivider, PARTS_TEXTS, rowSpacing, ScrollToBottom, type ViewRef,
 } from './parts';
 import { bubbleTones, createRowStyles, MessageRow, MyTodosContext, ROW_TEXTS, type RowContext } from './message/MessageRow';
+import type { PressTarget } from './message/bubbleLongPress';
 import { galleryItems } from './message/gallery';
 import { openLocation } from './message/openLocation';
 import type { RichHandlers } from './message/RichText';
@@ -56,6 +57,7 @@ const TEXTS = [
   ...PARTS_TEXTS, ...BARS_TEXTS, ...ROW_TEXTS, ...COMPOSER_TEXTS, ...DIALOG_AI_TEXTS, ...FILE_ACTION_TEXTS, ...TODO_SET_TEXTS, ...TODO_DETAIL_TEXTS, ...MEETING_SHEET_TEXTS, ...TRANSLATE_TEXTS, ...TEXT_READER_TEXTS, ...FORWARD_TEXTS, ...SELECTION_TEXTS, '多选', '转发', '合并转发', '确认转发',
   '群成员 ((*)人)', '加载失败', '暂无消息', '修改备注', '回复', '回复消息', '编辑', '复制', '复制频道ID', '复制成功', '打开失败', '操作失败', '定位失败', '转文字', '翻译', '隐藏翻译', '标注', '取消标注', '(*) 标注了这条消息', '标注人员不存在',
   '收藏', '取消收藏', '撤回', '确定撤回此信息吗？', '取消', '确定', '在线预览', '置顶', '取消置顶', '设待办', '待办详情', '取消待办', '你确定取消待办吗？', '新任务', '重新发送', '删除', '消息没有发出，可以重新发送或删除', '完整对话',
+  '取消发送', '消息已发送，不可取消', '复制链接', '复制文本',
 ] as const;
 
 /** 第一条未读上方留几条上文 */
@@ -116,7 +118,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
   const styles = useMemo(() => createChatStyles(colors), [colors]);
   const session = useDialogSession(dialogId, thread);
   const {
-    opened, userId, dialog, users, error, messages, hasEarlier, loadingEarlier, loadEarlier, resend, discard, language, openFile, played,
+    opened, userId, dialog, users, error, messages, hasEarlier, loadingEarlier, loadEarlier, resend, discard, cancelSend, language, openFile, played,
     hasNewer, loadingNewer, loadNewer, jumpTo, jumpToLatest, synced, unreadOne, lastPosition, onVisibleChange, startReading, mentionIds, passMentions,
     emojis, react, voice2text, translate, translateLanguages, forward, hideTranslation, tag, favorited, favorite, favoriteRemark, withdraw,
     toggleTop, todoDone, readList, reactionUsers, openUser, sendQuick, fileUrl, newTask, todoQuick, setTodo, todoList, todoRemind, loadMembers, vote, checkTodo, meetingJoin, meetingJoinById, meetingStart,
@@ -349,9 +351,69 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     [colors, styles, isGroup, users, handlers, onFailed, discard, thread, inputBlocked, onOpen, onVote, onToggleCheck, openWordChain, onReact, onQuote, reEdit, openThread, openTodoList, ai.actions],
   );
 
-  const onLongPress = useCallback((info: MessageRenderInfo<MsgData>, row: ViewRef) => {
+  /** 在长按的这条消息旁弹出菜单；返回打开的请求（之后可换菜单项） */
+  const openMenu = useCallback(async (info: MessageRenderInfo<MsgData>, row: ViewRef, groups: MenuItem[][], reactions?: MessageMenuRequest['reactions']) => {
+    const { x, y, width, height } = await measureInWindow(row);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    const request: MessageMenuRequest = {
+      anchor: { x, y, width, height },
+      align: info.isOwn ? 'right' : 'left',
+      inset: spacing.page + (isGroup && !info.isOwn ? LEADING_WIDTH : 0),
+      groups,
+      // 重画的行带着与上一条的间距，抵掉它才与原位重合
+      preview: <View style={{ marginTop: -rowSpacing(info.message, info.older) }}><MessageRow info={info} ctx={previewContext} /></View>,
+      reactions,
+    };
+    setMenu(request);
+    return request;
+  }, [isGroup, previewContext]);
+
+  /** 长按发送中的消息：复制（文本）、取消发送；发送失败的：重新发送、删除 */
+  const onPendingLongPress = useCallback((info: MessageRenderInfo<MsgData>, row: ViewRef) => {
+    const { data } = info.message;
+    if (!data.pending) return;
+    const localId = info.message.id;
+    const { local } = data;
+    const items: MenuItem[] = [];
+    if (local.kind === 'text' && local.text) {
+      items.push({
+        key: 'copy',
+        label: t('复制'),
+        icon: Copy,
+        onPress: () => {
+          Clipboard.setStringAsync(local.text).then(() => showToast({ message: t('复制成功'), type: 'success' })).catch(() => {});
+        },
+      });
+    }
+    if (data.pending === 'failed') {
+      items.push(
+        { key: 'resend', label: t('重新发送'), icon: RotateCw, onPress: () => { resend(localId).catch(failed); } },
+        { key: 'delete', label: t('删除'), icon: Trash2, danger: true, onPress: () => discard(localId) },
+      );
+    } else {
+      items.push({
+        key: 'cancel',
+        label: t('取消发送'),
+        icon: CircleX,
+        danger: true,
+        onPress: () => {
+          if (local.kind === 'file') {
+            discard(localId);
+            return;
+          }
+          cancelSend(localId).then((done) => !done && showToast({ message: t('消息已发送，不可取消') })).catch(failed);
+        },
+      });
+    }
+    void openMenu(info, row, [items]);
+  }, [openMenu, resend, discard, cancelSend]);
+
+  const onLongPress = useCallback((info: MessageRenderInfo<MsgData>, row: ViewRef, target?: PressTarget) => {
     const { msg } = info.message.data;
-    if (!msg) return;
+    if (!msg) {
+      onPendingLongPress(info, row);
+      return;
+    }
     const { body } = msg;
     const copyText = copyableText(msg);
     const translatable = copyText !== '' || (body.kind === 'record' && body.text !== '');
@@ -369,10 +431,22 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       if (msg.forwardable) {
         main.push({ key: 'forward', label: t('转发'), icon: Forward, onPress: () => setSheet({ kind: 'forward', ids: [msg.id], merge: false }) });
       }
+      // 按在链接上：先给复制链接，复制消息文字改叫复制文本（同网页）
+      const link = target?.link;
+      if (link) {
+        main.push({
+          key: 'copy-link',
+          label: t('复制链接'),
+          icon: Link,
+          onPress: () => {
+            Clipboard.setStringAsync(link).then(() => showToast({ message: t('复制成功'), type: 'success' })).catch(() => {});
+          },
+        });
+      }
       if (copyText) {
         main.push({
           key: 'copy',
-          label: t('复制'),
+          label: link ? t('复制文本') : t('复制'),
           icon: Copy,
           onPress: () => {
             Clipboard.setStringAsync(copyText).then(() => showToast({ message: t('复制成功'), type: 'success' })).catch(() => {});
@@ -485,30 +559,20 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       }
       return [main, manage, extra].filter((group) => group.length > 0);
     };
-    measureInWindow(row).then(({ x, y, width, height }) => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-      const request: MessageMenuRequest = {
-        anchor: { x, y, width, height },
-        align: info.isOwn ? 'right' : 'left',
-        inset: spacing.page + (isGroup && !info.isOwn ? LEADING_WIDTH : 0),
-        groups: build(false),
-        // 重画的行带着与上一条的间距，抵掉它才与原位重合
-        preview: <View style={{ marginTop: -rowSpacing(info.message, info.older) }}><MessageRow info={info} ctx={previewContext} /></View>,
-        reactions: {
-          emojis,
-          mine: msg.reactions.filter((reaction) => reaction.mine).map((reaction) => reaction.symbol),
-          onPick: (symbol) => onReact(msg, symbol),
-        },
-      };
-      setMenu(request);
+    const reactions = {
+      emojis,
+      mine: msg.reactions.filter((reaction) => reaction.mine).map((reaction) => reaction.symbol),
+      onPick: (symbol: string) => onReact(msg, symbol),
+    };
+    void openMenu(info, row, build(false), reactions).then((request) => {
       // 收藏状态要查询：先按未收藏显示，查到已收藏且菜单还开着时换成取消收藏
       favorited(msg.id).then((isFavorited) => {
         if (isFavorited) setMenu((current) => (current === request ? { ...request, groups: build(true) } : current));
       }).catch(() => {});
     });
   }, [
-    thread, setFilter, onQuote, inputBlocked, isGroup, enterSelection, dialog?.top?.id, previewContext, emojis, startReply, startEdit, openFile, fileUrl, toggleTop, setTodo, openTodoList, newTask,
-    voice2text, translate, hideTranslation, tag, favorited, favorite, favoriteRemark, withdraw, onReact,
+    thread, setFilter, onQuote, inputBlocked, enterSelection, dialog?.top?.id, emojis, startReply, startEdit, openFile, fileUrl, toggleTop, setTodo, openTodoList, newTask,
+    voice2text, translate, hideTranslation, tag, favorited, favorite, favoriteRemark, withdraw, onReact, openMenu, onPendingLongPress,
   ]);
 
   // 打开时定位一次（最新一页同步完才做，否则同步回来的数据会把位置冲掉）：

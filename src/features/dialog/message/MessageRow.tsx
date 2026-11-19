@@ -18,6 +18,7 @@ import { chained, formatTime, rowSpacing, type ChatStyles, type ViewRef, BubbleF
 import type { LocalContent, MsgData } from '../useDialogSession';
 import { BODY_TEXTS, isMediaBody, isStickerBody, MediaBody, MessageBody, RecordBody, StickerBody } from './MessageBody';
 import { PendingFile, PendingMedia } from './PendingBody';
+import type { PressTarget } from './bubbleLongPress';
 import type { BubbleTone, RichHandlers } from './RichText';
 import type { Block, ReplyInfo, WebMsg, WebUser } from './types';
 import type { VoteAction } from './VoteBody';
@@ -36,8 +37,8 @@ export interface RowContext {
   onFailed: (localId: string) => void;
   /** 取消上传中的文件 */
   onDiscard: (localId: string) => void;
-  /** 长按消息气泡；row 为整行的视图（用于量位置）。不传则不响应长按（如菜单里浮起的那条） */
-  onLongPress?: (info: MessageRenderInfo<MsgData>, row: ViewRef) => void;
+  /** 长按消息气泡；row 为整行的视图（用于量位置），target 为按到的链接等。不传则不响应长按（如菜单里浮起的那条） */
+  onLongPress?: (info: MessageRenderInfo<MsgData>, row: ViewRef, target?: PressTarget) => void;
   /** 点自己消息上的已读圆环（群聊） */
   onReadList?: (msg: WebMsg) => void;
   /** 点消息上的待办图标 */
@@ -180,7 +181,13 @@ function PendingRow({ info, local, reply, failed, ctx }: {
   else content = <PendingFile localId={localId} file={local.file} tone={tone} onDiscard={onDiscard} />;
   return (
     <>
-      <BubbleFrame info={info} colors={colors} styles={styles} variant={media ? (reply ? 'media' : 'bare') : undefined}>
+      <BubbleFrame
+        info={info}
+        colors={colors}
+        styles={styles}
+        variant={media ? (reply ? 'media' : 'bare') : undefined}
+        onLongPress={ctx.onLongPress && ((row) => ctx.onLongPress?.(info, row))}
+      >
         {reply && <View style={[rowStyles.header, media && rowStyles.mediaPad]}><ReplyQuote reply={reply} tone={tone} ctx={ctx} /></View>}
         {content}
         {!media && (
@@ -282,7 +289,7 @@ function MsgRow({ info, msg, busy, ctx }: { info: MessageRenderInfo<MsgData>; ms
   const hasHeader = showName || !!msg.forward || !!msg.reply;
   const hasFooter = msg.reactions.length > 0 || msg.replyNum > 0;
   const meta = (onMedia: boolean, spaced = false) => <Meta msg={msg} own={isOwn} busy={busy} tone={tone} ctx={ctx} onMedia={onMedia} spaced={spaced} />;
-  const onLongPress = ctx.onLongPress && ((row: ViewRef) => ctx.onLongPress?.(info, row));
+  const onLongPress = ctx.onLongPress && ((row: ViewRef, target?: PressTarget) => ctx.onLongPress?.(info, row, target));
   const onPress = ctx.onOpen && (OPENABLE.has(body.kind) || (body.kind === 'rich' && body.long)) ? () => ctx.onOpen?.(msg) : undefined;
   const onSwipe = ctx.onSwipeReply && (() => ctx.onSwipeReply?.(msg));
   // 双击点赞（再双击取消）

@@ -83,7 +83,7 @@ export function useDialogComposer({ session, group, colors, styles, onSent, onCo
   /** / 菜单里的机器人命令：机器人管理员会话为 manager，自己的机器人为 own */
   botCommands: 'manager' | 'own' | null;
 }) {
-  const { draft, saveDraft, send, sendEmoticon, voteCreate, wordChainList, wordChainSend, sendRecord, convertRecord, sendFiles, uploadLimit, edit, editContent, withdrawnContent, loadMembers, mentionSource, userId, users } = session;
+  const { draft, saveDraft, send, sendEmoticon, voteCreate, wordChainList, wordChainSend, sendRecord, convertRecord, translateLanguages, sendFiles, uploadLimit, edit, editContent, withdrawnContent, loadMembers, mentionSource, userId, users } = session;
   // 输入内容（文字、光标）不放页面状态，见 composeStore
   const store = useComposeStore();
   const [mode, setMode] = useState<Mode | null>(null);
@@ -328,6 +328,8 @@ export function useDialogComposer({ session, group, colors, styles, onSent, onCo
     }
   }, [sendPicked]);
 
+  /** 上次转文字填进输入框的位置与文字，after 为填完后的整段文字（翻译时据此替换） */
+  const converted = useRef<{ start: number; text: string; after: string } | null>(null);
   const voice = useVoiceInput({
     colors,
     convert: convertRecord,
@@ -337,11 +339,40 @@ export function useDialogComposer({ session, group, colors, styles, onSent, onCo
       sendRecord(record, { reply });
       onSent();
     },
-    onConverted: (text) => {
-      insertText(text);
+    onConverted: (text, replace) => {
+      const { value, cursor } = store.get();
+      const last = converted.current;
+      if (replace) {
+        if (!last || value.text !== last.after) return false;
+        const next = value.text.slice(0, last.start) + text + value.text.slice(last.start + last.text.length);
+        const result = applyTextChange(value, next);
+        converted.current = { start: last.start, text, after: result.value.text };
+        update(result.value, last.start + text.length, true);
+        return true;
+      }
       setFocusToken((n) => n + 1);
+      if (value.html) {
+        converted.current = null;
+        insertText(text);
+        return false;
+      }
+      const result = applyTextChange(value, value.text.slice(0, cursor) + text + value.text.slice(cursor));
+      converted.current = { start: cursor, text, after: result.value.text };
+      update(result.value, cursor + text.length, true);
+      return true;
     },
+    loadLanguages: translateLanguages,
   });
+
+  // 转文字填进去的内容被改动（含发送后清空）就收起翻译卡片
+  const { dismissConverted } = voice;
+  useEffect(() => store.subscribe(() => {
+    const last = converted.current;
+    if (last && store.get().value.text !== last.after) {
+      converted.current = null;
+      dismissConverted();
+    }
+  }), [store, dismissConverted]);
 
   // 长按发送键：轻震一下，弹出发送方式
   const openSendMenu = useCallback(() => {
@@ -420,6 +451,7 @@ export function useDialogComposer({ session, group, colors, styles, onSent, onCo
   );
   const sheet = (
     <>
+      {voice.sheet}
       {stickerSearch && <StickerSearchSheet colors={colors} onPick={(item) => pickEmoticon(item, false)} onClose={() => setStickerSearch(false)} />}
       {cardSheet === 'vote' && (
         <VoteSheet

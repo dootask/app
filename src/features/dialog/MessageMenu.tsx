@@ -32,8 +32,8 @@ export interface MessageMenuRequest {
   groups: MenuItem[][];
   /** 浮起的消息，按 anchor 的位置重画；背景压暗，消息被推到能在下方放下菜单的位置（太高时上半截移出屏幕） */
   preview: ReactNode;
-  /** 浮起的消息上方的表情条；mine 为自己已回应的（高亮，再点即取消） */
-  reactions: { emojis: string[]; mine: string[]; onPick: (symbol: string) => void };
+  /** 浮起的消息上方的表情条；mine 为自己已回应的（高亮，再点即取消）。不传则没有表情条（如发送中的消息） */
+  reactions?: { emojis: string[]; mine: string[]; onPick: (symbol: string) => void };
 }
 
 const MENU_WIDTH = 220;
@@ -112,7 +112,7 @@ export function MessageMenu({ request, colors, blurTarget, onClose }: {
   const top = anchor.y - (rootY ?? 0);
   const minTop = insets.top + MARGIN;
   const maxBottom = screenHeight - insets.bottom - MARGIN;
-  const above = BAR_HEIGHT + GAP;
+  const above = reactions ? BAR_HEIGHT + GAP : 0;
 
   const gridWidth = Math.min(GRID_COLUMNS * EMOJI_CELL + BAR_PAD * 2, screenWidth - MARGIN * 2);
   const itemCount = groups.reduce((sum, group) => sum + group.length, 0);
@@ -137,7 +137,7 @@ export function MessageMenu({ request, colors, blurTarget, onClose }: {
   };
 
   const select = (item: MenuItem) => close(item.onPress);
-  const pick = (symbol: string) => close(() => reactions.onPick(symbol));
+  const pick = (symbol: string) => close(() => reactions?.onPick(symbol));
   const showAll = () => {
     Haptics.selectionAsync().catch(() => {});
     setAllEmojis(true);
@@ -145,7 +145,7 @@ export function MessageMenu({ request, colors, blurTarget, onClose }: {
 
   const emojiCell = (symbol: string, index: number) => (
     <Pressable key={index} onPress={() => pick(symbol)} style={({ pressed: down }) => [styles.emojiCell, down && { opacity: pressed.iconOpacity }]}>
-      <View style={[styles.emojiHit, reactions.mine.includes(symbol) && { backgroundColor: colors.primarySoft }]}>
+      <View style={[styles.emojiHit, reactions?.mine.includes(symbol) && { backgroundColor: colors.primarySoft }]}>
         <Text style={styles.emoji} allowFontScaling={false}>{symbol}</Text>
       </View>
     </Pressable>
@@ -167,7 +167,7 @@ export function MessageMenu({ request, colors, blurTarget, onClose }: {
   }));
   const horizontal = request.align;
 
-  const barWidth = Math.min((reactions.emojis.length + 1) * EMOJI_CELL + BAR_PAD * 2, screenWidth - MARGIN * 2);
+  const barWidth = Math.min(((reactions?.emojis.length ?? 0) + 1) * EMOJI_CELL + BAR_PAD * 2, screenWidth - MARGIN * 2);
   const card = { backgroundColor: colors.surface };
   // 浅色下与白色消息气泡、深色下与深色背景都容易混在一起：阴影之外再描一圈细边（画在里层，不占内容高度）
   const menuBorder = { borderColor: colors.separator };
@@ -196,16 +196,18 @@ export function MessageMenu({ request, colors, blurTarget, onClose }: {
             <Animated.View pointerEvents="none" style={[styles.preview, { top: top + shift, transformOrigin: `${horizontal} bottom` }, previewStyle]}>
               {request.preview}
             </Animated.View>
-            <Animated.View style={[styles.bar, card, side(barWidth), { top: barTop, width: barWidth, transformOrigin: `${horizontal} bottom` }, popStyle]}>
-              <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.barContent}>
-                {reactions.emojis.map(emojiCell)}
-              </ScrollView>
-              <Pressable onPress={showAll} hitSlop={4} style={({ pressed: down }) => [styles.emojiCell, down && { opacity: pressed.iconOpacity }]}>
-                <View style={[styles.emojiHit, { backgroundColor: colors.fill }]}>
-                  <Icon icon={Plus} color={colors.text2} size={20} />
-                </View>
-              </Pressable>
-            </Animated.View>
+            {reactions && (
+              <Animated.View style={[styles.bar, card, side(barWidth), { top: barTop, width: barWidth, transformOrigin: `${horizontal} bottom` }, popStyle]}>
+                <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.barContent}>
+                  {reactions.emojis.map(emojiCell)}
+                </ScrollView>
+                <Pressable onPress={showAll} hitSlop={4} style={({ pressed: down }) => [styles.emojiCell, down && { opacity: pressed.iconOpacity }]}>
+                  <View style={[styles.emojiHit, { backgroundColor: colors.fill }]}>
+                    <Icon icon={Plus} color={colors.text2} size={20} />
+                  </View>
+                </Pressable>
+              </Animated.View>
+            )}
             {allEmojis ? (
               <View style={[styles.menu, card, side(gridWidth), { top: menuTop, width: gridWidth, height: menuHeight }]}>
                 <ScrollView style={[styles.menuScroll, menuBorder]} keyboardShouldPersistTaps="always" contentContainerStyle={styles.grid}>

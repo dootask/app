@@ -484,13 +484,20 @@ export function useDialogSession(dialogId: number, thread = 0) {
     else lastPositions.set(dialogId, Math.min(...seen));
   }, [dialogId, thread]);
 
+  /** inFlight：已交给网页发送、还没回应的文本与语音（可请网页中止）；cancelled 为用户取消了的，结果不再理会 */
+  const inFlight = useRef(new Set<string>());
+  const cancelled = useRef(new Set<string>());
+
   const send = useCallback((value: ComposeValue, options: SendOptions = {}, localId = `local-${++localSeq}`) => {
     const createdAt = Date.now();
     dispatch({ type: 'pending', item: { localId, content: { kind: 'text', value }, options, createdAt, failed: false } });
     const { reply, format, silence } = options;
-    shellRequest<SentReply>('msg.sendText', { session, ...value, format, silence, replyId: thread || reply?.id })
+    inFlight.current.add(localId);
+    shellRequest<SentReply>('msg.sendText', { session, localId, ...value, format, silence, replyId: thread || reply?.id })
+      .finally(() => inFlight.current.delete(localId))
       .then(({ update, id }) => dispatch({ type: 'sent', localId, update, id }))
       .catch((error: Error) => {
+        if (cancelled.current.delete(localId)) return;
         if (isOffline(error)) {
           // 网络不通：转入排队，连上后自动补发
           dispatch({ type: 'discard', localId });
@@ -513,22 +520,29 @@ export function useDialogSession(dialogId: number, thread = 0) {
   const sendRecord = useCallback((record: LocalRecord, options: SendOptions = {}, localId = `local-${++localSeq}`) => {
     dispatch({ type: 'pending', item: { localId, content: { kind: 'record', record }, options, createdAt: Date.now(), failed: false } });
     recordBase64(record.uri)
-      .then((base64) => shellRequest<SentReply>('msg.sendRecord', { session, base64, duration: record.duration, replyId: thread || options.reply?.id }))
+      .then((base64) => {
+        // 读文件时被取消：不再发
+        if (cancelled.current.has(localId)) throw new Error('');
+        inFlight.current.add(localId);
+        return shellRequest<SentReply>('msg.sendRecord', { session, localId, base64, duration: record.duration, replyId: thread || options.reply?.id })
+          .finally(() => inFlight.current.delete(localId));
+      })
       .then(({ update, id }) => {
         dispatch({ type: 'sent', localId, update, id });
         deleteRecord(record.uri);
       })
       .catch((error: Error) => {
+        if (cancelled.current.delete(localId)) return;
         dispatch({ type: 'failed', localId });
         // 行内只写「发送失败」，具体原因（如接口拒绝）在这里告诉用户
         if (error.message) showToast({ message: error.message, type: 'error' });
       });
   }, [session, thread]);
 
-  /** 录音转文字，失败时 reject（错误信息由调用方提示） */
-  const convertRecord = useCallback(async (record: LocalRecord) => {
+  /** 录音转文字（translate 为语言代码时翻译成该语言），失败时 reject（错误信息由调用方提示） */
+  const convertRecord = useCallback(async (record: LocalRecord, translate = '') => {
     const base64 = await recordBase64(record.uri);
-    return shellRequest<string>('msg.convertRecord', { session, base64, duration: record.duration });
+    return shellRequest<string>('msg.convertRecord', { session, base64, duration: record.duration, translate });
   }, [session]);
 
   // 上传请求在页面内只取一次；网页重新加载后请求头（如 fd）会变，重新取
@@ -599,6 +613,27 @@ export function useDialogSession(dialogId: number, thread = 0) {
     if (item?.content.kind === 'record') deleteRecord(item.content.record.uri);
     dispatch({ type: 'discard', localId });
   }, [state.pending]);
+
+  /**
+   * 取消发送中的消息，返回 false 表示已经发出（来不及取消）
+   * - 断网排队中的：撤出队列（正在补发的先请网页中止，补发已完成则算发出）
+   * - 文本、语音：已交给网页的请网页中止请求，语音还在读文件的读完不再发（上传中的文件用 discard）
+   */
+  const cancelSend = useCallback(async (localId: string) => {
+    if (inOutbox(localId)) {
+      await shellRequest('msg.cancelSend', { localId }).catch(() => false);
+      if (!inOutbox(localId)) return false;
+    } else {
+      cancelled.current.add(localId);
+      const aborted = !inFlight.current.has(localId) || await shellRequest<boolean>('msg.cancelSend', { localId }).catch(() => false);
+      if (!aborted) {
+        cancelled.current.delete(localId);
+        return false;
+      }
+    }
+    discard(localId);
+    return true;
+  }, [discard]);
 
   /** 提交编辑；失败时 reject（错误信息由调用方提示） */
   const edit = useCallback(async (id: number, value: ComposeValue, options: Omit<SendOptions, 'reply'> = {}) => {
@@ -806,6 +841,7 @@ export function useDialogSession(dialogId: number, thread = 0) {
     sendFiles,
     resend,
     discard,
+    cancelSend,
     edit,
     editContent,
     withdrawnContent,

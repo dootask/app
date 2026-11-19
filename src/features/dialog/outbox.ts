@@ -114,6 +114,7 @@ export async function flushOutbox() {
       }
       try {
         await shellRequest('msg.sendQueued', {
+          localId: item.localId,
           dialogId: item.dialogId,
           ...item.value,
           format: item.format,

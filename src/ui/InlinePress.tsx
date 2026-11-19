@@ -10,8 +10,8 @@ const PRESSED_ALPHA = '80';
  * 段落里可点的一段文字（链接、@、消息里的操作）：嵌在 Text 里用。
  * 关掉 iOS 系统的灰色高亮，按下时文字变淡（tint 为文字色，须为 #RRGGBB）；滚动、长按不算点按
  */
-export function InlinePress({ tint, style, onPress, children }: {
-  tint: string; style?: TextStyle; onPress?: () => void; children: ReactNode;
+export function InlinePress({ tint, style, onPress, onLongPress, children }: {
+  tint: string; style?: TextStyle; onPress?: () => void; onLongPress?: () => void; children: ReactNode;
 }) {
   const [down, setDown] = useState(false);
   if (!onPress) return <Text style={style}>{children}</Text>;
@@ -25,6 +25,7 @@ export function InlinePress({ tint, style, onPress, children }: {
       }}
       onPressOut={() => setDown(false)}
       onPress={(event) => isTap(event) && onPress()}
+      onLongPress={onLongPress}
     >
       {children}
     </Text>

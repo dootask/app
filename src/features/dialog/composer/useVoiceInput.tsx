@@ -3,7 +3,7 @@ import {
   type AudioRecorder, type RecordingOptions,
 } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
-import { ArrowUp, Languages, Lock, X, type LucideIcon } from 'lucide-react-native';
+import { Languages, Lock, X, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
@@ -17,10 +17,11 @@ import { pressed, radius, spacing, typography, type Colors } from '../../../ui/t
 import { stopVoice } from '../message/voice';
 import { INPUT_HEIGHT, INPUT_MARGIN_Y } from '../parts';
 import { deleteRecord, type LocalRecord } from '../record';
+import { TranslateSheet, type TranslateLanguages } from '../TranslateSheet';
 
 export const VOICE_TEXTS = [
-  '按住说话', '说话时间太短', '未开启麦克风权限', '松开发送', '松开取消', '松开转文字', '松开锁定', '再往上滑锁定', '已锁定', '取消', '锁定', '转文字', '发送',
-  '转文字中', '转文字失败', '(*)秒后自动发送',
+  '按住说话', '说话时间太短', '未开启麦克风权限', '松开发送', '松开取消', '松开转文字', '松开锁定', '再往上滑锁定', '已锁定', '点击发送', '取消', '锁定', '转文字',
+  '转文字中', '转文字失败', '(*)秒后自动发送', '已转文字', '翻译', '翻译中', '不翻译结果', '关闭',
 ] as const;
 
 /** 手指所在的去向：松手发送、取消、转文字，或锁定（松手后继续录） */
@@ -69,14 +70,18 @@ function zoneAt(rects: Partial<Record<TargetZone, Rect>>, x: number, y: number):
 /**
  * 按住说话：语音模式下顶替输入框的长条，松开发送；浮层里有取消、锁定、转文字三个按钮，
  * 手指滑到哪个按钮上就选中哪个（震一下），滑出按钮回到发送；都以松手时的位置为准。
- * 锁定后继续录，之后在浮层里点取消、转文字或发送
- * bar 放在输入框的位置，hud 放进输入栏上方的浮层（不在录音时为 null）
+ * 锁定后继续录：浮层里锁定位显示「已锁定」，取消、转文字不挪位、可点；长条改为点击发送
+ * 转文字后结果交给 onConverted 填进输入框，浮层留一张「已转文字」卡片可选语言翻译（重新识别并翻译，替换刚填的文字）；
+ * 填进去的文字被改动、发送后由调用方 dismissConverted 收起，录音这时才删
+ * bar 放在输入框的位置，hud 放进输入栏上方的浮层（没有要显示的时为 null），sheet 是选翻译语言的面板
  */
-export function useVoiceInput({ colors, onRecorded, convert, onConverted }: {
+export function useVoiceInput({ colors, onRecorded, convert, onConverted, loadLanguages }: {
   colors: Colors;
   onRecorded: (record: LocalRecord) => void;
-  convert: (record: LocalRecord) => Promise<string>;
-  onConverted: (text: string) => void;
+  convert: (record: LocalRecord, translate?: string) => Promise<string>;
+  /** replace 为真时替换上次填的文字；返回 false 表示没法再替换（如填进了全屏编辑），不显示翻译卡片 */
+  onConverted: (text: string, replace: boolean) => boolean;
+  loadLanguages: () => Promise<TranslateLanguages>;
 }) {
   const recorder = useAudioRecorder(RECORD_OPTIONS);
   const [phase, setPhase] = useState<'idle' | 'recording' | 'converting'>('idle');
@@ -95,6 +100,35 @@ export function useVoiceInput({ colors, onRecorded, convert, onConverted }: {
   useLayoutEffect(() => {
     latest.current = { onRecorded, convert, onConverted };
   });
+
+  /** 转完文字留着的录音：translate 为当前译成的语言（空为原文），busy 为正在重新识别 */
+  const [converted, setConverted] = useState<{ record: LocalRecord; translate: string; busy: boolean } | null>(null);
+  const convertedRef = useRef<LocalRecord | null>(null);
+  const [picking, setPicking] = useState(false);
+  const dismissConverted = useCallback(() => {
+    const record = convertedRef.current;
+    if (!record) return;
+    convertedRef.current = null;
+    deleteRecord(record.uri);
+    setConverted(null);
+    setPicking(false);
+  }, []);
+  const translateTo = useCallback(async (language: string) => {
+    const record = convertedRef.current;
+    if (!record) return;
+    setConverted({ record, translate: language, busy: true });
+    try {
+      const text = await latest.current.convert(record, language);
+      // 等待中被收起或换了一段录音
+      if (convertedRef.current !== record) return;
+      if (latest.current.onConverted(text, true)) setConverted({ record, translate: language, busy: false });
+      else dismissConverted();
+    } catch (error) {
+      if (convertedRef.current !== record) return;
+      showToast({ message: (error as Error).message || t('转文字失败'), type: 'error' });
+      setConverted((current) => current && { ...current, busy: false });
+    }
+  }, [dismissConverted]);
 
   // 停止录音后才能再次准备，否则原生报已准备
   const settling = useRef<Promise<unknown>>(Promise.resolve());
@@ -140,17 +174,24 @@ export function useVoiceInput({ colors, onRecorded, convert, onConverted }: {
       latest.current.onRecorded(record);
       return;
     }
+    let keep = false;
     try {
-      latest.current.onConverted(await latest.current.convert(record));
+      keep = latest.current.onConverted(await latest.current.convert(record), false);
     } catch (error) {
       showToast({ message: (error as Error).message || t('转文字失败'), type: 'error' });
     } finally {
-      deleteRecord(uri);
       setPhase('idle');
+    }
+    if (keep) {
+      convertedRef.current = record;
+      setConverted({ record, translate: '', busy: false });
+    } else {
+      deleteRecord(uri);
     }
   }, [recorder, stopRecorder]);
 
   const press = useCallback(async () => {
+    dismissConverted();
     const hold: Hold = { startedAt: 0 };
     holdRef.current = hold;
     zoneRef.current = 'send';
@@ -185,7 +226,7 @@ export function useVoiceInput({ colors, onRecorded, convert, onConverted }: {
       holdRef.current = null;
       showToast({ message: t('发送失败'), type: 'error' });
     }
-  }, [recorder, stopRecorder, finish]);
+  }, [recorder, stopRecorder, finish, dismissConverted]);
 
   const move = useCallback((x: number, y: number) => {
     const next = zoneAt(targetRects.current, x, y);
@@ -196,12 +237,13 @@ export function useVoiceInput({ colors, onRecorded, convert, onConverted }: {
     if (next !== 'send') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
   }, []);
 
-  // 离开页面时放弃还在录的语音
+  // 离开页面时放弃还在录的语音、删掉转完文字留着的录音
   useEffect(() => () => {
     const hold = holdRef.current;
     holdRef.current = null;
     if (hold) clearTimeout(hold.timer);
     setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+    if (convertedRef.current) deleteRecord(convertedRef.current.uri);
   }, []);
 
   const pan = usePanGesture({
@@ -228,39 +270,87 @@ export function useVoiceInput({ colors, onRecorded, convert, onConverted }: {
     },
   });
 
-  let barLabel = t('按住说话');
-  if (locked) barLabel = t('已锁定');
-  else if (phase === 'recording') barLabel = t('松开发送');
-  const bar = (
+  // 锁定后长条改为点击发送
+  const bar = locked ? (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => void finish('send')}
+      style={({ pressed: down }) => [styles.bar, { backgroundColor: colors.primary }, down && { opacity: pressed.iconOpacity }]}
+    >
+      <Text style={[typography.callout, styles.barText, { color: '#FFFFFF' }]}>{t('点击发送')}</Text>
+    </Pressable>
+  ) : (
     <GestureDetector gesture={pan}>
       <View
         accessibilityRole="button"
         accessibilityLabel={t('按住说话')}
         style={[styles.bar, { backgroundColor: phase === 'idle' ? colors.fill : colors.fillPressed }]}
       >
-        <Text style={[typography.callout, styles.barText, { color: colors.text }]}>{barLabel}</Text>
+        <Text style={[typography.callout, styles.barText, { color: colors.text }]}>{t(phase === 'recording' ? '松开发送' : '按住说话')}</Text>
       </View>
     </GestureDetector>
   );
 
-  const hud = phase === 'idle' ? null : (
-    <Animated.View entering={FadeIn.duration(120)} exiting={FadeOut.duration(100)} style={[styles.card, { backgroundColor: colors.surface }]}>
-      {phase === 'recording'
-        ? <RecordingStatus recorder={recorder} startedAt={startedAt} zone={zone} locked={locked} colors={colors} onTargetLayout={onTargetLayout} onFinish={(action) => void finish(action)} />
-        : (
-          <>
-            <ActivityIndicator size="small" color={colors.primaryText} />
-            <Text style={[typography.callout, { color: colors.text }]}>{t('转文字中')}</Text>
-          </>
-        )}
-    </Animated.View>
-  );
+  let hud = null;
+  if (phase === 'idle' && converted) {
+    hud = (
+      <Animated.View entering={FadeIn.duration(120)} exiting={FadeOut.duration(100)} style={[styles.card, styles.convertedCard, { backgroundColor: colors.surface }]}>
+        <Text style={[typography.subhead, styles.convertedLabel, { color: colors.text2 }]} numberOfLines={1}>{t('已转文字')}</Text>
+        <Pressable
+          disabled={converted.busy}
+          onPress={() => setPicking(true)}
+          style={({ pressed: down }) => [
+            styles.translate,
+            { backgroundColor: converted.translate ? colors.primarySoft : colors.fill },
+            down && { opacity: pressed.iconOpacity },
+          ]}
+        >
+          {converted.busy
+            ? <ActivityIndicator size="small" color={colors.primaryText} />
+            : <Icon icon={Languages} color={converted.translate ? colors.primaryText : colors.text2} size={16} />}
+          <Text style={[typography.footnote, { color: converted.translate ? colors.primaryText : colors.text2 }]}>
+            {t(converted.busy ? '翻译中' : '翻译')}
+          </Text>
+        </Pressable>
+        <Pressable onPress={dismissConverted} hitSlop={8} accessibilityLabel={t('关闭')} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
+          <Icon icon={X} color={colors.text3} size={18} />
+        </Pressable>
+      </Animated.View>
+    );
+  } else if (phase !== 'idle') {
+    hud = (
+        <Animated.View entering={FadeIn.duration(120)} exiting={FadeOut.duration(100)} style={[styles.card, { backgroundColor: colors.surface }]}>
+          {phase === 'recording'
+            ? <RecordingStatus recorder={recorder} startedAt={startedAt} zone={zone} locked={locked} colors={colors} onTargetLayout={onTargetLayout} onFinish={(action) => void finish(action)} />
+            : (
+              <>
+                <ActivityIndicator size="small" color={colors.primaryText} />
+                <Text style={[typography.callout, { color: colors.text }]}>{t('转文字中')}</Text>
+              </>
+            )}
+        </Animated.View>
+    );
+  }
 
-  return { bar, hud };
+  const active = converted?.translate ?? '';
+  const pickLanguages = useCallback(
+    () => loadLanguages().then((data) => ({ languages: [{ value: '', label: t('不翻译结果') }, ...data.languages], active })),
+    [loadLanguages, active],
+  );
+  const sheet = picking && converted ? (
+    <TranslateSheet
+      loadLanguages={pickLanguages}
+      colors={colors}
+      onPick={(language) => void translateTo(language)}
+      onClose={() => setPicking(false)}
+    />
+  ) : null;
+
+  return { bar, hud, sheet, dismissConverted };
 }
 
 /**
- * 录音中：随音量跳动的圆点、时长、提示；按住时下方三个去向（位置对应滑动方向），锁定后换成取消、转文字、发送按钮。
+ * 录音中：随音量跳动的圆点、时长、提示；按住时下方三个去向（位置对应滑动方向），锁定后换成取消、已锁定（只是状态）、转文字，发送交给下方长条。
  * 独立成组件，高频刷新不牵动输入栏
  */
 function RecordingStatus({ recorder, startedAt, zone, locked, colors, onTargetLayout, onFinish }: {
@@ -272,7 +362,7 @@ function RecordingStatus({ recorder, startedAt, zone, locked, colors, onTargetLa
   // 分贝映射到 0–1，-50dB 以下算安静
   const level = Math.min(1, Math.max(0, ((metering ?? -50) + 50) / 50));
   const left = MAX_DURATION - durationMillis;
-  let hint = t(locked ? '已锁定' : '松开发送');
+  let hint = locked ? '' : t('松开发送');
   if (zone === 'cancel') hint = t('松开取消');
   else if (zone === 'convert') hint = t('松开转文字');
   else if (zone === 'lock') hint = t('松开锁定');
@@ -292,8 +382,8 @@ function RecordingStatus({ recorder, startedAt, zone, locked, colors, onTargetLa
         {locked ? (
           <>
             <Target icon={X} label={t('取消')} tone="danger" active colors={colors} onPress={() => onFinish('cancel')} />
+            <Target icon={Lock} label={t('已锁定')} tone="primary" active colors={colors} />
             <Target icon={Languages} label={t('转文字')} tone="primary" active colors={colors} onPress={() => onFinish('convert')} />
-            <Target icon={ArrowUp} label={t('发送')} tone="solid" active colors={colors} onPress={() => onFinish('send')} />
           </>
         ) : (
           <>
@@ -329,7 +419,7 @@ function formatElapsed(ms: number): string {
 
 /** 去向：按住时手指滑到哪个高亮哪个（onMeasure 报告它在窗口里的位置）；锁定后可点 */
 function Target({ icon, label, tone, active, colors, onPress, onMeasure }: {
-  icon: LucideIcon; label: string; tone: 'danger' | 'primary' | 'solid'; active: boolean; colors: Colors;
+  icon: LucideIcon; label: string; tone: 'danger' | 'primary'; active: boolean; colors: Colors;
   onPress?: () => void; onMeasure?: (rect: Rect) => void;
 }) {
   const ref = useRef<ComponentRef<typeof View>>(null);
@@ -338,12 +428,9 @@ function Target({ icon, label, tone, active, colors, onPress, onMeasure }: {
   if (active && tone === 'danger') {
     background = colors.danger;
     color = '#FFFFFF';
-  } else if (active && tone === 'primary') {
+  } else if (active) {
     background = colors.primarySoft;
     color = colors.primaryText;
-  } else if (active) {
-    background = colors.primary;
-    color = '#FFFFFF';
   }
   return (
     <Pressable
@@ -376,4 +463,7 @@ const styles = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5 },
   time: { fontVariant: ['tabular-nums'] },
   hint: { flex: 1, textAlign: 'right' },
+  convertedCard: { paddingVertical: spacing.sm },
+  convertedLabel: { flex: 1 },
+  translate: { height: 32, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.md, borderRadius: radius.pill },
 });
