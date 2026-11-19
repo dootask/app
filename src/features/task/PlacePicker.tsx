@@ -6,8 +6,8 @@ import Animated, { FadeIn, LinearTransition, useAnimatedStyle, withTiming } from
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
-import { LineInput } from '../../ui/LineInput';
-import { inputTypography, pressed, radius, spacing, typography, type Colors } from '../../ui/tokens';
+import { SearchField } from '../../ui/SearchField';
+import { pressed, radius, spacing, typography, type Colors } from '../../ui/tokens';
 import { taskAddApi, type AddPlace, type PickProject, type Place } from './api';
 
 export const PLACE_PICKER_TEXTS = ['放到哪里', '搜索项目或列表', '最近', '全部项目', '仅 1 个列表', '暂无', '加载失败'] as const;
@@ -111,15 +111,7 @@ export function PlacePicker({ title, selected, colors, onPick, onClose, onBack }
         };
         return (
           <>
-            <LineInput
-              value={keyword}
-              onChangeText={setKeyword}
-              placeholder={t('搜索项目或列表')}
-              placeholderTextColor={colors.text3}
-              selectionColor={colors.primary}
-              returnKeyType="search"
-              style={[inputTypography.body, styles.search, { backgroundColor: colors.fill, color: colors.text }]}
-            />
+            <SearchField value={keyword} onChangeText={setKeyword} placeholder={t('搜索项目或列表')} colors={colors} style={styles.search} />
             {!data && (
               <View style={styles.loading}>
                 {failed
@@ -234,7 +226,7 @@ function Highlight({ text, word, colors, style }: { text: string; word: string; 
 }
 
 const styles = StyleSheet.create({
-  search: { marginHorizontal: spacing.page, marginBottom: spacing.sm, minHeight: 40, paddingVertical: 0, paddingHorizontal: spacing.md, borderRadius: radius.block },
+  search: { marginHorizontal: spacing.page, marginBottom: spacing.sm },
   loading: { minHeight: 120, alignItems: 'center', justifyContent: 'center' },
   empty: { paddingVertical: spacing.xxl, textAlign: 'center' },
   header: { height: HEIGHT.header, paddingTop: spacing.md, paddingHorizontal: spacing.page },

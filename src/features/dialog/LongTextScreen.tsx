@@ -6,9 +6,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '../../ui/Icon';
 import { t, useTranslations } from '../../ui/i18n';
-import { LineInput } from '../../ui/LineInput';
 import { PageHeader } from '../../ui/PageHeader';
-import { inputTypography, radius, spacing, typography, useColors } from '../../ui/tokens';
+import { SearchField } from '../../ui/SearchField';
+import { spacing, typography, useColors } from '../../ui/tokens';
 import { openMediaPreview } from '../media';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
 import { shellRequest } from '../shared-webview/shellRpc';
@@ -81,7 +81,7 @@ export function LongTextScreen({ id }: { id: number }) {
       >
         {finding && (
           <View style={styles.findBar}>
-            <LineInput
+            <SearchField
               value={query}
               onChangeText={(text) => {
                 setQuery(text);
@@ -89,11 +89,10 @@ export function LongTextScreen({ id }: { id: number }) {
               }}
               autoFocus
               placeholder={t('搜索')}
-              placeholderTextColor={colors.text3}
-              returnKeyType="search"
               submitBehavior="submit"
               onSubmitEditing={() => step(1)}
-              style={[inputTypography.body, styles.findInput, { backgroundColor: colors.fill, color: colors.text }]}
+              colors={colors}
+              style={styles.findInput}
             />
             {searched && (
               <Text style={[typography.footnote, { color: colors.text3 }]}>
@@ -146,6 +145,6 @@ const styles = StyleSheet.create({
   placeholder: { marginTop: spacing.xxl * 2, textAlign: 'center' },
   headerAction: { paddingHorizontal: spacing.md },
   findBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.page, paddingVertical: spacing.sm },
-  findInput: { flex: 1, minHeight: 36, paddingVertical: 0, paddingHorizontal: spacing.md, borderRadius: radius.block },
+  findInput: { flex: 1 },
   body: { padding: spacing.page, gap: spacing.sm },
 });

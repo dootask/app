@@ -10,9 +10,9 @@ import { UserAvatar } from '../../../ui/Avatar';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
 import { t, useTranslations } from '../../../ui/i18n';
-import { LineInput } from '../../../ui/LineInput';
 import { PageHeader } from '../../../ui/PageHeader';
-import { type Colors, inputTypography, pressed, radius, size, spacing, typography, useColors } from '../../../ui/tokens';
+import { SearchField } from '../../../ui/SearchField';
+import { type Colors, pressed, size, spacing, typography, useColors } from '../../../ui/tokens';
 import { useCoverTopLayer } from '../../shared-webview/useCoverTopLayer';
 import { openUserProfile } from '../../user/openUserProfile';
 import { AddMembersSheet, ADD_MEMBERS_TEXTS } from './AddMembersSheet';
@@ -111,13 +111,7 @@ function MemberList({ dialogId, transfer, info, members, error, colors, onChange
         colors={colors}
         onBack={() => router.back()}
       >
-        <LineInput
-          value={key}
-          onChangeText={setKey}
-          placeholder={t('搜索')}
-          placeholderTextColor={colors.text3}
-          style={[inputTypography.body, styles.search, { backgroundColor: colors.fill, color: colors.text }]}
-        />
+        <SearchField value={key} onChangeText={setKey} placeholder={t('搜索')} colors={colors} style={styles.search} />
       </PageHeader>
       {!members && (error
         ? <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>
@@ -223,7 +217,7 @@ function MemberActions({ dialogId, member, info, colors, onChanged, onClose }: {
 const styles = StyleSheet.create({
   page: { flex: 1 },
   barButton: { width: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center' },
-  search: { marginHorizontal: spacing.page, marginVertical: spacing.sm, borderRadius: radius.block, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, minHeight: 40 },
+  search: { marginHorizontal: spacing.page, marginVertical: spacing.sm },
   placeholder: { marginTop: spacing.xxl * 2, textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: size.rowDouble, paddingHorizontal: spacing.page },
   name: { flex: 1 },

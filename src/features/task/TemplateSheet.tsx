@@ -5,8 +5,8 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from '
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
-import { LineInput } from '../../ui/LineInput';
-import { inputTypography, radius, spacing, typography, type Colors } from '../../ui/tokens';
+import { SearchField } from '../../ui/SearchField';
+import { spacing, typography, type Colors } from '../../ui/tokens';
 import { taskAddApi, type TaskTemplate } from './api';
 
 export const TEMPLATE_SHEET_TEXTS = ['任务模板', '搜索模板', '暂无可用模板', '来自(*)', '加载失败'] as const;
@@ -63,15 +63,7 @@ export function TemplateSheet({ projectId, selected, colors, onPick, onClose }: 
     <BottomSheet title={t('任务模板')} fill list onClose={onClose}>
       {({ close, bottom }) => (
         <>
-          <LineInput
-            value={keyword}
-            onChangeText={setKeyword}
-            placeholder={t('搜索模板')}
-            placeholderTextColor={colors.text3}
-            selectionColor={colors.primary}
-            returnKeyType="search"
-            style={[inputTypography.body, styles.search, { backgroundColor: colors.fill, color: colors.text }]}
-          />
+          <SearchField value={keyword} onChangeText={setKeyword} placeholder={t('搜索模板')} colors={colors} style={styles.search} />
           {!list && (
             <View style={styles.loading}>
               {failed
@@ -112,7 +104,7 @@ export function TemplateSheet({ projectId, selected, colors, onPick, onClose }: 
 }
 
 const styles = StyleSheet.create({
-  search: { marginHorizontal: spacing.page, marginBottom: spacing.sm, minHeight: 40, paddingVertical: 0, paddingHorizontal: spacing.md, borderRadius: radius.block },
+  search: { marginHorizontal: spacing.page, marginBottom: spacing.sm },
   loading: { minHeight: 120, alignItems: 'center', justifyContent: 'center' },
   empty: { paddingVertical: spacing.xxl, textAlign: 'center' },
   more: { paddingVertical: spacing.md },

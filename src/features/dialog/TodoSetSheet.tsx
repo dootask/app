@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -8,8 +8,8 @@ import { CheckMark, Chip } from '../../ui/Chip';
 import { DateTimePicker } from '../../ui/DateTimePicker';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
-import { LineInput } from '../../ui/LineInput';
-import { type Colors, inputTypography, pressed, radius, spacing, typography } from '../../ui/tokens';
+import { SearchField } from '../../ui/SearchField';
+import { type Colors, pressed, radius, spacing, typography } from '../../ui/tokens';
 import type { WebMember, WebUser } from './message/types';
 import { formatDay, formatTime } from './parts';
 
@@ -264,16 +264,7 @@ export function MemberPicker({ title, standalone, members, failed, selected, col
     >
       {({ bottom }) => (
       <View style={styles.pickBody}>
-        <View style={[styles.search, { backgroundColor: colors.fill }]}>
-          <Icon icon={Search} color={colors.text3} size={16} />
-          <LineInput
-            value={keyword}
-            onChangeText={setKeyword}
-            placeholder={t('搜索成员')}
-            placeholderTextColor={colors.text4}
-            style={[inputTypography.body, styles.searchInput, { color: colors.text }]}
-          />
-        </View>
+        <SearchField value={keyword} onChangeText={setKeyword} placeholder={t('搜索成员')} colors={colors} style={styles.search} />
         {!members && !failed && <ActivityIndicator style={styles.placeholder} color={colors.text3} />}
         {failed && <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>}
         {list?.length === 0 && <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('暂无')}</Text>}
@@ -314,8 +305,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.page },
   picker: { paddingHorizontal: spacing.page },
   pickBody: { flex: 1, gap: spacing.sm },
-  search: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, height: 36, marginHorizontal: spacing.page, paddingHorizontal: spacing.md, borderRadius: radius.block },
-  searchInput: { flex: 1, paddingVertical: 0 },
+  search: { marginHorizontal: spacing.page },
   pickList: { flex: 1 },
   placeholder: { paddingVertical: spacing.xxl, textAlign: 'center', alignSelf: 'center' },
 });

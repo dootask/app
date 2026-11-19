@@ -9,8 +9,8 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
-import { LineInput } from '../../../ui/LineInput';
-import { type Colors, inputTypography, pressed, radius, spacing, typography } from '../../../ui/tokens';
+import { SearchField } from '../../../ui/SearchField';
+import { type Colors, pressed, radius, spacing, typography } from '../../../ui/tokens';
 import { loadEmojis, loadEmoticons, matchEmoticons, quickKeyword, searchStickers, type Emoticon, type EmojiCategory, type EmoticonPack } from './emojiData';
 
 export const EMOJI_TEXTS = ['搜索表情', '没有搜索到任何表情', '加载失败', '删除'] as const;
@@ -157,15 +157,7 @@ export function StickerSearchSheet({ colors, onPick, onClose }: { colors: Colors
     <BottomSheet title={t('搜索表情')} onClose={onClose} fill list>
       {({ close, bottom }) => (
         <View style={styles.fill}>
-          <LineInput
-            value={key}
-            onChangeText={setKey}
-            autoFocus
-            returnKeyType="search"
-            placeholder={t('搜索表情')}
-            placeholderTextColor={colors.text3}
-            style={[inputTypography.body, styles.searchInput, { backgroundColor: colors.fill, color: colors.text }]}
-          />
+          <SearchField value={key} onChangeText={setKey} autoFocus placeholder={t('搜索表情')} colors={colors} style={styles.search} />
           {result?.key !== keyword
             ? <ActivityIndicator style={styles.placeholder} color={colors.text3} />
             : result.items.length === 0
@@ -227,7 +219,7 @@ const styles = StyleSheet.create({
   tab: { width: 48, height: 44, alignItems: 'center', justifyContent: 'center' },
   tabIcon: { width: 26, height: 26 },
   stickers: { padding: spacing.sm },
-  searchInput: { marginHorizontal: spacing.page, marginBottom: spacing.sm, borderRadius: radius.block, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, minHeight: 40 },
+  search: { marginHorizontal: spacing.page, marginBottom: spacing.sm },
   quick: {
     borderRadius: radius.card, marginHorizontal: spacing.sm, marginBottom: spacing.xs,
     shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 2 }, elevation: 6,

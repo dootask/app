@@ -1,15 +1,15 @@
 import * as Haptics from 'expo-haptics';
-import { Building2, ChevronLeft, Layers, Search, Users, X } from 'lucide-react-native';
-import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View, type GestureResponderEvent } from 'react-native';
+import { Building2, ChevronLeft, Layers, Search, Users } from 'lucide-react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import Animated, { SlideInLeft, SlideInRight } from 'react-native-reanimated';
 
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
-import { LineInput } from '../../ui/LineInput';
-import { type Colors, inputTypography, pressed, radius, sourceColors, spacing, typography } from '../../ui/tokens';
+import { SearchField } from '../../ui/SearchField';
+import { type Colors, pressed, sourceColors, spacing, typography } from '../../ui/tokens';
 import type { Candidate } from '../dialog/info/api';
 import { EntryPanel, HEADER_HEIGHT, isGroup, MemberBar, pickKey, PickRow, PickerFooter, type Picked, type PickedUser, ROW_HEIGHT, SectionHeader, SelectedSheet, SourceRow } from './pickerParts';
 import { pickerApi, type PickGroup, type PickSources, type PickUser } from './pickerApi';
@@ -81,7 +81,6 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
   const membersRef = useRef(members);
   const selectedRef = useRef(selected);
   const listRef = useRef<FlatList<Row>>(null);
-  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const page = pages.stack[pages.stack.length - 1];
   const word = key.trim();
 
@@ -419,32 +418,13 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
       >
         {({ bottom, close }) => (
           <View style={styles.body}>
-            <View style={[styles.search, { backgroundColor: colors.fill }]}>
-              <Pressable onPress={() => inputRef.current?.focus()} hitSlop={8}>
-                <Icon icon={Search} color={colors.text3} size={16} />
-              </Pressable>
-              <LineInput
-                ref={inputRef}
-                value={key}
-                onChangeText={setKey}
-                placeholder={dialogs ? t('搜索成员、群组、部门或项目') : t('搜索成员、部门或项目')}
-                placeholderTextColor={colors.text4}
-                returnKeyType="search"
-                style={[inputTypography.body, styles.searchInput, { color: colors.text }]}
-              />
-              {!!key && (
-                <Pressable
-                  onPress={() => {
-                    setKey('');
-                    inputRef.current?.focus();
-                  }}
-                  hitSlop={10}
-                  style={[styles.clear, { backgroundColor: colors.text4 }]}
-                >
-                  <Icon icon={X} color={colors.surface} size={12} />
-                </Pressable>
-              )}
-            </View>
+            <SearchField
+              value={key}
+              onChangeText={setKey}
+              placeholder={dialogs ? t('搜索成员、群组、部门或项目') : t('搜索成员、部门或项目')}
+              colors={colors}
+              style={styles.search}
+            />
             <Animated.View
               key={word ? 'search' : `${depth}-${page}`}
               entering={word || pages.move === 'open' ? undefined : (pages.move === 'back' ? SlideInLeft : SlideInRight).duration(PAGE_SLIDE)}
@@ -533,9 +513,7 @@ const styles = StyleSheet.create({
   body: { flex: 1 },
   back: { flexDirection: 'row', alignItems: 'center', marginLeft: -spacing.xs, maxWidth: '100%' },
   backText: { flexShrink: 1 },
-  search: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, height: 36, marginHorizontal: spacing.page, marginBottom: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.block },
-  searchInput: { flex: 1, paddingVertical: 0 },
-  clear: { width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  search: { marginHorizontal: spacing.page, marginBottom: spacing.sm },
   page: { flex: 1 },
   list: { flex: 1 },
   withIndex: { paddingRight: spacing.lg },

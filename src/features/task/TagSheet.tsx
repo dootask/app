@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, Plus, Search } from 'lucide-react-native';
+import { Check, ChevronLeft, Plus } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -8,6 +8,7 @@ import { CheckMark } from '../../ui/Chip';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
 import { LineInput } from '../../ui/LineInput';
+import { SearchField } from '../../ui/SearchField';
 import { inputTypography, pressed, radius, spacing, tagColors, typography, type Colors } from '../../ui/tokens';
 import { taskApi, type TaskTag } from './api';
 import { toastError, toastMsg } from './useTaskStatusMenu';
@@ -121,16 +122,7 @@ export function TagSheet({ taskId, current, colors, onClose }: {
     >
       {({ bottom }) => (
       <View style={styles.fill}>
-        <View style={[styles.search, { backgroundColor: colors.fill }]}>
-          <Icon icon={Search} color={colors.text3} size={16} />
-          <LineInput
-            value={keyword}
-            onChangeText={setKeyword}
-            placeholder={t('搜索标签')}
-            placeholderTextColor={colors.text4}
-            style={[inputTypography.body, styles.searchInput, { color: colors.text }]}
-          />
-        </View>
+        <SearchField value={keyword} onChangeText={setKeyword} placeholder={t('搜索标签')} colors={colors} style={styles.search} />
         <Pressable onPress={() => setCreating(true)} style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}>
           <View style={[styles.addIcon, { backgroundColor: colors.primarySoft }]}>
             <Icon icon={Plus} color={colors.primaryText} size={16} />
@@ -294,11 +286,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   action: { fontWeight: '600' },
   body: { paddingBottom: spacing.md, gap: spacing.sm },
-  search: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, height: 36, marginHorizontal: spacing.page, marginBottom: spacing.xs,
-    paddingHorizontal: spacing.md, borderRadius: radius.block,
-  },
-  searchInput: { flex: 1, paddingVertical: 0 },
+  search: { marginHorizontal: spacing.page, marginBottom: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52, paddingHorizontal: spacing.page + spacing.xs, paddingVertical: spacing.sm },
   addIcon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   pillRow: { flexDirection: 'row', marginBottom: spacing.xs },

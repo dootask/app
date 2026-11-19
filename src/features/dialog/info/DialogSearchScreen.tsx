@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Search, X } from 'lucide-react-native';
+import { X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,8 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { UserAvatar } from '../../../ui/Avatar';
 import { Icon } from '../../../ui/Icon';
 import { t, useTranslations } from '../../../ui/i18n';
-import { LineInput } from '../../../ui/LineInput';
-import { type Colors, inputTypography, pressed, radius, spacing, typography, useColors } from '../../../ui/tokens';
+import { SearchField } from '../../../ui/SearchField';
+import { type Colors, pressed, radius, spacing, typography, useColors } from '../../../ui/tokens';
 import { useCoverTopLayer } from '../../shared-webview/useCoverTopLayer';
 import { formatDay, formatTime } from '../parts';
 import { dialogInfoApi as api, type SearchedMsg } from './api';
@@ -56,19 +56,7 @@ export function DialogSearchScreen({ dialogId }: { dialogId: number }) {
   return (
     <View style={[styles.page, { backgroundColor: colors.bg }]}>
       <View style={[styles.header, { paddingTop: insets.top + spacing.xs, backgroundColor: colors.surface }]}>
-        <View style={[styles.searchBox, { backgroundColor: colors.fill }]}>
-          <Icon icon={Search} color={colors.text3} size={18} />
-          <LineInput
-            value={input}
-            onChangeText={setInput}
-            autoFocus
-            returnKeyType="search"
-            clearButtonMode="while-editing"
-            placeholder={t('搜索消息')}
-            placeholderTextColor={colors.text3}
-            style={[inputTypography.body, styles.input, { color: colors.text }]}
-          />
-        </View>
+        <SearchField value={input} onChangeText={setInput} autoFocus placeholder={t('搜索消息')} colors={colors} style={styles.searchBox} />
         <Pressable
           onPress={() => router.back()}
           hitSlop={10}
@@ -128,8 +116,8 @@ const styles = StyleSheet.create({
   page: { flex: 1 },
   placeholder: { marginTop: spacing.xxl * 2, textAlign: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.page, paddingBottom: spacing.sm },
-  searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, height: 40, borderRadius: radius.pill },
-  input: { flex: 1, paddingVertical: 0 },
+  /** 页面顶部的搜索条：胶囊、略高 */
+  searchBox: { flex: 1, height: 40, borderRadius: radius.pill },
   close: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', gap: spacing.md, paddingLeft: spacing.page, paddingTop: spacing.md },
   rowMain: { flex: 1, gap: 2, paddingRight: spacing.page, paddingBottom: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth },
