@@ -1,4 +1,5 @@
-import type { GenerateModels } from '../../../ui/AiGenerateSheet';
+import type { GenerateModels, GenerateStarted } from '../../ai/AiGenerateSheet';
+import type { AiProcessBlock } from './AiBody';
 import { onShellEvent, shellRequest } from '../../shared-webview/shellRpc';
 
 /**
@@ -18,6 +19,8 @@ export interface ComposeEvent {
   session: string;
   id: string;
   text: string;
+  /** 执行过程组（思考、工具调用） */
+  process: AiProcessBlock[];
   status: 'running' | 'done' | 'error' | 'cancelled';
   error?: string;
 }
@@ -41,8 +44,9 @@ export function dialogAi(session: string) {
     sessionOpen: (id: number) => shellRequest('ai.sessionOpen', { session, id }),
     sessionRename: (id: number, title: string) => shellRequest<{ title: string }>('ai.sessionRename', { session, id, title }),
     composeModels: () => shellRequest<GenerateModels>('ai.composeModels', { session }),
-    /** 开始生成，返回生成 id，内容经 onCompose 推送 */
-    compose: (params: { prompt: string; model: string; draft: string; replyId?: number }) => shellRequest<string>('ai.compose', { session, ...params }),
+    /** 开始生成（可接着追问 conversationId、重新生成 regenerateId），内容经 onCompose 推送 */
+    compose: (params: { prompt: string; model: string; draft: string; replyId?: number; conversationId?: number; regenerateId?: number }) =>
+      shellRequest<GenerateStarted>('ai.compose', { session, ...params }),
     composeCancel: (id: string) => shellRequest('ai.composeCancel', { session, id }),
     onCompose: (listener: (event: ComposeEvent) => void) => onShellEvent<ComposeEvent>('ai.compose', (event) => {
       if (event.session === session) listener(event);

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { AiGenerateSheet, GENERATE_TEXTS, type GenerateSource } from '../../ui/AiGenerateSheet';
+import { AiGenerateSheet, GENERATE_TEXTS, type GenerateSource } from '../ai/AiGenerateSheet';
 import { t } from '../../ui/i18n';
 import { spacing, typography, type Colors } from '../../ui/tokens';
 import { RichBlocks } from '../dialog/message/RichText';
@@ -17,12 +17,11 @@ export const TASK_AI_TEXTS = [
 
 const source: GenerateSource<AiOutput> = {
   models: taskAddApi.aiModels,
-  // 背景取生成时表单上的内容（同网页 TaskAdd）
-  start: (prompt, model) => {
+  // 背景每轮都取当时表单上的内容（同网页 TaskAdd）
+  start: (request) => {
     const form = addForm.get();
     return taskAddApi.ai({
-      prompt,
-      model,
+      ...request,
       name: form.name,
       content: form.content,
       templateId: form.templateId,
@@ -35,13 +34,13 @@ const source: GenerateSource<AiOutput> = {
     });
   },
   cancel: taskAddApi.aiCancel,
-  subscribe: (listener) => taskAddApi.onAi(({ id, status, error, ...result }) => listener({ id, status, error, result })),
+  subscribe: (listener) => taskAddApi.onAi(({ id, status, error, process, ...result }) => listener({ id, status, error, process, result })),
 };
 
 const isEmpty = ({ title, blocks, subtasks }: AiOutput) => !title && blocks.length === 0 && subtasks.length === 0;
 
 /**
- * 新建任务的 AI 生成：按要求与已填的内容生成标题、描述与子任务，边生成边预览；
+ * 新建任务的 AI 生成：按要求与已填的内容生成标题、描述与子任务，边生成边预览，可接着追问；
  * 应用时有标题换名称、有描述换描述、有子任务换掉原有的（addForm.applyAi）。已填了名称或描述时要求可以不写
  */
 export function TaskAiSheet({ colors, onClose }: { colors: Colors; onClose: () => void }) {

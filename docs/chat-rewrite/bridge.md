@@ -244,10 +244,11 @@
 | `ai.sessionOpen` | `{session, id}` | —：同 `ai.sessionCreate` |
 | `ai.sessionRename` | `{session, id, title}` | `{title}` |
 | `ai.composeModels` | `{session}` | `{groups, current}` |
-| `ai.compose` | `{session, prompt, model, draft, replyId?}` | 生成 id，内容经事件 `ai.compose` 推送 |
+| `ai.compose` | `{session, prompt, model, draft, replyId?, conversationId?, regenerateId?, edited?, images?}` | `{id, conversationId, messageId}`：`id` 为生成 id，内容经事件 `ai.compose` 推送。第一轮不带 `conversationId`（新建生成类会话），追问带上返回的 `conversationId`；重新生成最后一轮带 `regenerateId`（那轮返回的 `messageId`），`prompt` 给那轮的要求，`edited` 为改过要求（同网页「编辑问题」，图片保留）；`images` 为这轮的图片路径（`compose.upload` 返回，最多 5 张），只带图片时 `prompt` 可空 |
+| `compose.upload` | `{image}` | `{path, url}`：上传 AI 生成要带的图片（带前缀的 base64，原生已压缩到最长边 1568），`path` 发送时放进 `images` |
 | `ai.composeCancel` | `{session, id}` | — |
 
-事件 `ai.compose`：`{session, id, text, status, error?}`，`status` 为 `running` / `done` / `error` / `cancelled`。
+事件 `ai.compose`：`{session, id, text, process, status, error?}`，`status` 为 `running` / `done` / `error` / `cancelled`；`process` 为执行过程组（思考、工具调用，结构同 AI 回复消息体里的 `process` 块），没有时为空数组。
 
 ## 任务（task）
 
@@ -308,10 +309,10 @@
 | `taskAdd.conflicts` | `{owners, start, end}` | 同 `task.conflicts`：这些负责人在这段时间里已有的任务 |
 | `taskAdd.submit` | `{projectId, columnId, name, content?, owners?, assists?, start?, end?, priority?, visibility?, visibilityUsers?, subtasks?, templateId?}` | `{msg, id}`：添加任务，成功后记住本次的项目与列表。`priority` 为优先级 `level`（0 为不设）；`visibility` 1 / 2 / 3 同 `task.setVisibility`（3 时 `visibilityUsers` 为指定的人）；`subtasks` 每条 `{name, owner, start, end}`（`owner` 0 为不设，没有时间时跟主任务）；`templateId` 为用了的模板（统计使用次数，0 为没用） |
 | `taskAdd.aiModels` | — | 同 `ai.composeModels`：可选模型与上次用的 |
-| `taskAdd.ai` | `{prompt, model, name, content, templateId, hasOwner, hasTimes, priorityName, projectName, columnName, subtasks}` | 生成 id：按要求与表单上已填的内容生成标题、描述与子任务（提示词与背景同网页 TaskAdd），内容经事件 `taskAdd.ai` 推送。`prompt` 可空（名称、描述至少有一个时按已填的内容直接生成）；`content` 为描述 HTML；`subtasks` 为已有子任务的名称 |
+| `taskAdd.ai` | `{prompt, model, name, content, templateId, hasOwner, hasTimes, priorityName, projectName, columnName, subtasks, conversationId?, regenerateId?, edited?, images?}` | `{id, conversationId, messageId}`（追问、重新生成、图片同 `ai.compose`）：按要求与表单上已填的内容生成标题、描述与子任务（提示词与背景同网页 TaskAdd），内容经事件 `taskAdd.ai` 推送。`prompt` 可空（名称、描述至少有一个时按已填的内容直接生成）；`content` 为描述 HTML；`subtasks` 为已有子任务的名称 |
 | `taskAdd.aiCancel` | `{id}` | — |
 
-网页端 `utils/sharedWebViewTaskSession.js`（订阅）、`utils/sharedWebViewTaskOps.js`（操作）、`utils/sharedWebViewTaskProps.js`（属性）、`utils/sharedWebViewTaskContent.js`（描述）、`utils/sharedWebViewTaskItems.js`（附件、子任务、关联任务）、`utils/sharedWebViewTaskMove.js`（发送、移动、复制）、`utils/sharedWebViewTaskLogs.js`（动态、流转、指派）与 `utils/sharedWebViewTaskAdd.js`（新建任务 `taskAdd.*`）。事件 `taskAdd.ai`：`{id, status, title, blocks, subtasks, content?, error?}`，`status` 同 `ai.compose`；生成中推送已写出的标题、描述（`blocks` 块结构，预览用）与写完的子任务名称，完成或停止时另带 `content`（描述 HTML，应用时填进描述）；结果不是约定的 JSON 时 `status` 为 `error`。事件 `task.receive`：`{session}`，已打开的原生页里网页点了「领取任务」，要弹出领取。事件 `task.update`：`{session, task?, content?, users?, error?}`，只带变化的部分；`task` 每次整份推送（为 null 表示被删除），`users` 为任务里用到的成员（负责人、协助人、可见成员、附件上传人、子任务负责人）中变化或新取回的；`error` 为打开后刷新失败。
+网页端 `utils/sharedWebViewTaskSession.js`（订阅）、`utils/sharedWebViewTaskOps.js`（操作）、`utils/sharedWebViewTaskProps.js`（属性）、`utils/sharedWebViewTaskContent.js`（描述）、`utils/sharedWebViewTaskItems.js`（附件、子任务、关联任务）、`utils/sharedWebViewTaskMove.js`（发送、移动、复制）、`utils/sharedWebViewTaskLogs.js`（动态、流转、指派）与 `utils/sharedWebViewTaskAdd.js`（新建任务 `taskAdd.*`）。事件 `taskAdd.ai`：`{id, status, process, title, blocks, subtasks, content?, error?}`，`status`、`process` 同 `ai.compose`；生成中推送已写出的标题、描述（`blocks` 块结构，预览用）与写完的子任务名称，完成或停止时另带 `content`（描述 HTML，应用时填进描述）；结果不是约定的 JSON 时 `status` 为 `error`。事件 `task.receive`：`{session}`，已打开的原生页里网页点了「领取任务」，要弹出领取。事件 `task.update`：`{session, task?, content?, users?, error?}`，只带变化的部分；`task` 每次整份推送（为 null 表示被删除），`users` 为任务里用到的成员（负责人、协助人、可见成员、附件上传人、子任务负责人）中变化或新取回的；`error` 为打开后刷新失败。
 
 `task` 字段（时间均为毫秒时间戳，0 为未设置）：`id`、`name`、`projectId`、`projectName`、`columnId`、`columnName`、`color`、`completeAt`、`archivedAt`、`startAt`、`endAt`、`flow {id, name, color, status}|null`、`priority {name, color, level}|null`、`tags [{name, color}]`、`owners`、`assists`（userid 数组）、`visibility`（1 项目人员 / 2 任务人员 / 3 指定成员）、`visibilityUsers`、`loop`（空为不重复）、`loopAt`、`msgNum`、`dialogId`、`fileNum`、`readonly`（部门只读）、`projectInvalid`（`deleted` / `archived` / 空）、`files [{id, name, ext, size, path, thumb, userid, createdAt}]`（新的在前）、`subtasks [{id, name, completeAt, startAt, endAt, flow, owners}]`、`related [{id, name, projectId, projectName, columnName, completeAt, archivedAt, flow, mention, mentionedBy}]`。
 

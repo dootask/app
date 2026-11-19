@@ -53,10 +53,9 @@ function InputSheet({ layerKey, options }: { layerKey: number; options: InputShe
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const multiline = !!options.multiline;
 
-  // 底部弹窗挂载时会收起键盘（子组件的 autoFocus 先于它执行），等它收完再聚焦
+  // 不用 autoFocus（原生挂上就聚焦，会被底部弹窗打开时收键盘收掉）；effect 晚于弹窗收键盘，在这里聚焦
   useEffect(() => {
-    const timer = setTimeout(() => input.current?.focus(), 50);
-    return () => clearTimeout(timer);
+    input.current?.focus();
   }, []);
 
   const submit = ({ close }: SheetControl) => {

@@ -1,5 +1,6 @@
 import { onShellEvent, shellRequest } from '../shared-webview/shellRpc';
-import type { GenerateModels, GenerateStatus } from '../../ui/AiGenerateSheet';
+import type { AiProcessBlock } from '../dialog/ai/AiBody';
+import type { GenerateModels, GenerateStarted, GenerateStatus } from '../ai/AiGenerateSheet';
 import type { Colors } from '../../ui/tokens';
 import type { AiBody, Block, MsgBody, WebMember, WebUser } from '../dialog/message/types';
 import type { UploadTarget } from '../dialog/upload';
@@ -212,6 +213,10 @@ export interface AiParams {
   projectName: string;
   columnName: string;
   subtasks: string[];
+  /** 接着哪个会话追问 */
+  conversationId?: number;
+  /** 重新生成哪条回复（prompt 给那一轮的要求） */
+  regenerateId?: number;
 }
 
 /** AI 生成的结果：描述为块结构（预览用），结束（完成或停止）时另带 HTML（填进描述） */
@@ -225,6 +230,8 @@ export interface AiOutput {
 export interface AiEvent extends AiOutput {
   id: string;
   status: GenerateStatus;
+  /** 执行过程组（思考、工具调用） */
+  process: AiProcessBlock[];
   error?: string;
 }
 
@@ -247,8 +254,8 @@ export const taskAddApi = {
   /** 描述 HTML 转成块结构（预览用） */
   preview: (html: string) => shellRequest<Block[]>('dialog.richPreview', { html }),
   aiModels: () => shellRequest<GenerateModels>('taskAdd.aiModels'),
-  /** 按要求（可空）与已填的内容生成标题、描述与子任务，返回生成 id，内容经 onAi 推送 */
-  ai: (params: AiParams) => shellRequest<string>('taskAdd.ai', { ...params }),
+  /** 按要求（可空）与已填的内容生成标题、描述与子任务，可接着追问、重新生成；内容经 onAi 推送 */
+  ai: (params: AiParams) => shellRequest<GenerateStarted>('taskAdd.ai', { ...params }),
   aiCancel: (id: string) => shellRequest('taskAdd.aiCancel', { id }),
   onAi: (listener: (event: AiEvent) => void) => onShellEvent<AiEvent>('taskAdd.ai', listener),
 };

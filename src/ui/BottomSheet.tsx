@@ -112,7 +112,8 @@ export function BottomSheet({ title, left, cancelText, right, onClose, beforeClo
   }, [closing, beforeClose, close, offset]);
 
   // 只在打开时收起页面的键盘：弹窗高度变化会换 close，不能跟着再收一次（会把弹窗内输入框的键盘收掉）
-  useEffect(() => {
+  // 用 layout effect：早于内容的 effect，内容在 useEffect 里聚焦输入框不会被这里收掉，键盘与弹窗同时升起
+  useLayoutEffect(() => {
     Keyboard.dismiss();
   }, []);
 

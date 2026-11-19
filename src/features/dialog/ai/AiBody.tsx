@@ -15,6 +15,7 @@ import { t } from '../../../ui/i18n';
 import { useKeepTop } from '../../../../packages/chat-ui/src';
 import { type Colors, inputTypography, monoFont, pressed, radius, spacing, typography } from '../../../ui/tokens';
 import { flowColor } from '../../task/api';
+import { descriptionTone } from '../../task/TaskDescription';
 import { RichBlocks, type BubbleTone, type RichHandlers } from '../message/RichText';
 import type { AiBlock, AiBody, AiCard, AiConfirm, AiRow, AiTaskRow, WebUser } from '../message/types';
 
@@ -80,6 +81,16 @@ export const AiBodyView = memo(function AiBodyView({ msgId, body, tone, colors, 
     </View>
   );
 });
+
+export type AiProcessBlock = Extract<AiBlock, { t: 'process' }>;
+
+const noop = () => {};
+
+/** 只显示执行过程组（原生 AI 生成弹窗里，正文由调用方显示；不在气泡里，用页面配色） */
+export function AiProcessView({ blocks, colors }: { blocks: AiProcessBlock[]; colors: Colors }) {
+  const ctx: Ctx = { msgId: 0, mine: true, tone: descriptionTone(colors), colors, users: {}, expectResize: noop, settleResize: noop };
+  return blocks.map((block) => <ProcessGroup key={block.key} block={block} ctx={ctx} />);
+}
 
 function BlockView({ block, ctx }: { block: AiBlock; ctx: Ctx }) {
   switch (block.t) {
@@ -151,7 +162,7 @@ function formatElapsed(ms: number): string {
 }
 
 /** 执行过程组：进行中展开，结束后收起；可手动展开 / 收起 */
-function ProcessGroup({ block, ctx }: { block: Extract<AiBlock, { t: 'process' }>; ctx: Ctx }) {
+function ProcessGroup({ block, ctx }: { block: AiProcessBlock; ctx: Ctx }) {
   const { tone, colors } = ctx;
   const [manual, setManual] = useState<boolean | null>(null);
   const open = manual ?? block.live;

@@ -12,13 +12,13 @@ export async function pickAvatar(): Promise<string | null> {
 }
 
 /** 从相册多选，返回本地地址；取消时为空 */
-export async function pickImages(limit: number): Promise<{ uri: string; width: number }[]> {
+export async function pickImages(limit: number): Promise<{ uri: string; width: number; height: number }[]> {
   const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: limit });
-  return result.canceled ? [] : result.assets.map(({ uri, width }) => ({ uri, width }));
+  return result.canceled ? [] : result.assets.map(({ uri, width, height }) => ({ uri, width, height }));
 }
 
 /** 缩放（不传尺寸则不缩）后转成带前缀的 base64 */
-export async function encodeImage(uri: string, resize?: { width: number; height?: number }): Promise<string> {
+export async function encodeImage(uri: string, resize?: { width?: number; height?: number }): Promise<string> {
   const context = ImageManipulator.manipulate(uri);
   if (resize) context.resize(resize);
   const image = await context.renderAsync();
