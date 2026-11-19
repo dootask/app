@@ -430,7 +430,13 @@ export function InputBlockBar({ text, colors, styles }: { text: string; colors: 
  * 输入栏：表情面板开关 + 输入框 + 尾部按钮；有内容时尾部为发送，没有内容时为 trailing（如加号面板），未提供则为禁用的发送
  * top：输入框上方的条（回复、编辑）；inputContent：输入框里的分段文字（高亮 mention），提供时代替 text 显示
  */
-const INPUT_PADDING_Y = 7;
+const INPUT_PADDING_Y = 9;
+/** 输入框单行高度：行高 + 上下内边距；语音按住说话条同高 */
+export const INPUT_HEIGHT = INPUT_PADDING_Y * 2 + (typography.body.lineHeight ?? 0);
+/** 单行输入框在按钮高度内上下居中 */
+export const INPUT_MARGIN_Y = (size.touch - INPUT_HEIGHT) / 2;
+/** 输入栏上下内边距：与输入框外边距合起来，框到输入栏边缘 iOS 8、Android 10 */
+const COMPOSER_PADDING_Y = 6;
 /** 输入框最多显示几行，超出后框内滚动 */
 const INPUT_MAX_LINES = 8;
 const INPUT_MAX_HEIGHT = INPUT_PADDING_Y * 2 + (typography.body.lineHeight ?? 0) * INPUT_MAX_LINES;
@@ -480,7 +486,7 @@ export function Composer({
   // 底色与圆角画在外框上，外框高度动画跟过去；外框裁掉超出部分，长高时新的一行从下面露出来。
   // 输入框在框内绝对定位，高度只由内容定，不受外框当前高度限制（否则排版时被压到外框高度，永远长不高）；首次量到前按一行高
   const frameHeight = useSharedValue(-1);
-  const frameStyle = useAnimatedStyle(() => ({ height: frameHeight.value < 0 ? 36 : frameHeight.value }));
+  const frameStyle = useAnimatedStyle(() => ({ height: frameHeight.value < 0 ? INPUT_HEIGHT : frameHeight.value }));
   const onInputLayout = (height: number) => frameHeight.set(frameHeight.get() < 0 ? height : withTiming(height, INPUT_RESIZE_TIMING));
   // 全屏按钮放在左列（有麦克风时）或右列（编辑时放表情上方，带格式时没有表情就放发送上方）；淡入，不够三行时立即撤掉
   const expandButton = expand && (
@@ -640,27 +646,27 @@ export function createChatStyles(c: Colors) {
     /** 输入区整体（快捷胶囊、输入栏或多选操作栏）：只在最上方有一条分割线 */
     composerArea: { backgroundColor: c.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator },
     composer: { backgroundColor: c.surface },
-    inputBlock: { minHeight: 52, alignItems: 'center', justifyContent: 'center' },
-    composerRow: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
+    inputBlock: { minHeight: size.touch + COMPOSER_PADDING_Y * 2, alignItems: 'center', justifyContent: 'center' },
+    composerRow: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: spacing.sm, paddingVertical: COMPOSER_PADDING_Y },
     /** 表情与右侧的更多 / 发送之间多留 2 */
     emojiButton: { marginRight: 2 },
-    input: { minHeight: 36, maxHeight: INPUT_MAX_HEIGHT, paddingHorizontal: spacing.md, paddingTop: INPUT_PADDING_Y, paddingBottom: INPUT_PADDING_Y },
+    input: { minHeight: INPUT_HEIGHT, maxHeight: INPUT_MAX_HEIGHT, paddingHorizontal: spacing.md, paddingTop: INPUT_PADDING_Y, paddingBottom: INPUT_PADDING_Y },
     /** 输入框的底色与圆角：高度动画跟随输入框 */
-    inputFrame: { marginVertical: (size.touch - 36) / 2, backgroundColor: c.fill, borderRadius: radius.block, overflow: 'hidden' },
+    inputFrame: { marginVertical: INPUT_MARGIN_Y, backgroundColor: c.fill, borderRadius: radius.block, overflow: 'hidden' },
     inputInFrame: { position: 'absolute', top: 0, left: 0, right: 0 },
     inputBox: { flex: 1, marginLeft: spacing.xs, marginRight: spacing.sm },
     /** 左侧没有按钮时（编辑消息），与左边留出间距 */
     inputBoxRich: { marginLeft: spacing.sm },
     inputTextShift: { paddingTop: INPUT_PADDING_Y - INPUT_TEXT_SHIFT, paddingBottom: INPUT_PADDING_Y + INPUT_TEXT_SHIFT },
     /** 没有文字时固定一行高 */
-    inputEmpty: { height: 36 },
+    inputEmpty: { height: INPUT_HEIGHT },
     /** 语音模式下输入框不卸载，保留文字、@ 与输入框引用 */
     inputHidden: { display: 'none' },
     inputText: { ...typography.body, color: c.text },
     /** 输入栏左右两列：按钮贴底，三行起全屏按钮浮在上方空处 */
     composerSide: { alignSelf: 'stretch', justifyContent: 'flex-end' },
     /** 与输入框顶端对齐、在列内水平居中 */
-    expandSlot: { position: 'absolute', top: (size.touch - 36) / 2, left: 0, right: 0, alignItems: 'center' },
+    expandSlot: { position: 'absolute', top: INPUT_MARGIN_Y, left: 0, right: 0, alignItems: 'center' },
     expandButton: { width: 24, height: 24, borderRadius: 12, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' },
     panel: { flex: 1, backgroundColor: c.surface },
     toBottom: {

@@ -13,8 +13,9 @@ import { measureInWindow } from '../../../../packages/chat-ui/src';
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
-import { pressed, radius, size, spacing, typography, type Colors } from '../../../ui/tokens';
+import { pressed, radius, spacing, typography, type Colors } from '../../../ui/tokens';
 import { stopVoice } from '../message/voice';
+import { INPUT_HEIGHT, INPUT_MARGIN_Y } from '../parts';
 import { deleteRecord, type LocalRecord } from '../record';
 
 export const VOICE_TEXTS = [
@@ -361,7 +362,7 @@ function Target({ icon, label, tone, active, colors, onPress, onMeasure }: {
 
 const styles = StyleSheet.create({
   /** 与输入框同高同位 */
-  bar: { height: 36, marginVertical: (size.touch - 36) / 2, borderRadius: radius.block, alignItems: 'center', justifyContent: 'center' },
+  bar: { height: INPUT_HEIGHT, marginVertical: INPUT_MARGIN_Y, borderRadius: radius.block, alignItems: 'center', justifyContent: 'center' },
   barText: { fontWeight: '600' },
   card: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md,
