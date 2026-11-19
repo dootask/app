@@ -1,14 +1,13 @@
 import { Image } from 'expo-image';
 import { Camera, Ellipsis, Eye, FolderOpen, ImageDown, Images, Paperclip, Plus, Share2, Trash2, X } from 'lucide-react-native';
-import { useCallback, useRef, useState, type ComponentRef, type RefObject } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
+import { showActionSheet, type MenuItem } from '../../ui/ActionSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
 import { pressed, radius, spacing, typography, type Colors } from '../../ui/tokens';
-import { measureInWindow } from '../../../packages/chat-ui/src';
-import type { MenuItem, MenuRequest, Rect } from '../dialog/ActionMenu';
 import { CameraDenied, pickDocuments, pickFromLibrary, takeWithCamera } from '../dialog/composer/pickFiles';
 import { cancelDownload, FILE_ACTION_TEXTS, isAbort, openWithSystem, saveToAlbum, shareFile, useDownloadProgress } from '../dialog/fileActions';
 import { fileKind, formatBytes } from '../dialog/message/MessageBody';
@@ -98,28 +97,16 @@ export function uploadSources(upload: TaskUploads['upload']): MenuItem[] {
  * 附件：图片点开画廊，其他文件下载后用系统打开（下载中再点取消）；右侧更多里在线预览、分享、删除。
  * 能编辑时标题右侧加号上传（相册、拍摄、文件）；没有附件时只在能编辑时显示，为「添加附件」
  */
-export function TaskFiles({ files, fileNum, uploads, editable, language, colors, openMenu }: {
+export function TaskFiles({ files, fileNum, uploads, editable, language, colors }: {
   files: TaskFile[];
   fileNum: number;
   uploads: TaskUploads;
   editable: boolean;
   language: string;
   colors: Colors;
-  openMenu: (request: MenuRequest) => void;
 }) {
   const { pending, upload } = uploads;
-  const addRef = useRef<ComponentRef<typeof View>>(null);
-  const addRowRef = useRef<ComponentRef<typeof View>>(null);
-
-  const pickSource = (anchor: Rect, align: 'left' | 'right') => openMenu({
-    anchor,
-    align,
-    inset: spacing.page,
-    groups: [uploadSources(upload)],
-  });
-  const pressAdd = (ref: RefObject<ComponentRef<typeof View> | null>, align: 'left' | 'right') => {
-    if (ref.current) measureInWindow(ref.current).then((anchor) => pickSource(anchor, align)).catch(() => {});
-  };
+  const pickSource = () => showActionSheet({ groups: [uploadSources(upload)] });
 
   const open = (file: TaskFile) => {
     if (IMAGE_EXTS.includes(file.ext)) {
@@ -143,7 +130,7 @@ export function TaskFiles({ files, fileNum, uploads, editable, language, colors,
       .then(() => taskApi.deleteFile(file.id).catch(toastError), () => {});
   };
 
-  const more = (file: TaskFile, anchor: Rect) => {
+  const more = (file: TaskFile) => {
     const image = IMAGE_EXTS.includes(file.ext);
     const failed = (error: unknown) => !isAbort(error) && toastError(error);
     const items: MenuItem[] = image
@@ -167,10 +154,7 @@ export function TaskFiles({ files, fileNum, uploads, editable, language, colors,
           onPress: () => taskApi.fileUrl(file.id).then(({ url, name }) => shareFile(fileKey(file.id), url, name, file.size)).catch(failed),
         },
       ];
-    openMenu({
-      anchor,
-      align: 'right',
-      inset: spacing.page,
+    showActionSheet({
       groups: editable ? [items, [{ key: 'delete', label: t('删除'), icon: Trash2, danger: true, onPress: () => remove(file) }]] : [items],
     });
   };
@@ -183,7 +167,7 @@ export function TaskFiles({ files, fileNum, uploads, editable, language, colors,
       title={t('附件')}
       count={files.length > 0 ? Math.max(fileNum, files.length) : 0}
       action={editable && !empty ? (
-        <SectionButton ref={addRef} icon={Plus} label={t('添加附件')} colors={colors} onPress={() => pressAdd(addRef, 'right')} />
+        <SectionButton icon={Plus} label={t('添加附件')} colors={colors} onPress={pickSource} />
       ) : undefined}
       colors={colors}
     >
@@ -199,13 +183,11 @@ export function TaskFiles({ files, fileNum, uploads, editable, language, colors,
       {files.map((file, index) => (
         <View key={file.id}>
           {(index > 0 || pending.length > 0) && <RowSeparator left={ROW_INDENT} colors={colors} />}
-          <FileRow file={file} colors={colors} onPress={() => open(file)} onMore={(anchor) => more(file, anchor)} />
+          <FileRow file={file} colors={colors} onPress={() => open(file)} onMore={() => more(file)} />
         </View>
       ))}
       {empty && (
-        <View ref={addRowRef} collapsable={false}>
-          <AddRow icon={Paperclip} label={t('添加附件')} colors={colors} onPress={() => pressAdd(addRowRef, 'left')} />
-        </View>
+        <AddRow icon={Paperclip} label={t('添加附件')} colors={colors} onPress={pickSource} />
       )}
     </TaskSection>
   );
@@ -226,12 +208,8 @@ function FileIcon({ file, progress, colors }: { file: Pick<TaskFile, 'ext' | 'th
   );
 }
 
-function FileRow({ file, colors, onPress, onMore }: { file: TaskFile; colors: Colors; onPress: () => void; onMore: (anchor: Rect) => void }) {
+function FileRow({ file, colors, onPress, onMore }: { file: TaskFile; colors: Colors; onPress: () => void; onMore: () => void }) {
   const progress = useDownloadProgress(fileKey(file.id));
-  const moreRef = useRef<ComponentRef<typeof View>>(null);
-  const pressMore = () => {
-    if (moreRef.current) measureInWindow(moreRef.current).then(onMore).catch(() => {});
-  };
   return (
     <Pressable onPress={onPress} style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}>
       <FileIcon file={file} progress={progress} colors={colors} />
@@ -242,10 +220,9 @@ function FileRow({ file, colors, onPress, onMore }: { file: TaskFile; colors: Co
         </Text>
       </View>
       <Pressable
-        ref={moreRef}
         hitSlop={8}
         accessibilityLabel={t('更多')}
-        onPress={pressMore}
+        onPress={onMore}
         style={({ pressed: down }) => [styles.more, down && { opacity: pressed.iconOpacity }]}
       >
         <Icon icon={Ellipsis} color={colors.text3} size={20} />

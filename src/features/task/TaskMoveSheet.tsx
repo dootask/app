@@ -1,12 +1,11 @@
 import { CircleDot, FolderKanban, UserRound, Users } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { showActionSheet } from '../../ui/ActionSheet';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { t } from '../../ui/i18n';
 import { spacing, typography, type Colors } from '../../ui/tokens';
-import { measureInWindow } from '../../../packages/chat-ui/src';
-import type { MenuRequest } from '../dialog/ActionMenu';
 import type { WebMember, WebUser } from '../dialog/message/types';
 import { flowColor, taskApi, type AddPlace, type FlowItem } from './api';
 import { PLACE_PICKER_TEXTS, PlacePicker } from './PlacePicker';
@@ -34,11 +33,10 @@ interface Target {
  * 移动 / 复制任务（同网页 TaskMove）：选项目里的列表（同新建任务的选择器），再定目标项目里的状态（有工作流时必选）、负责人与协助人员
  * 负责人、协助人员默认沿用，不在目标项目里的人去掉
  */
-export function TaskMoveSheet({ task, copy, colors, openMenu, onClose }: {
+export function TaskMoveSheet({ task, copy, colors, onClose }: {
   task: WebTask;
   copy: boolean;
   colors: Colors;
-  openMenu: (request: MenuRequest) => void;
   onClose: () => void;
 }) {
   // 打开时的任务（推送更新不打断正在做的选择）
@@ -53,7 +51,6 @@ export function TaskMoveSheet({ task, copy, colors, openMenu, onClose }: {
   const [owners, setOwners] = useState<number[]>([]);
   const [assists, setAssists] = useState<number[]>([]);
   const [saving, setSaving] = useState(false);
-  const statusRef = useRef<ComponentRef<typeof View>>(null);
   const ready = target?.projectId === projectId;
 
   useEffect(() => {
@@ -88,16 +85,12 @@ export function TaskMoveSheet({ task, copy, colors, openMenu, onClose }: {
   const valid = ready && (flow.length === 0 || !!flowItem) && !unchanged;
 
   const pickStatus = () => {
-    if (!statusRef.current) return;
-    measureInWindow(statusRef.current).then((anchor) => openMenu({
-      anchor,
-      align: 'right',
-      inset: spacing.sm,
+    showActionSheet({
       groups: [flow.length > 0
         ? flow.map((item) => ({
           key: `${item.id}`,
           label: item.name,
-          dot: flowColor(item.color, item.status, colors),
+          tag: flowColor(item.color, item.status, colors),
           checked: item.id === flowItemId,
           onPress: () => setFlowItemId(item.id),
         }))
@@ -108,7 +101,7 @@ export function TaskMoveSheet({ task, copy, colors, openMenu, onClose }: {
           // 选回原来的状态即不变
           onPress: () => setComplete(value === origin.completeAt > 0 ? undefined : value),
         }))],
-    })).catch(() => {});
+    });
   };
 
   const submit = (close: () => void) => {
@@ -186,15 +179,13 @@ export function TaskMoveSheet({ task, copy, colors, openMenu, onClose }: {
           )}
           {ready && (
             <>
-              <View ref={statusRef} collapsable={false}>
-                <SheetRow icon={CircleDot} label={t('状态')} colors={colors} onPress={pickStatus}>
-                  {flow.length > 0
-                    ? flowItem
-                      ? <Text style={[typography.callout, { color: flowColor(flowItem.color, flowItem.status, colors) }]}>{flowItem.name}</Text>
-                      : placeholder(t('请选择'))
-                    : <Text style={[typography.callout, { color: done ? colors.primaryText : colors.text }]}>{t(done ? '已完成' : '未完成')}</Text>}
-                </SheetRow>
-              </View>
+              <SheetRow icon={CircleDot} label={t('状态')} colors={colors} onPress={pickStatus}>
+                {flow.length > 0
+                  ? flowItem
+                    ? <Text style={[typography.callout, { color: flowColor(flowItem.color, flowItem.status, colors) }]}>{flowItem.name}</Text>
+                    : placeholder(t('请选择'))
+                  : <Text style={[typography.callout, { color: done ? colors.primaryText : colors.text }]}>{t(done ? '已完成' : '未完成')}</Text>}
+              </SheetRow>
               <RowSeparator left={SHEET_ROW_INDENT} colors={colors} />
               <SheetRow icon={UserRound} label={t('负责人')} colors={colors} onPress={() => setStep('owners')}>{people(owners)}</SheetRow>
               <RowSeparator left={SHEET_ROW_INDENT} colors={colors} />

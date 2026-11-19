@@ -3,12 +3,11 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
+import { showActionSheet } from '../../../ui/ActionSheet';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
 import { pressed, radius, spacing, typography, type Colors } from '../../../ui/tokens';
-import type { MenuRequest } from '../ActionMenu';
-import type { ViewRef } from '../parts';
 import type { ComposeEvent, ComposeModels, DialogAi } from './api';
 
 export const COMPOSE_TEXTS = [
@@ -23,9 +22,9 @@ const FOCUS_DELAY = 250;
  * 输入区 AI 生成：写需求、选模型，流式看到生成的消息，「使用」替换输入栏的内容
  * 参考会话信息、最近消息、正在回复的消息与输入栏草稿（由网页组装）
  */
-export function AiComposeSheet({ api, colors, getDraft, replyId, onApply, openMenu, onClose }: {
+export function AiComposeSheet({ api, colors, getDraft, replyId, onApply, onClose }: {
   api: DialogAi; colors: Colors; getDraft: () => string; replyId?: number; onApply: (text: string) => void;
-  openMenu: (request: MenuRequest) => void; onClose: () => void;
+  onClose: () => void;
 }) {
   const [prompt, setPrompt] = useState('');
   const [models, setModels] = useState<ComposeModels | null>(null);
@@ -34,7 +33,6 @@ export function AiComposeSheet({ api, colors, getDraft, replyId, onApply, openMe
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const current = useRef<string | null>(null);
-  const modelRef = useRef<ViewRef>(null);
   const promptRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   // 不用 autoFocus：它早于 BottomSheet 打开时收键盘，键盘会被收掉；等弹窗滑上来再聚焦
@@ -93,18 +91,13 @@ export function AiComposeSheet({ api, colors, getDraft, replyId, onApply, openMe
 
   const pickModel = () => {
     if (!models || phase === 'running') return;
-    modelRef.current?.measureInWindow((x, y, width, height) => {
-      openMenu({
-        anchor: { x, y, width, height },
-        align: 'left',
-        inset: spacing.page,
-        groups: models.groups.map((group) => group.options.map((option) => ({
-          key: option.id,
-          label: option.label,
-          checked: option.id === model,
-          onPress: () => setModel(option.id),
-        }))),
-      });
+    showActionSheet({
+      groups: models.groups.map((group) => group.options.map((option) => ({
+        key: option.id,
+        label: option.label,
+        checked: option.id === model,
+        onPress: () => setModel(option.id),
+      }))),
     });
   };
 
@@ -125,7 +118,7 @@ export function AiComposeSheet({ api, colors, getDraft, replyId, onApply, openMe
             style={[typography.body, styles.prompt, { color: colors.text, backgroundColor: colors.fill }]}
           />
           {options.length > 0 && (
-            <Pressable ref={modelRef} onPress={pickModel} hitSlop={6} style={({ pressed: down }) => [styles.model, down && styles.pressed]}>
+            <Pressable onPress={pickModel} hitSlop={6} style={({ pressed: down }) => [styles.model, down && styles.pressed]}>
               <Icon icon={Sparkles} color={colors.text3} size={14} />
               <Text style={[typography.footnote, { color: colors.text2 }]} numberOfLines={1}>{modelLabel}</Text>
               <Icon icon={ChevronDown} color={colors.text3} size={14} />

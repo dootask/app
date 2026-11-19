@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { AtSign, ChevronDown, ChevronLeft, Keyboard, Maximize2, Reply, Send, Smile } from 'lucide-react-native';
-import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type TextInputProps } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, FadeIn, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -85,12 +85,11 @@ function SwapLayer({ leaving, animate, onLeft, children }: { leaving?: boolean; 
 }
 
 /** compact：输入栏里的按钮（窄一些，换图标时交叉缩放） */
-export function IconButton({ icon, color, size: iconSize = 26, compact, onPress, onLongPress, disabled, ref }: {
-  icon: LucideIcon; color: string; size?: number; compact?: boolean; onPress: () => void; onLongPress?: () => void; disabled?: boolean; ref?: Ref<ViewRef>;
+export function IconButton({ icon, color, size: iconSize = 26, compact, onPress, onLongPress, disabled }: {
+  icon: LucideIcon; color: string; size?: number; compact?: boolean; onPress: () => void; onLongPress?: () => void; disabled?: boolean;
 }) {
   return (
     <Pressable
-      ref={ref}
       onPress={onPress}
       onLongPress={onLongPress}
       disabled={disabled}
@@ -126,7 +125,7 @@ const headerAvatarStyle = { width: size.touch, height: size.touch, alignItems: '
 
 /**
  * 导航栏：返回 + 居中标题（可带副标题）+ 右侧操作；盖在列表顶部，列表从它下方滚过
- * 两侧取同样宽，标题始终在正中；onPressSubtitle：副标题可点（带下拉箭头），参数为副标题的视图（用于量位置）
+ * 两侧取同样宽，标题始终在正中；onPressSubtitle：副标题可点（带下拉箭头）
  */
 export function ChatHeader({ title, onPressTitle, subtitle, subtitleDot, onPressSubtitle, connecting, tags, backBadge, right, colors, styles, onBack, children }: {
   title: string;
@@ -135,7 +134,7 @@ export function ChatHeader({ title, onPressTitle, subtitle, subtitleDot, onPress
   subtitle?: string;
   /** 副标题前的圆点颜色（如对方在线） */
   subtitleDot?: string;
-  onPressSubtitle?: (view: ViewRef) => void;
+  onPressSubtitle?: () => void;
   /** 与服务器断开（正在重连）：持续一会儿后副标题换成「连接中...」 */
   connecting?: boolean;
   /** 标题旁的标签 */
@@ -147,7 +146,6 @@ export function ChatHeader({ title, onPressTitle, subtitle, subtitleDot, onPress
   children?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
-  const subtitleRef = useRef<ViewRef>(null);
   const [leftWidth, setLeftWidth] = useState(0);
   const [rightWidth, setRightWidth] = useState(0);
   // 两侧取同样宽，标题才居中
@@ -202,9 +200,8 @@ export function ChatHeader({ title, onPressTitle, subtitle, subtitleDot, onPress
             </View>
           ) : !!subtitle && (onPressSubtitle ? (
             <Pressable
-              ref={subtitleRef}
               hitSlop={8}
-              onPress={() => subtitleRef.current && onPressSubtitle(subtitleRef.current)}
+              onPress={onPressSubtitle}
               style={({ pressed: down }) => [styles.headerSubtitleRow, down && { opacity: pressed.iconOpacity }]}
             >
               <Text style={styles.headerSubtitle} numberOfLines={1}>{subtitle}</Text>
@@ -449,11 +446,11 @@ const INPUT_RESIZE_TIMING = { duration: 280, easing: Easing.out(Easing.cubic) };
 export const COMPOSER_ROW_HEIGHT = size.touch + spacing.xs * 2;
 
 export function Composer({
-  text, onChangeText, onSelectionChange, selection, onSend, trailing, top, inputContent, sendIcon = Send, sendRef, onLongPressSend, enterSend, richPreview, onExpand, leading, voiceBar, onLeaveVoice, colors, styles,
+  text, onChangeText, onSelectionChange, selection, onSend, trailing, top, inputContent, sendIcon = Send, onLongPressSend, enterSend, richPreview, onExpand, leading, voiceBar, onLeaveVoice, colors, styles,
 }: {
   text: string; onChangeText: (text: string) => void; onSend: () => void; trailing?: ReactNode;
   onSelectionChange?: TextInputProps['onSelectionChange']; selection?: TextInputProps['selection'];
-  top?: ReactNode; inputContent?: ReactNode; sendIcon?: LucideIcon; sendRef?: Ref<ViewRef>; onLongPressSend?: () => void; enterSend?: boolean;
+  top?: ReactNode; inputContent?: ReactNode; sendIcon?: LucideIcon; onLongPressSend?: () => void; enterSend?: boolean;
   /** 内容带格式（全屏编辑器写的）时的只读预览：代替输入框显示，点按回到全屏编辑 */
   richPreview?: ReactNode;
   /** 展开到全屏编辑 */
@@ -515,7 +512,6 @@ export function Composer({
         ? (
           <IconButton
             compact
-            ref={sendRef}
             icon={sendIcon}
             color={canSend ? colors.primaryText : colors.text4}
             disabled={!canSend}

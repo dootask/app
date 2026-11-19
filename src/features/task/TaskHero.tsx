@@ -5,8 +5,6 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
 import { inputTypography, pressed, radius, spacing, typography, type Colors } from '../../ui/tokens';
-import { measureInWindow } from '../../../packages/chat-ui/src';
-import type { Rect } from '../dialog/ActionMenu';
 import type { WebTask } from './useTaskSession';
 
 export const HERO_TEXTS = ['已归档', '任务名称', '标记完成', '标记未完成'] as const;
@@ -21,26 +19,20 @@ export function TaskHero({ task, editable, colors, onToggle, onArchived, onRenam
   /** 能编辑（不是只读视角） */
   editable: boolean;
   colors: Colors;
-  /** 点完成圈：切换完成，有工作流时贴着它弹出状态菜单 */
-  onToggle: (anchor: Rect) => void;
+  /** 点完成圈：切换完成，有工作流时弹出状态面板 */
+  onToggle: () => void;
   /** 点已归档标记（还原归档） */
   onArchived: () => void;
   onRename: (name: string) => void;
 }) {
-  const checkRef = useRef<ComponentRef<typeof View>>(null);
   const done = !!task.completeAt;
-
-  const pressCheck = () => {
-    if (checkRef.current) measureInWindow(checkRef.current).then(onToggle).catch(() => {});
-  };
 
   return (
     <View style={styles.hero}>
       <View style={styles.title}>
         <Pressable
-          ref={checkRef}
           disabled={!editable}
-          onPress={pressCheck}
+          onPress={onToggle}
           hitSlop={10}
           accessibilityRole="checkbox"
           accessibilityState={{ checked: done }}

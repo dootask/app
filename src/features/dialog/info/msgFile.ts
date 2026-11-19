@@ -2,7 +2,7 @@ import { Eye, Share2 } from 'lucide-react-native';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { t } from '../../../ui/i18n';
-import type { MenuItem } from '../ActionMenu';
+import type { MenuItem } from '../../../ui/ActionSheet';
 import { cancelDownload, isAbort, openWithSystem, shareFile } from '../fileActions';
 import { dialogInfoApi as api } from './api';
 

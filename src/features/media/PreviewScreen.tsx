@@ -1,15 +1,17 @@
 import * as Clipboard from 'expo-clipboard';
+import * as Haptics from 'expo-haptics';
 import { scanFromURLAsync } from 'expo-camera';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, FlatList, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { PictureInPicture } from 'lucide-react-native';
+import { Forward, ImageDown, PictureInPicture, ScanQrCode, Share2 } from 'lucide-react-native';
 import { VideoView, isPictureInPictureSupported, useVideoPlayer, type VideoPlayer } from 'expo-video';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
+import { showActionSheet, type MenuItem } from '../../ui/ActionSheet';
 import { Icon } from '../../ui/Icon';
 import { downloadToCache, saveToAlbum, shareFile } from '../dialog/fileActions';
 import type { PictureRequest } from './requests';
@@ -58,7 +60,6 @@ function PicturePreview({ request, dismiss, onClose }: { request: PictureRequest
   const [items, setItems] = useState<PictureItem[]>(() => request.paths.map((url, index) => ({ url, id: request.ids?.[index] })));
   const [position, setPosition] = useState(request.position);
   const [pagingEnabled, setPagingEnabled] = useState(true);
-  const [menu, setMenu] = useState<PictureItem | null>(null);
   const onZoomChange = useCallback((zoomed: boolean) => setPagingEnabled(!zoomed), []);
   const strings = mediaStrings(request.language);
   const list = useRef<FlatList<PictureItem>>(null);
@@ -115,90 +116,54 @@ function PicturePreview({ request, dismiss, onClose }: { request: PictureRequest
           renderItem={({ item, index }) => (
             <ZoomableImage
               uri={item.url} viewport={viewport} active={position === index} dismiss={dismiss}
-              onZoomChange={onZoomChange} onClose={onClose} onLongPress={() => setMenu(item)} strings={strings}
+              onZoomChange={onZoomChange} onClose={onClose} onLongPress={() => openPictureMenu(item, strings, request.onForward, onClose)} strings={strings}
             />
           )}
         />
       )}
       <Indicator count={items.length} position={position} dismiss={dismiss} />
-      {menu && (
-        <PictureMenu
-          item={menu}
-          strings={strings}
-          onForward={request.onForward}
-          onDismiss={() => setMenu(null)}
-          onClose={onClose}
-        />
-      )}
     </View>
   );
 }
 
 /**
- * 长按图片的操作：保存、分享、转发（有所属消息时），图里识别出二维码时再多一项
- * 预览页固定深色，菜单也用深色，不跟随主题
+ * 长按图片的操作：保存、分享、转发（有所属消息时），图里识别出二维码时再多一项（面板先弹出，识别到了再补上）
+ * 预览页固定深色，面板也用深色，不跟随主题
  */
-function PictureMenu({ item, strings, onForward, onDismiss, onClose }: {
-  item: PictureItem; strings: ReturnType<typeof mediaStrings>; onForward?: (id: number) => void; onDismiss: () => void; onClose: () => void;
-}) {
-  const insets = useSafeAreaInsets();
-  const [code, setCode] = useState<string | null>(null);
-
-  useEffect(() => {
-    let stale = false;
-    downloadToCache('preview', item.url)
-      .then((file) => scanFromURLAsync(file.uri))
-      .then((results) => !stale && results[0]?.data && setCode(results[0].data))
-      .catch(() => {});
-    return () => {
-      stale = true;
-    };
-  }, [item.url]);
-
-  const run = (task: () => void) => () => {
-    onDismiss();
-    task();
-  };
-  const rows: { label: string; onPress: () => void }[] = [
+function openPictureMenu(item: PictureItem, strings: ReturnType<typeof mediaStrings>, onForward: ((id: number) => void) | undefined, onClose: () => void) {
+  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+  const items: MenuItem[] = [
     {
+      key: 'save',
       label: strings.save,
-      onPress: run(() => saveToAlbum('preview', item.url).then(() => showToast({ message: strings.saved, type: 'success' })).catch(() => showToast({ message: strings.saveFailed, type: 'error' }))),
+      icon: ImageDown,
+      onPress: () => saveToAlbum('preview', item.url).then(() => showToast({ message: strings.saved, type: 'success' })).catch(() => showToast({ message: strings.saveFailed, type: 'error' })),
     },
-    { label: strings.share, onPress: run(() => shareFile('preview', item.url).catch(() => {})) },
+    { key: 'share', label: strings.share, icon: Share2, onPress: () => shareFile('preview', item.url).catch(() => {}) },
   ];
-  if (onForward && item.id !== undefined) {
-    const id = item.id;
-    rows.push({ label: strings.forward, onPress: run(() => {
+  const id = item.id;
+  if (onForward && id !== undefined) {
+    items.push({ key: 'forward', label: strings.forward, icon: Forward, onPress: () => {
       onClose();
       onForward(id);
-    }) });
+    } });
   }
-  if (code) {
-    rows.push({ label: strings.scan, onPress: run(() => {
-      if (/^(https?|dootask):\/\//i.test(code)) {
-        onClose();
-        Linking.openURL(code).catch(() => {});
-      } else {
-        Clipboard.setStringAsync(code).then(() => showToast({ message: strings.copied, type: 'success' })).catch(() => {});
-      }
-    }) });
-  }
-
-  return (
-    <Pressable style={styles.menuBackdrop} onPress={onDismiss}>
-      <View style={[styles.menu, { paddingBottom: insets.bottom + 8 }]}>
-        {rows.map((row) => (
-          <Pressable key={row.label} onPress={row.onPress} style={({ pressed }) => [styles.menuRow, pressed && styles.menuRowPressed]}>
-            <Text style={styles.menuText}>{row.label}</Text>
-          </Pressable>
-        ))}
-        <View style={styles.menuGap} />
-        <Pressable onPress={onDismiss} style={({ pressed }) => [styles.menuRow, pressed && styles.menuRowPressed]}>
-          <Text style={styles.menuText}>{strings.cancel}</Text>
-        </Pressable>
-      </View>
-    </Pressable>
-  );
+  const sheet = showActionSheet({ dark: true, groups: [items] });
+  downloadToCache('preview', item.url)
+    .then((file) => scanFromURLAsync(file.uri))
+    .then((results) => {
+      const code = results[0]?.data;
+      if (!code) return;
+      sheet.update({ groups: [[...items, { key: 'scan', label: strings.scan, icon: ScanQrCode, onPress: () => {
+        if (/^(https?|dootask):\/\//i.test(code)) {
+          onClose();
+          Linking.openURL(code).catch(() => {});
+        } else {
+          Clipboard.setStringAsync(code).then(() => showToast({ message: strings.copied, type: 'success' })).catch(() => {});
+        }
+      } }]] });
+    })
+    .catch(() => {});
 }
 
 /** 播放器是原生对象，倍速只能直接赋值 */
@@ -364,10 +329,4 @@ const styles = StyleSheet.create({
   rate: { position: 'absolute', right: 16, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: 'rgba(0, 0, 0, 0.5)' },
   pip: { position: 'absolute', left: 16, padding: 6, borderRadius: 14, backgroundColor: 'rgba(0, 0, 0, 0.5)' },
   rateText: { color: '#fff', fontSize: 14, fontWeight: '600' },
-  menuBackdrop: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end', backgroundColor: 'rgba(0, 0, 0, 0.4)' },
-  menu: { backgroundColor: '#1C1C1E', borderTopLeftRadius: 14, borderTopRightRadius: 14, paddingTop: 8 },
-  menuRow: { minHeight: 52, alignItems: 'center', justifyContent: 'center' },
-  menuRowPressed: { backgroundColor: 'rgba(255, 255, 255, 0.08)' },
-  menuText: { color: '#fff', fontSize: 17 },
-  menuGap: { height: 8, backgroundColor: '#000' },
 });

@@ -13,8 +13,6 @@ import { Icon } from '../../ui/Icon';
 import { t, useTranslations } from '../../ui/i18n';
 import { PageHeader } from '../../ui/PageHeader';
 import { inputTypography, pressed, radius, size, spacing, typography, useColors, type Colors } from '../../ui/tokens';
-import { measureInWindow } from '../../../packages/chat-ui/src';
-import type { Rect } from '../dialog/ActionMenu';
 import { RichBlocks } from '../dialog/message/RichText';
 import type { Block, WebUser } from '../dialog/message/types';
 import { formatDay, formatTime } from '../dialog/parts';
@@ -207,7 +205,7 @@ export function TaskAddScreen() {
           {subtasks.map((item, index) => (
             <View key={item.key}>
               {index > 0 && <RowSeparator left={SUBTASK_INDENT} colors={colors} />}
-              <SubtaskRow subtask={item} users={users} colors={colors} onPress={(anchor) => pickers.pressSubtask(item, anchor)} />
+              <SubtaskRow subtask={item} users={users} colors={colors} onPress={() => pickers.pressSubtask(item)} />
             </View>
           ))}
           {subtasks.length > 0 && <RowSeparator left={SUBTASK_INDENT} colors={colors} />}
@@ -225,15 +223,11 @@ function Unset({ colors }: { colors: Colors }) {
 
 /** 一条待添加的子任务：名称、计划时间，负责人头像；点按弹出菜单 */
 function SubtaskRow({ subtask, users, colors, onPress }: {
-  subtask: DraftSubtask; users: Record<number, WebUser>; colors: Colors; onPress: (anchor: Rect) => void;
+  subtask: DraftSubtask; users: Record<number, WebUser>; colors: Colors; onPress: () => void;
 }) {
-  const ref = useRef<ComponentRef<typeof View>>(null);
   const owner = subtask.owner ? users[subtask.owner] : undefined;
-  const press = () => {
-    if (ref.current) measureInWindow(ref.current).then((row) => onPress({ ...row, x: row.x + SUBTASK_INDENT, width: row.width - SUBTASK_INDENT })).catch(() => {});
-  };
   return (
-    <Pressable ref={ref} onPress={press} style={({ pressed: down }) => [styles.subtask, down && { backgroundColor: colors.fillPressed }]}>
+    <Pressable onPress={onPress} style={({ pressed: down }) => [styles.subtask, down && { backgroundColor: colors.fillPressed }]}>
       <View style={[styles.check, { borderColor: colors.text4 }]} />
       <View style={styles.subtaskMain}>
         <Text style={[typography.callout, { color: colors.text }]} numberOfLines={2}>{subtask.name}</Text>

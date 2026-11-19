@@ -1,0 +1,240 @@
+import type { LucideIcon } from 'lucide-react-native';
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Animated, { FadeInLeft, FadeInRight } from 'react-native-reanimated';
+
+import { BottomSheet, type SheetControl } from './BottomSheet';
+import { Icon } from './Icon';
+import { GroupBand } from './List';
+import { t, useTranslations } from './i18n';
+import { pushLayer, removeLayer } from './ModalStack';
+import { colorsFor, pressed, size, spacing, typography, useColors, type Colors } from './tokens';
+
+const TEXTS = ['返回'] as const;
+
+/** 面板最高占屏幕的比例（同网页窄屏 DooSheet 的 70vh） */
+const MAX_HEIGHT_RATIO = 0.7;
+
+export interface MenuItem {
+  key: string;
+  label: string;
+  /** 左侧图标 */
+  icon?: LucideIcon;
+  /** 图标颜色，默认次要文字色（danger 时为危险色） */
+  iconColor?: string;
+  /** 左侧色点（颜色），与图标二选一 */
+  dot?: string;
+  /** 文字画成标签：这个颜色的字压在同色淡底上（工作流状态，同网页） */
+  tag?: string;
+  /** 当前项：右侧打勾 */
+  checked?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+  /** 内容还在加载：整行换成转圈，点不了 */
+  loading?: boolean;
+  onPress?: () => void;
+  /** 下级菜单：点了在面板里推进一层，顶部出现返回 */
+  children?: MenuItem[][];
+}
+
+export interface ActionSheetOptions {
+  /** 顶部标题（如「选择状态」），不给时只有拖拽条 */
+  title?: string;
+  /** 分组的菜单项，组间一条色带 */
+  groups: MenuItem[][];
+  /** 固定深色（预览页），不跟随主题 */
+  dark?: boolean;
+}
+
+export interface ActionSheetHandle {
+  /** 打开后换内容（如收藏状态、工作流查回来了）；已关闭时忽略 */
+  update: (patch: Partial<Pick<ActionSheetOptions, 'title' | 'groups'>>) => void;
+  close: () => void;
+}
+
+type SheetStore = ReturnType<typeof createStore>;
+
+/** 面板内容与开关：调用方 update / close，面板订阅内容、登记收起方法 */
+function createStore(initial: ActionSheetOptions) {
+  let options = initial;
+  let closed = false;
+  let close: (() => void) | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    get: () => options,
+    update: (patch: Partial<ActionSheetOptions>) => {
+      if (closed) return;
+      options = { ...options, ...patch };
+      listeners.forEach((listener) => listener());
+    },
+    close: () => close?.(),
+    bindClose: (fn: () => void) => {
+      close = fn;
+    },
+    markClosed: () => {
+      closed = true;
+      close = null;
+    },
+  };
+}
+
+/**
+ * 底部操作面板（同网页窄屏的 DooDropdown）：放进弹窗栈，盖在页面和其他弹窗之上。
+ * 整行可点、左侧图标或色点、当前项打勾；组间色带；底部「取消」；带下级的项在面板里推进一层。
+ * 最高占屏幕 70%（同网页窄屏），超出时中间滚动。
+ * 选中一项先收起，收起后再执行。触感由调用方决定（长按打开的在长按处轻震，点按钮打开的不震）
+ */
+export function showActionSheet(options: ActionSheetOptions): ActionSheetHandle {
+  const store = createStore(options);
+  pushLayer((key) => <ActionSheet layerKey={key} store={store} />);
+  return { update: store.update, close: store.close };
+}
+
+function ActionSheet({ layerKey, store }: { layerKey: number; store: SheetStore }) {
+  useTranslations(TEXTS);
+  const themeColors = useColors();
+  const options = useSyncExternalStore(store.subscribe, store.get);
+  const colors = options.dark ? colorsFor('dark') : themeColors;
+  const { height: screenHeight } = useWindowDimensions();
+  /** 推进去的上级项（按 key 找，内容更新后仍对得上） */
+  const [path, setPath] = useState<string[]>([]);
+  const [forward, setForward] = useState(true);
+  /** 选中的项，收起后执行 */
+  const pending = useRef<(() => void) | undefined>(undefined);
+
+  useEffect(() => store.markClosed, [store]);
+
+  let groups = options.groups;
+  let parent: MenuItem | undefined;
+  for (const key of path) {
+    parent = groups.flat().find((item) => item.key === key);
+    if (!parent?.children) break;
+    groups = parent.children;
+  }
+  const title = parent?.label ?? options.title;
+
+  const onClose = () => {
+    store.markClosed();
+    removeLayer(layerKey);
+    pending.current?.();
+  };
+
+  const select = (item: MenuItem, control: SheetControl) => {
+    if (item.disabled || item.loading) return;
+    if (item.children) {
+      setForward(true);
+      setPath([...path, item.key]);
+      return;
+    }
+    pending.current = item.onPress;
+    control.close();
+  };
+
+  const back = () => {
+    setForward(false);
+    setPath(path.slice(0, -1));
+  };
+
+  return (
+    <BottomSheet onClose={onClose} colors={colors}>
+      {(control) => {
+        store.bindClose(control.close);
+        return (
+          <View style={[styles.body, { maxHeight: screenHeight * MAX_HEIGHT_RATIO }]}>
+            {(title !== undefined || parent) && (
+              <View style={styles.header}>
+                {parent && (
+                  <Pressable onPress={back} hitSlop={8} style={({ pressed: down }) => [styles.back, down && { opacity: pressed.iconOpacity }]}>
+                    <Icon icon={ChevronLeft} color={colors.primaryText} size={24} />
+                    <Text style={[typography.body, { color: colors.primaryText }]}>{t('返回')}</Text>
+                  </Pressable>
+                )}
+                <Text style={[typography.title2, styles.title, { color: colors.text }]} numberOfLines={1}>{title}</Text>
+              </View>
+            )}
+            <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
+              <Animated.View key={path.length} entering={path.length || !forward ? (forward ? FadeInRight : FadeInLeft).duration(200) : undefined}>
+                {groups.map((group, index) => (
+                  <Fragment key={group[0]?.key ?? index}>
+                    {index > 0 && <GroupBand colors={colors} />}
+                    {group.map((item) => <Row key={item.key} item={item} colors={colors} onPress={() => select(item, control)} />)}
+                  </Fragment>
+                ))}
+              </Animated.View>
+            </ScrollView>
+            <Pressable
+              onPress={control.dismiss}
+              style={({ pressed: down }) => [styles.cancel, { backgroundColor: down ? colors.fillPressed : colors.fill }]}
+            >
+              <Text style={[typography.body, { color: colors.text }]}>{t('取消')}</Text>
+            </Pressable>
+          </View>
+        );
+      }}
+    </BottomSheet>
+  );
+}
+
+function Row({ item, colors, onPress }: { item: MenuItem; colors: Colors; onPress: () => void }) {
+  if (item.loading) {
+    return (
+      <View style={styles.row}>
+        <ActivityIndicator style={styles.spinner} color={colors.text3} />
+      </View>
+    );
+  }
+  const color = item.disabled ? colors.text4 : item.danger ? colors.danger : colors.text;
+  return (
+    <Pressable
+      disabled={item.disabled}
+      onPress={onPress}
+      style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
+    >
+      {item.icon ? (
+        <Icon icon={item.icon} color={item.disabled ? colors.text4 : item.danger ? colors.danger : item.iconColor ?? colors.text2} size={20} />
+      ) : item.dot ? (
+        <View style={styles.dotBox}><View style={[styles.dot, { backgroundColor: item.dot }]} /></View>
+      ) : null}
+      {item.tag ? (
+        <View style={styles.tagBox}>
+          <Text style={[typography.callout, styles.tag, { color: item.tag, backgroundColor: tint(item.tag, colors) }]} numberOfLines={1}>{item.label}</Text>
+        </View>
+      ) : (
+        <Text style={[typography.body, styles.label, { color }]} numberOfLines={1}>{item.label}</Text>
+      )}
+      {item.children ? (
+        <Icon icon={ChevronRight} color={colors.text3} size={18} />
+      ) : item.checked ? (
+        <Icon icon={Check} color={colors.primaryText} size={20} />
+      ) : null}
+    </Pressable>
+  );
+}
+
+/** 标签淡底：#RRGGBB 加 10% 不透明度（同网页 color-mix 10%），其他写法用灰底 */
+function tint(color: string, colors: Colors): string {
+  return /^#[0-9a-f]{6}$/i.test(color) ? `${color}1A` : colors.fill;
+}
+
+const styles = StyleSheet.create({
+  body: { flexShrink: 1 },
+  header: { height: 44, justifyContent: 'center', paddingHorizontal: spacing.sm },
+  back: { position: 'absolute', left: spacing.xs, zIndex: 1, flexDirection: 'row', alignItems: 'center', gap: 2, height: 44, paddingRight: spacing.md },
+  title: { textAlign: 'center', marginHorizontal: 88 },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  row: { minHeight: size.rowSingle, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.xl },
+  spinner: { flex: 1 },
+  label: { flex: 1 },
+  tagBox: { flex: 1, alignItems: 'flex-start' },
+  tag: { height: 28, lineHeight: 28, paddingHorizontal: spacing.sm, borderRadius: 4, overflow: 'hidden' },
+  dotBox: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 12, height: 12, borderRadius: 6 },
+  cancel: { height: 46, marginHorizontal: spacing.lg, marginTop: spacing.sm, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+});

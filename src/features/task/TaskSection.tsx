@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react-native';
-import { forwardRef, type ComponentRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { UserAvatar } from '../../ui/Avatar';
@@ -46,12 +46,11 @@ export const sectionFrame = StyleSheet.create({
 });
 
 /** 分组标题右侧的图标按钮 */
-export const SectionButton = forwardRef<ComponentRef<typeof View>, {
+export function SectionButton({ icon, label, colors, disabled, onPress }: {
   icon: LucideIcon; label: string; colors: Colors; disabled?: boolean; onPress: () => void;
-}>(function SectionButton({ icon, label, colors, disabled, onPress }, ref) {
+}) {
   return (
     <Pressable
-      ref={ref}
       hitSlop={10}
       disabled={disabled}
       accessibilityLabel={label}
@@ -61,7 +60,7 @@ export const SectionButton = forwardRef<ComponentRef<typeof View>, {
       <Icon icon={icon} color={disabled ? colors.text4 : colors.text2} size={18} />
     </Pressable>
   );
-});
+}
 
 /** 卡片里行与行之间的分隔线，left 为左侧缩进 */
 export function RowSeparator({ left, colors }: { left: number; colors: Colors }) {

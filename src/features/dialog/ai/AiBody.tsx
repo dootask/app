@@ -15,7 +15,6 @@ import { t } from '../../../ui/i18n';
 import { useKeepTop } from '../../../../packages/chat-ui/src';
 import { type Colors, inputTypography, monoFont, pressed, radius, spacing, typography } from '../../../ui/tokens';
 import { flowColor } from '../../task/api';
-import type { ViewRef } from '../parts';
 import { RichBlocks, type BubbleTone, type RichHandlers } from '../message/RichText';
 import type { AiBlock, AiBody, AiCard, AiConfirm, AiRow, AiTaskRow, WebUser } from '../message/types';
 
@@ -37,7 +36,7 @@ export interface AiActions {
   batchCreate: (msgId: number, cardId: string, rows: { index: number; name: string }[]) => Promise<Record<number, string>>;
   openTask: (taskId: number) => void;
   /** 点任务的状态圈：在它旁边弹出状态菜单 */
-  taskStatus: (taskId: number, anchor: ViewRef) => void;
+  taskStatus: (taskId: number) => void;
 }
 
 interface Ctx {
@@ -405,7 +404,6 @@ function TaskRows({ rows, ctx }: { rows: AiTaskRow[]; ctx: Ctx }) {
 
 function TaskRowView({ row, first, last, ctx }: { row: AiTaskRow; first: boolean; last: boolean; ctx: Ctx }) {
   const { tone, colors, users, actions } = ctx;
-  const statusRef = useRef<ViewRef>(null);
   const { task } = row;
   // 首尾行贴着卡片内边距，上下留白与左右一致；行间靠上下内边距加分隔线隔开
   const edge = [first ? styles.taskRowFirst : { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: tone.separator }, last && styles.taskRowLast];
@@ -429,10 +427,9 @@ function TaskRowView({ row, first, last, ctx }: { row: AiTaskRow; first: boolean
       style={({ pressed: down }) => [styles.taskRow, edge, down && styles.pressed]}
     >
       <Pressable
-        ref={statusRef}
         hitSlop={12}
         disabled={!actions}
-        onPress={() => statusRef.current && actions?.taskStatus(row.id, statusRef.current)}
+        onPress={() => actions?.taskStatus(row.id)}
       >
         <Icon icon={task.complete ? CircleCheck : Circle} color={task.complete ? colors.primaryText : tone.muted} size={18} />
       </Pressable>

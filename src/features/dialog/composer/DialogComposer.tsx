@@ -4,17 +4,18 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Keyboard as SystemKeyboard, Pressable, StyleSheet, Text, View, type EmitterSubscription, type TextInputSelectionChangeEvent } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { measureInWindow, useChat } from '../../../../packages/chat-ui/src';
+import * as Haptics from 'expo-haptics';
+import { useChat } from '../../../../packages/chat-ui/src';
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
+import { showActionSheet } from '../../../ui/ActionSheet';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
 import { pressed, radius, spacing, typography, type Colors } from '../../../ui/tokens';
-import type { MenuRequest } from '../ActionMenu';
 import { formatBytes } from '../message/MessageBody';
 import { bubbleTones } from '../message/MessageRow';
 import { RichBlocks } from '../message/RichText';
 import type { Block, ReplyInfo, WebMember, WebMentionItem, WebMentionSection, WebMsg } from '../message/types';
-import { Composer, IconButton, type ChatStyles, type ViewRef } from '../parts';
+import { Composer, IconButton, type ChatStyles } from '../parts';
 import { shellRequest } from '../../shared-webview/shellRpc';
 import { useComposeState, useComposeStore, type ComposeStore } from './composeStore';
 import type { LocalFile } from '../upload';
@@ -61,12 +62,11 @@ const PICKERS: Record<'library' | 'camera' | 'file', () => Promise<LocalFile[]>>
  * 会话页输入栏：内容（文字 + @成员）、草稿、@ 候选、回复与编辑、长按发送键的发送方式菜单、加号面板（发送图片视频文件）、按住说话
  * composer 放进 ChatView 的输入栏，accessory 放进紧贴输入栏上方的浮层，panel 为加号面板
  */
-export function useDialogComposer({ session, group, colors, styles, openMenu, onSent, onCompose, onLocate, extras, onCall, onMeeting, peerId, enterSend, botCommands }: {
+export function useDialogComposer({ session, group, colors, styles, onSent, onCompose, onLocate, extras, onCall, onMeeting, peerId, enterSend, botCommands }: {
   session: DialogSession;
   group: boolean;
   colors: Colors;
   styles: ChatStyles;
-  openMenu: (request: MenuRequest) => void;
   onSent: () => void;
   /** 加号面板的 AI 生成 */
   onCompose?: () => void;
@@ -102,7 +102,6 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
   /** 全屏编辑：value 为进入时的内容，append 为进入时追加的文字（富文本内容时插入表情、语音转文字等） */
   const [editor, setEditor] = useState<{ value: ComposeValue; append?: string } | null>(null);
   const openEditor = useCallback((append?: string) => setEditor({ value: store.get().value, append }), [store]);
-  const sendRef = useRef<ViewRef>(null);
 
   // 打开时填入网页的草稿（只填一次，用户已经输入了就不覆盖）
   const draftApplied = useRef(false);
@@ -344,21 +343,17 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
     },
   });
 
+  // 长按发送键：轻震一下，弹出发送方式
   const openSendMenu = useCallback(() => {
-    if (!sendRef.current) return;
-    measureInWindow(sendRef.current).then(({ x, y, width, height }) => {
-      openMenu({
-        anchor: { x, y, width, height },
-        align: 'right',
-        inset: spacing.sm,
-        groups: [[
-          { key: 'silence', label: t('无声发送'), icon: BellOff, onPress: () => submit({ silence: true }) },
-          { key: 'md', label: t('MD 格式发送'), icon: Code, onPress: () => submit({ format: 'md' }) },
-          { key: 'text', label: t('普通格式发送'), icon: Type, onPress: () => submit({ format: 'text' }) },
-        ]],
-      });
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    showActionSheet({
+      groups: [[
+        { key: 'silence', label: t('无声发送'), icon: BellOff, onPress: () => submit({ silence: true }) },
+        { key: 'md', label: t('MD 格式发送'), icon: Code, onPress: () => submit({ format: 'md' }) },
+        { key: 'text', label: t('普通格式发送'), icon: Type, onPress: () => submit({ format: 'text' }) },
+      ]],
     });
-  }, [openMenu, submit]);
+  }, [submit]);
 
   const modeTitle = !mode ? '' : mode.kind === 'edit'
     ? t('编辑消息')
@@ -390,7 +385,6 @@ export function useDialogComposer({ session, group, colors, styles, openMenu, on
       onLeaveVoice={() => setVoiceAt(null)}
       top={<><Collapse>{modeBar}</Collapse><FocusInput token={focusToken} store={store} /></>}
       editing={mode?.kind === 'edit'}
-      sendRef={sendRef}
       onSendMenu={openSendMenu}
       enterSend={enterSend}
       onExpand={openEditor}
@@ -528,7 +522,6 @@ function ComposerInput({ store, editing, onSend, onSendMenu, onExpand, ...props 
   voiceBar?: ReactNode;
   onLeaveVoice: () => void;
   top: ReactNode;
-  sendRef: React.RefObject<ViewRef | null>;
   enterSend: boolean;
   colors: Colors;
   styles: ChatStyles;

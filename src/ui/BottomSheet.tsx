@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from './Icon';
 import { t } from './i18n';
 import { LayerContext, leaveLayer } from './ModalStack';
-import { pressed, radius, spacing, typography, useColors } from './tokens';
+import { pressed, radius, spacing, typography, useColors, type Colors } from './tokens';
 
 /** 弹出与拖动回弹：临界阻尼，不过冲（同 iOS 系统抽屉） */
 const SPRING = { duration: 450, dampingRatio: 1 };
@@ -49,7 +49,7 @@ export interface SheetControl {
  * beforeClose：用户要关（点遮罩、下拉、返回键、取消）时先问，resolve 才关；close 控制不经过它
  * list：内容以可滚动的列表收尾，弹窗底部不垫安全区，由列表把 control.bottom 加进 contentContainerStyle（滚到底时最后一项仍在安全区之上）
  */
-export function BottomSheet({ title, left, cancelText, right, onClose, beforeClose, children, fill, list }: {
+export function BottomSheet({ title, left, cancelText, right, onClose, beforeClose, children, fill, list, colors: fixedColors }: {
   title?: string;
   /** 标题左侧的操作，替换默认的「取消」（如二级页的返回）；函数形式拿到 dismiss 等 */
   left?: ReactNode | ((control: SheetControl) => ReactNode);
@@ -63,8 +63,11 @@ export function BottomSheet({ title, left, cancelText, right, onClose, beforeClo
   /** 占满可用高度（内容是会变长的列表时，避免加载后跳高） */
   fill?: boolean;
   list?: boolean;
+  /** 固定配色（如预览页固定深色），不给时跟随主题 */
+  colors?: Colors;
 }) {
-  const colors = useColors();
+  const themeColors = useColors();
+  const colors = fixedColors ?? themeColors;
   // 在弹窗栈里（如输入弹窗）时遮罩由栈来画，这里只留点击关闭
   const layerKey = useContext(LayerContext);
   const insets = useSafeAreaInsets();

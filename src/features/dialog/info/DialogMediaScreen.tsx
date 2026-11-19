@@ -2,12 +2,12 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Link2, X } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, SectionList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { measureInWindow } from '../../../../packages/chat-ui/src';
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
+import { showActionSheet } from '../../../ui/ActionSheet';
 import { Icon } from '../../../ui/Icon';
 import { t, useTranslations } from '../../../ui/i18n';
 import { PageHeader } from '../../../ui/PageHeader';
@@ -16,7 +16,6 @@ import { useRevealSelected } from '../../../ui/useRevealSelected';
 import { openMediaPreview } from '../../media';
 import { useBackToWeb } from '../../shared-webview/useBackToWeb';
 import { useCoverTopLayer } from '../../shared-webview/useCoverTopLayer';
-import { ActionMenu, type MenuRequest } from '../ActionMenu';
 import { useDownloadProgress } from '../fileActions';
 import { fileKind, formatBytes } from '../message/MessageBody';
 import { formatDay, formatTime } from '../parts';
@@ -89,7 +88,6 @@ function MediaList({ dialogId, type, colors }: { dialogId: number; type: MediaTy
   const [error, setError] = useState(false);
   const [language, setLanguage] = useState('');
   const [loadingMore, setLoadingMore] = useState(false);
-  const [menu, setMenu] = useState<MenuRequest | null>(null);
   /** 更早一页的锚点，0 表示到头 */
   const prev = useRef(0);
 
@@ -145,60 +143,51 @@ function MediaList({ dialogId, type, colors }: { dialogId: number; type: MediaTy
   };
 
   /** 长按文件：在线预览、分享 */
-  const fileMenu = (item: MediaItem, row: ComponentRef<typeof View>) => {
+  const fileMenu = (item: MediaItem) => {
     if (!item.file) return;
-    const file = { id: item.id, ...item.file };
-    measureInWindow(row).then((anchor) => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-      setMenu({ anchor, align: 'right', inset: spacing.page, groups: [msgFileMenu(file)] });
-    }).catch(() => {});
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    showActionSheet({ groups: [msgFileMenu({ id: item.id, ...item.file })] });
   };
 
   return (
-    <>
-      <SectionList
-        sections={sections}
-        keyExtractor={(row) => (Array.isArray(row) ? `row-${row[0]?.at}` : String(row.id))}
-        stickySectionHeadersEnabled={false}
-        onEndReached={loadMore}
-        onEndReachedThreshold={0.5}
-        contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl }}
-        ListEmptyComponent={<Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('暂无数据')}</Text>}
-        ListFooterComponent={loadingMore ? <ActivityIndicator style={styles.more} color={colors.text3} /> : undefined}
-        renderSectionHeader={({ section }) => <Text style={[typography.footnote, styles.month, { color: colors.text3 }]}>{section.title}</Text>}
-        renderItem={({ item: row }) => (Array.isArray(row) ? (
-          <View style={styles.gridRow}>
-            {row.map((image) => (
-              <Pressable
-                key={image.at}
-                onPress={() => openMediaPreview({ kind: 'pictures', paths: gallery, position: gallery.length - 1 - image.at, language })}
-              >
-                <Image source={image.src} recyclingKey={image.src} contentFit="cover" style={{ width: tile, height: tile, backgroundColor: colors.fill }} />
-              </Pressable>
-            ))}
-          </View>
-        ) : (
-          <MediaRow item={row} type={type} colors={colors} onPress={() => openItem(row)} onLongPress={(view) => fileMenu(row, view)} />
-        ))}
-      />
-      {menu && <ActionMenu request={menu} colors={colors} onClose={() => setMenu(null)} />}
-    </>
+    <SectionList
+      sections={sections}
+      keyExtractor={(row) => (Array.isArray(row) ? `row-${row[0]?.at}` : String(row.id))}
+      stickySectionHeadersEnabled={false}
+      onEndReached={loadMore}
+      onEndReachedThreshold={0.5}
+      contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl }}
+      ListEmptyComponent={<Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('暂无数据')}</Text>}
+      ListFooterComponent={loadingMore ? <ActivityIndicator style={styles.more} color={colors.text3} /> : undefined}
+      renderSectionHeader={({ section }) => <Text style={[typography.footnote, styles.month, { color: colors.text3 }]}>{section.title}</Text>}
+      renderItem={({ item: row }) => (Array.isArray(row) ? (
+        <View style={styles.gridRow}>
+          {row.map((image) => (
+            <Pressable
+              key={image.at}
+              onPress={() => openMediaPreview({ kind: 'pictures', paths: gallery, position: gallery.length - 1 - image.at, language })}
+            >
+              <Image source={image.src} recyclingKey={image.src} contentFit="cover" style={{ width: tile, height: tile, backgroundColor: colors.fill }} />
+            </Pressable>
+          ))}
+        </View>
+      ) : (
+        <MediaRow item={row} type={type} colors={colors} onPress={() => openItem(row)} onLongPress={() => fileMenu(row)} />
+      ))}
+    />
   );
 }
 
 function MediaRow({ item, type, colors, onPress, onLongPress }: {
   item: MediaItem; type: MediaType; colors: Colors; onPress: () => void;
-  /** 参数为整行的视图（菜单贴着它显示） */
-  onLongPress: (row: ComponentRef<typeof View>) => void;
+  onLongPress: () => void;
 }) {
-  const rowRef = useRef<ComponentRef<typeof View>>(null);
   const time = `${formatDay(item.time)} ${formatTime(item.time)}`;
   if (item.file) {
     return (
       <Pressable
-        ref={rowRef}
         onPress={onPress}
-        onLongPress={() => rowRef.current && onLongPress(rowRef.current)}
+        onLongPress={onLongPress}
         style={({ pressed: down }) => [styles.row, { backgroundColor: down ? colors.fillPressed : colors.surface }]}
       >
         <FileMain id={item.id} file={item.file} time={time} colors={colors} />

@@ -8,8 +8,6 @@ import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t, useTranslations } from '../../ui/i18n';
 import { inputTypography, pressed, radius, spacing, typography, type Colors } from '../../ui/tokens';
-import { measureInWindow } from '../../../packages/chat-ui/src';
-import type { Rect } from '../dialog/ActionMenu';
 import { RichBlocks } from '../dialog/message/RichText';
 import { formatDay, formatTime } from '../dialog/parts';
 import { addForm, canSubmit, isAddDirty, plainHtml, plainText, submitTaskAdd, useAddForm, useContentPreview } from './addForm';
@@ -227,16 +225,11 @@ function HeadButton({ icon, colors, onPress }: { icon: typeof X; colors: Colors;
   );
 }
 
-/** 属性胶囊：点按时带上自己的位置（菜单从这里弹出） */
-function PropChip({ colors, muted, onPress, children }: { colors: Colors; muted: boolean; onPress: (anchor: Rect) => void; children: ReactNode }) {
-  const ref = useRef<ComponentRef<typeof View>>(null);
-  const press = () => {
-    if (ref.current) measureInWindow(ref.current).then(onPress).catch(() => {});
-  };
+/** 属性胶囊 */
+function PropChip({ colors, muted, onPress, children }: { colors: Colors; muted: boolean; onPress: () => void; children: ReactNode }) {
   return (
     <Pressable
-      ref={ref}
-      onPress={press}
+      onPress={onPress}
       style={({ pressed: down }) => [
         styles.chip,
         muted ? { borderColor: colors.separator, borderWidth: 1 } : { backgroundColor: colors.fill },

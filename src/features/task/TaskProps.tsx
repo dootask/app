@@ -1,16 +1,14 @@
-import * as Haptics from 'expo-haptics';
 import { CalendarClock, CalendarPlus, ChevronDown, CircleDot, Eye, Flag, PencilLine, Plus, Repeat, Tag, Trash2, UserRound, UsersRound, type LucideIcon } from 'lucide-react-native';
-import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type TextStyle } from 'react-native';
 
+import { showActionSheet, type MenuItem } from '../../ui/ActionSheet';
 import { UserAvatar } from '../../ui/Avatar';
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
 import { showInputSheet } from '../../ui/InputSheet';
 import { radius, spacing, typography, type Colors } from '../../ui/tokens';
-import { measureInWindow } from '../../../packages/chat-ui/src';
-import type { MenuItem, MenuRequest, Rect } from '../dialog/ActionMenu';
 import type { WebMember, WebUser } from '../dialog/message/types';
 import { formatDay, formatTime } from '../dialog/parts';
 import { MemberPicker } from '../dialog/TodoSetSheet';
@@ -45,8 +43,6 @@ export const PROPS_TEXTS = [
 const LINE = 26;
 const ICON_SIZE = 18;
 const LABEL_WIDTH = 72;
-/** 内容那一列离行左边的距离：弹窗与它左对齐 */
-const VALUE_X = spacing.page + ICON_SIZE + spacing.md + LABEL_WIDTH + spacing.md;
 /** 文字上下补到首行高度 */
 const padToLine = (style: TextStyle) => (LINE - (style.lineHeight ?? LINE)) / 2;
 
@@ -67,40 +63,32 @@ type Picking = 'owners' | 'assists' | 'visibility';
 /**
  * 任务属性的编辑操作与弹窗（弹窗要盖住整页，由任务页渲染在滚动内容之外）
  */
-export function useTaskProps(task: WebTask, userId: number, defaultTime: [string, string], language: string, colors: Colors,
-  openMenu: (request: MenuRequest) => void) {
+export function useTaskProps(task: WebTask, userId: number, defaultTime: [string, string], language: string, colors: Colors) {
   const [sheet, setSheet] = useState<'time' | 'delay' | 'tags' | Picking | null>(null);
   const times = useTimesChange(task, colors);
   const { id } = task;
-
-  // 与 anchor 左边缘对齐：点属性行时是内容那一列，从加号菜单里选的是加号菜单的位置
-  const menu = useCallback((anchor: Rect, items: MenuItem[] | MenuItem[][]) => {
-    Haptics.selectionAsync().catch(() => {});
-    const groups = Array.isArray(items[0]) ? items as MenuItem[][] : [items as MenuItem[]];
-    openMenu({ anchor, align: 'left', inset: anchor.x, groups });
-  }, [openMenu]);
 
   const save = useCallback((call: Promise<Msg>) => call.then(toastMsg, (error: unknown) => {
     toastError(error);
     throw error;
   }), []);
 
-  const pressTime = (anchor: Rect) => {
+  const pressTime = () => {
     if (!(task.startAt > 0 && task.endAt > 0)) {
       setSheet('time');
       return;
     }
-    menu(anchor, [
+    showActionSheet({ groups: [
       [
         { key: 'delay', label: t('任务延期'), icon: CalendarPlus, onPress: () => setSheet('delay') },
         { key: 'edit', label: t('修改时间'), icon: PencilLine, onPress: () => setSheet('time') },
       ],
       [{ key: 'clear', label: t('清除时间'), icon: Trash2, danger: true, onPress: () => times.change({ start: 0, end: 0 }).catch(() => {}) }],
-    ]);
+    ] });
   };
 
-  const pressPriority = (anchor: Rect) => {
-    taskApi.priorities().then((list) => menu(anchor, list.map((item) => ({
+  const pressPriority = () => {
+    taskApi.priorities().then((list) => showActionSheet({ groups: [list.map((item) => ({
       key: String(item.level),
       label: item.name,
       dot: item.color,
@@ -108,12 +96,12 @@ export function useTaskProps(task: WebTask, userId: number, defaultTime: [string
       onPress: () => {
         if (item.level !== task.priority?.level) save(taskApi.setPriority(id, item.level)).catch(() => {});
       },
-    }))), toastError);
+    }))] }), toastError);
   };
 
-  const pressVisibility = (anchor: Rect) => {
-    menu(anchor, [
-      ...[1, 2].map((value) => ({
+  const pressVisibility = () => {
+    showActionSheet({ groups: [[
+      ...[1, 2].map((value): MenuItem => ({
         key: String(value),
         label: t(value === 1 ? '项目人员' : '任务人员'),
         checked: task.visibility === value,
@@ -122,7 +110,7 @@ export function useTaskProps(task: WebTask, userId: number, defaultTime: [string
         },
       })),
       { key: '3', label: t('指定成员'), checked: task.visibility === 3, onPress: () => setSheet('visibility') },
-    ]);
+    ]] });
   };
 
   const setLoop = (loop: string | number) => {
@@ -147,10 +135,10 @@ export function useTaskProps(task: WebTask, userId: number, defaultTime: [string
     });
   };
 
-  const pressLoop = (anchor: Rect) => {
+  const pressLoop = () => {
     const current = task.loop || 'never';
-    menu(anchor, [
-      ...LOOPS.map((item) => ({
+    showActionSheet({ groups: [[
+      ...LOOPS.map((item): MenuItem => ({
         key: item.key,
         label: t(item.label),
         checked: item.key === current,
@@ -159,7 +147,7 @@ export function useTaskProps(task: WebTask, userId: number, defaultTime: [string
         },
       })),
       { key: 'custom', label: t('自定义'), checked: /^\d+$/.test(current), onPress: customLoop },
-    ]);
+    ]] });
   };
 
   const close = () => setSheet(null);
@@ -248,8 +236,7 @@ export interface AddableSection {
   key: string;
   label: string;
   icon: LucideIcon;
-  /** anchor 为加号菜单的位置，要再弹菜单时（如选上传来源）弹在这里 */
-  onAdd: (anchor: Rect) => void;
+  onAdd: () => void;
 }
 
 interface PropRowData {
@@ -257,7 +244,7 @@ interface PropRowData {
   icon: LucideIcon;
   label: string;
   set: boolean;
-  onPress: (anchor: Rect) => void;
+  onPress: () => void;
   content: ReactNode;
 }
 
@@ -265,20 +252,18 @@ interface PropRowData {
  * 属性：有值的逐行列出（有工作流时第一行是状态），点按编辑；没值的属性和空的区域收进最后的加号行，
  * 点加号行弹菜单选要添加哪个。只读时只列有值的
  */
-export function TaskProps({ task, users, editable, colors, actions, sections, onStatus, openMenu }: {
+export function TaskProps({ task, users, editable, colors, actions, sections, onStatus }: {
   task: WebTask;
   users: Record<number, WebUser>;
   editable: boolean;
   colors: Colors;
   actions: TaskPropsActions;
   sections: AddableSection[];
-  /** 点状态行：贴着它弹状态菜单 */
-  onStatus: (anchor: Rect) => void;
-  openMenu: (request: MenuRequest) => void;
+  /** 点状态行：弹状态面板 */
+  onStatus: () => void;
 }) {
   const hasTime = task.startAt > 0 && task.endAt > 0;
   const loop = task.loop && task.loop !== 'never' ? task.loop : '';
-  const plusRef = useRef<ComponentRef<typeof View>>(null);
 
   const rows: PropRowData[] = [
     {
@@ -331,22 +316,12 @@ export function TaskProps({ task, users, editable, colors, actions, sections, on
   const rest = editable ? rows.filter((row) => !row.set) : [];
   const addable = editable ? sections : [];
 
-  const pressPlus = () => {
-    if (!plusRef.current) return;
-    measureInWindow(plusRef.current).then((row) => {
-      Haptics.selectionAsync().catch(() => {});
-      const anchor = { ...row, x: row.x + spacing.page, width: row.width - spacing.page };
-      openMenu({
-        anchor,
-        align: 'left',
-        inset: anchor.x,
-        groups: [
-          rest.map((row) => ({ key: row.key, label: row.label, icon: row.icon, onPress: () => row.onPress(anchor) })),
-          addable.map((item) => ({ key: item.key, label: item.label, icon: item.icon, onPress: () => item.onAdd(anchor) })),
-        ].filter((group) => group.length > 0),
-      });
-    }).catch(() => {});
-  };
+  const pressPlus = () => showActionSheet({
+    groups: [
+      rest.map((row) => ({ key: row.key, label: row.label, icon: row.icon, onPress: row.onPress })),
+      addable.map((item) => ({ key: item.key, label: item.label, icon: item.icon, onPress: item.onAdd })),
+    ].filter((group) => group.length > 0),
+  });
 
   return (
     <View style={styles.list}>
@@ -366,7 +341,6 @@ export function TaskProps({ task, users, editable, colors, actions, sections, on
       ))}
       {rest.length + addable.length > 0 && (
         <Pressable
-          ref={plusRef}
           onPress={pressPlus}
           style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
         >
@@ -380,19 +354,14 @@ export function TaskProps({ task, users, editable, colors, actions, sections, on
   );
 }
 
-/** 一行属性：图标、名称，右侧内容（多行时图标、名称对着第一行）；点按时 anchor 为内容那一列 */
+/** 一行属性：图标、名称，右侧内容（多行时图标、名称对着第一行） */
 export function PropRow({ icon, label, editable, colors, onPress, children }: {
-  icon: LucideIcon; label: string; editable: boolean; colors: Colors; onPress: (anchor: Rect) => void; children: ReactNode;
+  icon: LucideIcon; label: string; editable: boolean; colors: Colors; onPress: () => void; children: ReactNode;
 }) {
-  const ref = useRef<ComponentRef<typeof View>>(null);
-  const press = () => {
-    if (ref.current) measureInWindow(ref.current).then((row) => onPress({ ...row, x: row.x + VALUE_X, width: row.width - VALUE_X })).catch(() => {});
-  };
   return (
     <Pressable
-      ref={ref}
       disabled={!editable}
-      onPress={press}
+      onPress={onPress}
       style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
     >
       <View style={styles.line}><Icon icon={icon} color={colors.text3} size={ICON_SIZE} /></View>

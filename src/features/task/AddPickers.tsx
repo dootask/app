@@ -1,11 +1,10 @@
-import * as Haptics from 'expo-haptics';
 import { CalendarClock, PencilLine, Trash2, UserRound } from 'lucide-react-native';
-import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 
+import { showActionSheet, type MenuItem } from '../../ui/ActionSheet';
 import { t } from '../../ui/i18n';
 import { showInputSheet } from '../../ui/InputSheet';
 import type { Colors } from '../../ui/tokens';
-import { ActionMenu, type MenuItem, type MenuRequest, type Rect } from '../dialog/ActionMenu';
 import { addForm, useAddForm, type DraftSubtask } from './addForm';
 import { taskAddApi, type TaskTemplate } from './api';
 import { confirmDialog } from '../../ui/Dialog';
@@ -34,54 +33,44 @@ export function useAddPickers(colors: Colors) {
   const form = useAddForm();
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [conflict, setConflict] = useState<ConflictPrompt | null>(null);
-  // 菜单：每次打开换个 key
-  const [menu, setMenu] = useState<{ key: number; request: MenuRequest } | null>(null);
-  const menuSeq = useRef(0);
-
-  const openMenu = useCallback((anchor: Rect, items: MenuItem[] | MenuItem[][]) => {
-    Haptics.selectionAsync().catch(() => {});
-    const groups = Array.isArray(items[0]) ? items as MenuItem[][] : [items as MenuItem[]];
-    setMenu({ key: ++menuSeq.current, request: { anchor, align: 'left', inset: anchor.x, groups } });
-  }, []);
-
   const close = () => setSheet(null);
   const open = (kind: 'place' | 'owners' | 'assists' | 'time' | 'templates') => setSheet({ kind });
 
-  const pressTime = (anchor: Rect) => {
+  const pressTime = () => {
     if (!(form.times.start > 0)) {
       setSheet({ kind: 'time' });
       return;
     }
-    openMenu(anchor, [
+    showActionSheet({ groups: [
       [{ key: 'edit', label: t('修改时间'), icon: PencilLine, onPress: () => setSheet({ kind: 'time' }) }],
       [{ key: 'clear', label: t('清除时间'), icon: Trash2, danger: true, onPress: () => addForm.update({ times: { start: 0, end: 0 } }) }],
-    ]);
+    ] });
   };
 
-  const pressPriority = (anchor: Rect) => {
-    openMenu(anchor, form.priorities.map((item) => ({
+  const pressPriority = () => {
+    showActionSheet({ groups: [form.priorities.map((item) => ({
       key: String(item.level),
       label: `${item.name} · ${item.days > 0 ? t('(*)天', item.days) : t('无时间限制')}`,
       dot: item.color,
       checked: item.level === form.priority?.level,
       onPress: () => addForm.setPriority(item),
-    })));
+    }))] });
   };
 
-  const pressVisibility = (anchor: Rect) => {
-    openMenu(anchor, [
-      ...[1, 2].map((value) => ({
+  const pressVisibility = () => {
+    showActionSheet({ groups: [[
+      ...[1, 2].map((value): MenuItem => ({
         key: String(value),
         label: t(value === 1 ? '项目人员' : '任务人员'),
         checked: form.visibility === value,
         onPress: () => addForm.update({ visibility: value }),
       })),
       { key: '3', label: t('指定成员'), checked: form.visibility === 3, onPress: () => setSheet({ kind: 'visibility' }) },
-    ]);
+    ]] });
   };
 
-  const pressSubtask = (item: DraftSubtask, anchor: Rect) => {
-    openMenu(anchor, [
+  const pressSubtask = (item: DraftSubtask) => {
+    showActionSheet({ groups: [
       [
         {
           key: 'rename', label: t('修改名称'), icon: PencilLine, onPress: () => showInputSheet({
@@ -99,7 +88,7 @@ export function useAddPickers(colors: Colors) {
         { key: 'time', label: t('计划时间'), icon: CalendarClock, onPress: () => setSheet({ kind: 'subTime', key: item.key }) },
       ],
       [{ key: 'remove', label: t('删除'), icon: Trash2, danger: true, onPress: () => addForm.removeSubtask(item.key) }],
-    ]);
+    ] });
   };
 
   /** 套用模板：名称或描述改过（且不为空）先确认覆盖 */
@@ -219,7 +208,6 @@ export function useAddPickers(colors: Colors) {
             }}
           />
         )}
-        {menu && <ActionMenu key={menu.key} request={menu.request} colors={colors} onClose={() => setMenu(null)} />}
       </>
     );
   }

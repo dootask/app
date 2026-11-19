@@ -2,13 +2,12 @@ import * as Haptics from 'expo-haptics';
 import { ClockFading, MessageCirclePlus } from 'lucide-react-native';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { measureInWindow } from '../../../../packages/chat-ui/src';
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
+import { showActionSheet } from '../../../ui/ActionSheet';
 import { t } from '../../../ui/i18n';
 import { showDialog } from '../../../ui/Dialog';
-import { spacing, type Colors } from '../../../ui/tokens';
-import type { MenuItem, MenuRequest } from '../ActionMenu';
-import { IconButton, type ViewRef } from '../parts';
+import type { Colors } from '../../../ui/tokens';
+import { IconButton } from '../parts';
 import type { WebDialog } from '../message/types';
 import { STATUS_MENU_TEXTS, toastError as failed, useTaskStatusMenu } from '../../task/useTaskStatusMenu';
 import { taskApi } from '../../task/api';
@@ -33,11 +32,10 @@ export interface ComposeTarget {
  * 会话页的 AI 部分：AI 回复里的操作、任务状态菜单、顶栏的模型切换与会话按钮、历史会话与 AI 生成弹窗
  * onReset：切换或新建了 AI 会话，网页已换成新会话的消息
  */
-export function useDialogAi({ session, dialog, colors, openMenu, onReset }: {
+export function useDialogAi({ session, dialog, colors, onReset }: {
   session: string;
   dialog: WebDialog | null;
   colors: Colors;
-  openMenu: (request: MenuRequest) => void;
   onReset: () => void;
 }) {
   const api = useMemo(() => dialogAi(session), [session]);
@@ -45,13 +43,7 @@ export function useDialogAi({ session, dialog, colors, openMenu, onReset }: {
   const closeSheet = useCallback(() => setSheet(null), []);
   const creating = useRef(false);
 
-  /** 贴着按钮弹出：默认左缘与按钮对齐 */
-  const anchorMenu = useCallback((anchor: MenuRequest['anchor'], items: MenuItem[], align: MenuRequest['align'] = 'left') => {
-    Haptics.selectionAsync().catch(() => {});
-    openMenu({ anchor, align, inset: Math.max(spacing.sm, anchor.x), groups: [items] });
-  }, [openMenu]);
-
-  const { open: openStatusMenu } = useTaskStatusMenu(colors, openMenu);
+  const { open: openStatusMenu } = useTaskStatusMenu(colors);
 
   const actions = useMemo<AiActions>(() => ({
     stop: (msgId) => {
@@ -74,28 +66,24 @@ export function useDialogAi({ session, dialog, colors, openMenu, onReset }: {
     openTask: (taskId) => {
       taskApi.open(taskId).catch(failed);
     },
-    taskStatus: (taskId, view) => {
-      measureInWindow(view).then((anchor) => openStatusMenu(taskId, anchor)).catch(() => {});
-    },
+    taskStatus: openStatusMenu,
   }), [api, openStatusMenu]);
 
   const models = dialog?.ai?.models;
   const modelLabel = models?.list.find((item) => item.value === models.current)?.label ?? models?.current;
   const onPressModel = useMemo(() => {
     if (!models || models.list.length === 0) return undefined;
-    return (view: ViewRef) => {
-      measureInWindow(view).then((anchor) => {
-        anchorMenu(anchor, models.list.map((item) => ({
-          key: item.value,
-          label: item.label,
-          checked: item.value === models.current,
-          onPress: () => {
-            if (item.value !== models.current) api.setModel(item.value).catch(failed);
-          },
-        })), 'center');
-      }).catch(() => {});
-    };
-  }, [models, anchorMenu, api]);
+    return () => showActionSheet({
+      groups: [models.list.map((item) => ({
+        key: item.value,
+        label: item.label,
+        checked: item.value === models.current,
+        onPress: () => {
+          if (item.value !== models.current) api.setModel(item.value).catch(failed);
+        },
+      }))],
+    });
+  }, [models, api]);
 
   const createSession = useCallback(() => {
     if (creating.current) return;
@@ -117,7 +105,7 @@ export function useDialogAi({ session, dialog, colors, openMenu, onReset }: {
   const renderSheet = (target: ComposeTarget) => {
     if (sheet === 'history') return <AiHistorySheet api={api} colors={colors} onOpened={onReset} onClose={closeSheet} />;
     if (sheet === 'compose') {
-      return <AiComposeSheet api={api} colors={colors} getDraft={target.getDraft} replyId={target.replyId} onApply={target.apply} openMenu={openMenu} onClose={closeSheet} />;
+      return <AiComposeSheet api={api} colors={colors} getDraft={target.getDraft} replyId={target.replyId} onApply={target.apply} onClose={closeSheet} />;
     }
     return null;
   };

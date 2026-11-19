@@ -7,12 +7,12 @@ import Animated, { Extrapolation, interpolate, useAnimatedRef, useAnimatedScroll
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppTheme } from '../../bridge/messages/theme';
+import { showActionSheet } from '../../ui/ActionSheet';
 import { Icon } from '../../ui/Icon';
 import { t, useTranslations } from '../../ui/i18n';
 import { PageHeader } from '../../ui/PageHeader';
 import { pressed, size, spacing, typography, useColors, type Colors } from '../../ui/tokens';
 import { measureInWindow } from '../../../packages/chat-ui/src';
-import { ActionMenu, type MenuRequest, type Rect } from '../dialog/ActionMenu';
 import { FORWARD_TEXTS, ForwardSheet } from '../dialog/ForwardSheet';
 import { claimNativeOpen } from '../shared-webview/coordinator';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
@@ -152,16 +152,10 @@ function TaskDetail({ task, session, colors }: { task: WebTask; session: TaskSes
     }
   });
 
-  // 菜单：每次打开换个 key，选中项里再弹菜单（如颜色）时重新挂载
-  const [menu, setMenu] = useState<{ key: number; request: MenuRequest } | null>(null);
-  const menuSeq = useRef(0);
-  const openMenu = useCallback((request: MenuRequest) => setMenu({ key: ++menuSeq.current, request }), []);
-  const closeMenu = useCallback(() => setMenu(null), []);
-  const status = useTaskStatusMenu(colors, openMenu);
-  const actions = useTaskActions(task, session.colorList, openMenu);
-  const props = useTaskProps(task, session.userId, session.defaultTime, session.language, colors, openMenu);
+  const status = useTaskStatusMenu(colors);
+  const actions = useTaskActions(task, session.colorList, status.items);
+  const props = useTaskProps(task, session.userId, session.defaultTime, session.language, colors);
   const subtasks = useSubtasks(task, session.defaultTime, session.language, session.users, colors, status.open);
-  const moreRef = useRef<ComponentRef<typeof View>>(null);
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const viewportHeight = useRef(0);
   // 卡片底部留白：讨论栏浮在页面底部，显示时留出它的高度
@@ -182,10 +176,10 @@ function TaskDetail({ task, session, colors }: { task: WebTask; session: TaskSes
   const openContent = () => router.push({ pathname: '/task-content', params: { id: task.id } });
   const sections: AddableSection[] = [
     ...(session.content?.length === 0 ? [{ key: 'content', label: t('描述'), icon: AlignLeft, onAdd: openContent }] : []),
-    // 附件：在加号菜单的位置接着选来源，开始上传后附件区随之出现
+    // 附件：接着选来源，开始上传后附件区随之出现
     ...(showFiles ? [] : [{
       key: 'files', label: t('附件'), icon: Paperclip,
-      onAdd: (anchor: Rect) => openMenu({ anchor, align: 'left', inset: anchor.x, groups: [uploadSources(uploads.upload)] }),
+      onAdd: () => showActionSheet({ groups: [uploadSources(uploads.upload)] }),
     }]),
     ...(showSubtasks ? [] : [{ key: 'subtasks', label: t('子任务'), icon: ListChecks, onAdd: () => setAddingSubtask(true) }]),
   ];
@@ -244,10 +238,6 @@ function TaskDetail({ task, session, colors }: { task: WebTask; session: TaskSes
 
   const back = () => router.back();
 
-  const pressMore = () => {
-    if (moreRef.current) measureInWindow(moreRef.current).then(actions.more).catch(() => {});
-  };
-
   return (
     <View style={[styles.page, { backgroundColor: colors.surface }]}>
       <TaskHeaderBackground height={headerHeight} palette={palette} />
@@ -280,7 +270,7 @@ function TaskDetail({ task, session, colors }: { task: WebTask; session: TaskSes
               task={task}
               editable={editable}
               colors={colors}
-              onToggle={(anchor) => status.check(task, anchor)}
+              onToggle={() => status.check(task)}
               onArchived={actions.toggleArchive}
               onRename={actions.rename}
             />
@@ -293,8 +283,7 @@ function TaskDetail({ task, session, colors }: { task: WebTask; session: TaskSes
             colors={colors}
             actions={props}
             sections={sections}
-            onStatus={(anchor) => status.open(task.id, anchor)}
-            openMenu={openMenu}
+            onStatus={() => status.open(task.id)}
           />
           <TaskDescription
             taskId={task.id}
@@ -313,7 +302,6 @@ function TaskDetail({ task, session, colors }: { task: WebTask; session: TaskSes
               editable={editable}
               language={session.language}
               colors={colors}
-              openMenu={openMenu}
             />
           )}
           {showSubtasks && (
@@ -357,10 +345,9 @@ function TaskDetail({ task, session, colors }: { task: WebTask; session: TaskSes
         palette={palette}
         right={editable ? (
           <Pressable
-            ref={moreRef}
             hitSlop={8}
             accessibilityLabel={t('更多')}
-            onPress={pressMore}
+            onPress={actions.more}
             style={({ pressed: down }) => [styles.barButton, down && { opacity: pressed.iconOpacity }]}
           >
             <Icon icon={Ellipsis} color={palette.fg} size={22} />
@@ -386,7 +373,7 @@ function TaskDetail({ task, session, colors }: { task: WebTask; session: TaskSes
       {props.sheets}
       {subtasks.sheets}
       {(actions.sheet === 'move' || actions.sheet === 'copy') && (
-        <TaskMoveSheet key={actions.sheet} task={task} copy={actions.sheet === 'copy'} colors={colors} openMenu={openMenu} onClose={actions.closeSheet} />
+        <TaskMoveSheet key={actions.sheet} task={task} copy={actions.sheet === 'copy'} colors={colors} onClose={actions.closeSheet} />
       )}
       {actions.sheet === 'send' && (
         <ForwardSheet
@@ -399,7 +386,6 @@ function TaskDetail({ task, session, colors }: { task: WebTask; session: TaskSes
           onClose={actions.closeSheet}
         />
       )}
-      {menu && <ActionMenu key={menu.key} request={menu.request} colors={colors} onClose={closeMenu} />}
     </View>
   );
 }

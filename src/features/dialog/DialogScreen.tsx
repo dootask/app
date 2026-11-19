@@ -24,7 +24,8 @@ import { openUserProfile } from '../user/openUserProfile';
 import { startTaskAdd } from '../task/addForm';
 import { TaskQuickAdd } from '../task/TaskQuickAdd';
 import { DIALOG_AI_TEXTS, useDialogAi } from './ai/useDialogAi';
-import { ActionMenu, type MenuItem, type MenuRequest } from './ActionMenu';
+import type { MenuItem } from '../../ui/ActionSheet';
+import { MessageMenu, type MessageMenuRequest } from './MessageMenu';
 import { BARS_TEXTS, DialogBars, QuickBar, TodoSheet, UserListSheet } from './bars';
 import { COMPOSER_TEXTS, useDialogComposer } from './composer/DialogComposer';
 import { cancelDownload, FILE_ACTION_TEXTS, isAbort, openWithSystem, saveToAlbum, shareFile } from './fileActions';
@@ -123,7 +124,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
   } = session;
   const chatRef = useRef<ChatViewHandle>(null);
   const blurTargetRef = useRef<ComponentRef<typeof View>>(null);
-  const [menu, setMenu] = useState<MenuRequest | null>(null);
+  const [menu, setMenu] = useState<MessageMenuRequest | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const closeSheet = useCallback(() => setSheet(null), []);
@@ -140,7 +141,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     jumpToLatest();
     chatRef.current?.scrollToBottom();
   }, [jumpToLatest]);
-  const ai = useDialogAi({ session: session.session, dialog, colors, openMenu: setMenu, onReset: onAiReset });
+  const ai = useDialogAi({ session: session.session, dialog, colors, onReset: onAiReset });
   const onQuote = useCallback((id: number) => {
     jumpTo(id).then((found) => {
       if (found) chatRef.current?.scrollToMessage(String(id));
@@ -182,7 +183,6 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     group: isGroup,
     colors,
     styles,
-    openMenu: setMenu,
     onSent,
     onCompose: ai.openCompose,
     onLocate: onQuote,
@@ -487,7 +487,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     };
     measureInWindow(row).then(({ x, y, width, height }) => {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-      const request: MenuRequest = {
+      const request: MessageMenuRequest = {
         anchor: { x, y, width, height },
         align: info.isOwn ? 'right' : 'left',
         inset: spacing.page + (isGroup && !info.isOwn ? LEADING_WIDTH : 0),
@@ -853,7 +853,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
         />
       )}
       {composerSheet}
-      {menu && <ActionMenu request={menu} colors={colors} blurTarget={blurTargetRef} onClose={closeMenu} />}
+      {menu && <MessageMenu request={menu} colors={colors} blurTarget={blurTargetRef} onClose={closeMenu} />}
     </View>
   );
 }

@@ -8,8 +8,6 @@ import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
 import { GroupBand } from '../../ui/List';
 import { inputTypography, radius, size, spacing, typography, type Colors } from '../../ui/tokens';
-import { measureInWindow } from '../../../packages/chat-ui/src';
-import type { Rect } from '../dialog/ActionMenu';
 import type { WebUser } from '../dialog/message/types';
 import { formatDay, formatTime } from '../dialog/parts';
 import { flowColor, taskApi, type Msg } from './api';
@@ -45,7 +43,7 @@ export interface SubtaskFocus {
  * 子任务的编辑弹窗（盖住整页，由任务页渲染在滚动内容之外）
  */
 export function useSubtasks(task: WebTask, defaultTime: [string, string], language: string, users: Record<number, WebUser>, colors: Colors,
-  openStatusMenu: (taskId: number, anchor: Rect) => void) {
+  openStatusMenu: (taskId: number) => void) {
   const [editing, setEditing] = useState(0);
   // 被删除或升为主任务后不在列表里，弹窗随之消失
   const subtask = task.subtasks.find((item) => item.id === editing);
@@ -81,7 +79,7 @@ export function TaskSubtasks({ task, users, editable, focus, startAdding, colors
   colors: Colors;
   onEdit: (id: number) => void;
   /** 点完成圈 */
-  onToggle: (subtask: Subtask, anchor: Rect) => void;
+  onToggle: (subtask: Subtask) => void;
   /** 滚动到这一行 */
   onReveal: (view: ComponentRef<typeof View>) => void;
   /** 添加的输入框获得焦点：滚到键盘上方 */
@@ -110,7 +108,7 @@ export function TaskSubtasks({ task, users, editable, focus, startAdding, colors
             focusSeq={focus?.id === item.id ? focus.seq : 0}
             colors={colors}
             onPress={() => onEdit(item.id)}
-            onToggle={(anchor) => onToggle(item, anchor)}
+            onToggle={() => onToggle(item)}
             onReveal={onReveal}
           />
         </View>
@@ -127,17 +125,13 @@ export function TaskSubtasks({ task, users, editable, focus, startAdding, colors
   );
 }
 
-/** 完成圈：点了切换完成，有工作流时弹出状态菜单 */
+/** 完成圈：点了切换完成，有工作流时弹出状态面板 */
 function StatusMark({ subtask, editable, colors, onToggle }: {
-  subtask: Subtask; editable: boolean; colors: Colors; onToggle: (anchor: Rect) => void;
+  subtask: Subtask; editable: boolean; colors: Colors; onToggle: () => void;
 }) {
-  const ref = useRef<ComponentRef<typeof View>>(null);
   const done = subtask.completeAt > 0;
-  const press = () => {
-    if (ref.current) measureInWindow(ref.current).then(onToggle).catch(() => {});
-  };
   return (
-    <Pressable ref={ref} hitSlop={10} disabled={!editable} onPress={press}>
+    <Pressable hitSlop={10} disabled={!editable} onPress={onToggle}>
       <View style={[styles.check, done ? { backgroundColor: colors.primary, borderColor: colors.primary } : { borderColor: colors.text4 }]}>
         {done && <Icon icon={Check} color="#FFFFFF" size={14} />}
       </View>
@@ -152,7 +146,7 @@ function SubtaskRow({ subtask, users, editable, focusSeq, colors, onPress, onTog
   focusSeq: number;
   colors: Colors;
   onPress: () => void;
-  onToggle: (anchor: Rect) => void;
+  onToggle: () => void;
   onReveal: (view: ComponentRef<typeof View>) => void;
 }) {
   const ref = useRef<ComponentRef<typeof View>>(null);
@@ -265,7 +259,7 @@ function SubtaskEditor({ subtask, mainEndAt, defaultTime, language, users, color
   language: string;
   users: Record<number, WebUser>;
   colors: Colors;
-  openStatusMenu: (taskId: number, anchor: Rect) => void;
+  openStatusMenu: (taskId: number) => void;
   onClose: () => void;
 }) {
   const [step, setStep] = useState<'detail' | 'time' | 'owners'>('detail');
@@ -317,12 +311,11 @@ function SubtaskDetail({ subtask, own, users, colors, openStatusMenu, onStep, on
   own: boolean;
   users: Record<number, WebUser>;
   colors: Colors;
-  openStatusMenu: (taskId: number, anchor: Rect) => void;
+  openStatusMenu: (taskId: number) => void;
   onStep: (step: 'time' | 'owners') => void;
   onClose: () => void;
 }) {
   const [name, setName] = useState(subtask.name);
-  const statusRef = useRef<ComponentRef<typeof View>>(null);
 
   const rename = () => {
     const next = name.trim();
@@ -331,10 +324,6 @@ function SubtaskDetail({ subtask, own, users, colors, openStatusMenu, onStep, on
       return;
     }
     if (next !== subtask.name) taskApi.update(subtask.id, { name: next }).then(toastMsg, toastError);
-  };
-
-  const pressStatus = () => {
-    if (statusRef.current) measureInWindow(statusRef.current).then((anchor) => openStatusMenu(subtask.id, anchor)).catch(() => {});
   };
 
   const upgrade = (close: () => void) => {
@@ -381,9 +370,7 @@ function SubtaskDetail({ subtask, own, users, colors, openStatusMenu, onStep, on
             />
           </View>
           <View>
-            <View ref={statusRef} collapsable={false}>
-              <SheetRow icon={CircleDot} label={t('状态')} colors={colors} onPress={pressStatus}>{status}</SheetRow>
-            </View>
+            <SheetRow icon={CircleDot} label={t('状态')} colors={colors} onPress={() => openStatusMenu(subtask.id)}>{status}</SheetRow>
             <RowSeparator left={SHEET_ROW_INDENT} colors={colors} />
             <SheetRow icon={CalendarClock} label={t('计划时间')} colors={colors} onPress={() => onStep('time')}>
               {subtask.startAt > 0 && subtask.endAt > 0
