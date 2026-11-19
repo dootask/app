@@ -6,7 +6,9 @@ import { t } from '../../../ui/i18n';
 import { typography, type Colors } from '../../../ui/tokens';
 import type { DialogAi } from './api';
 
-export const COMPOSE_TEXTS = [...GENERATE_TEXTS, '请简要描述消息的主题、语气或要点，AI 将生成完整消息'] as const;
+export const COMPOSE_TEXTS = [
+  ...GENERATE_TEXTS, '描述你想发送的内容', 'AI 将结合当前会话生成完整消息', '总结一下今天讨论的结论', '礼貌地提醒大家周五前提交周报',
+] as const;
 
 /**
  * 输入区 AI 生成：写需求、选模型，流式看到生成的消息，可接着追问，「应用此内容」替换输入栏的内容
@@ -29,7 +31,11 @@ export function AiComposeSheet({ api, colors, getDraft, replyId, onApply, onClos
     <AiGenerateSheet
       source={source}
       colors={colors}
-      placeholder={t('请简要描述消息的主题、语气或要点，AI 将生成完整消息')}
+      intro={{
+        title: t('描述你想发送的内容'),
+        description: t('AI 将结合当前会话生成完整消息'),
+        examples: [t('总结一下今天讨论的结论'), t('礼貌地提醒大家周五前提交周报')],
+      }}
       isEmpty={(text) => !text.trim()}
       renderResult={(text) => <Text style={[typography.body, { color: colors.text }]} selectable>{text}</Text>}
       onApply={(text) => onApply(text.trim())}

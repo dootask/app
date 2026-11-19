@@ -250,6 +250,46 @@
 
 事件 `ai.compose`：`{session, id, text, process, status, error?}`，`status` 为 `running` / `done` / `error` / `cancelled`；`process` 为执行过程组（思考、工具调用，结构同 AI 回复消息体里的 `process` 块），没有时为空数组。
 
+## AI 助手（assistant）
+
+原生 AI 助手整页（方案见 `docs/ai-assistant/plan.md`）。状态都在网页的 `useAiAgent`（会话、事件流、Socket 对账、历史），网页端 `resources/web/src/shared-webview/assistant.ts`。`session` 由原生生成，一个原生页一个。
+
+| method | params | 返回 |
+|---|---|---|
+| `assistant.open` | `{session, conversationId?, dialogId?, taskId?, url?}` | `{language, context, prompts, 状态, keys, upsert}`：进入 2 小时内的当前会话，带 `conversationId` 时打开那个历史会话；`context` 为打开时所在页面 `{label, type}`（没有时 null；`type` 为 `task` / `dialog` / `project` / `file` / `report`，没有具体对象时 `page`，原生按它选标签图标），带 `dialogId` / `taskId`（原生会话页、任务详情里点浮动图标）时为那个会话 / 任务，带 `url`（二级网页页面里点浮动图标，为那个页面的当前地址）时按它的路由（外站为 null），否则按网页当前路由；`prompts` 为欢迎页建议 `[{text, icon}]`（`icon` 为网页图标名）；其余同事件 `assistant.update`，`upsert` 为全部轮次 |
+| `assistant.close` | `{session}` | —：原生页关闭 |
+| `assistant.models` | `{session}` | `{groups, current}`：同 `ai.composeModels`（与网页 AI 助手共用上次的选择） |
+| `assistant.send` | `{session, text?, images?, model, context?}` | —：发送，`text` 与 `images` 至少有一个；`context` 为带上打开时的页面上下文（`page_context`） |
+| `assistant.regenerate` | `{session, messageId, model, text?}` | —：重新生成最后一轮；`text` 有值时为改了问题（编辑问题） |
+| `assistant.stop` | `{session}` | —：停止生成 |
+| `assistant.resume` | `{session, messageId, confirmId, approved}` | —：确认或拒绝 |
+| `assistant.cardAction` | `{session, messageId, cardId, action}` | —：卡片动作（如 `dismiss`） |
+| `assistant.batchCreate` | `{session, messageId, cardId, rows}` | `{created, errors}`：同 `ai.batchCreate` |
+| `assistant.feedback` | `{session, messageId, value, reason?}` | —：`value` 为 `like` / `dislike` / `''`（取消），`reason` 为没帮助的原因 |
+| `assistant.loadMore` | `{session}` | —：加载更早的消息 |
+| `assistant.newSession` | `{session}` | —：新会话 |
+| `assistant.history` | `{session}` | `[{id, title, time, current}]`：最近 50 个会话 |
+| `assistant.load` | `{session, conversationId}` | —：切换到历史会话 |
+| `assistant.delete` | `{session, conversationId?, all?}` | —：删除一个会话，`all` 为清空全部 |
+| `assistant.floatVisible` | — | `{visible}`：全局浮动图标该显示（已登录、装了 AI 应用、用户没在 ai 插件「个人偏好」里关掉）；变化经事件 `assistant.floatVisible` `{visible}` 推送 |
+
+事件 `assistant.update`：`{session, conversationId, loading, hasMore, loadingMore, busy, keys, upsert}`，变化合并 100ms 推一次。`loading` 为正在打开会话（显示骨架）；`busy` 为有回复在生成；`keys` 为全部轮次的 key（从早到晚），`upsert` 为变了的轮次 `{key, last, user, assistant}`：`user` 为 `{id, text, images}`，`assistant` 为 `{id, status, body, text, model, time, feedback}`，`body` 同 AI 回复消息体（`mine` 为 true），`text` 为复制用的纯文本，`model` 为模型名。
+
+## AI 生成弹窗（aiGenerate）
+
+网页 `ai.assistant` 的生成类场景（新建项目、汇报整理、汇报分析、微应用 compose 类 sessionKey）在 App 竖屏时改开原生页 `aiGenerate`（透明页，下面仍是网页）。调用方的 `onBeforeSend` / `onRender` / `onApply` 留在网页，网页端 `resources/web/src/shared-webview/ai-generate.ts`。`session` 由网页打开时生成，经 `shellOpenNative('aiGenerate', {session})` 传入；每次打开都是新的生成会话。
+
+| method | params | 返回 |
+|---|---|---|
+| `aiGenerate.init` | `{session}` | `{title, description, examples, applyText, autoSubmit}`：介绍区标题（调用方 title）、说明（调用方 placeholder）、示例、应用按钮文字（空为默认「应用此内容」）、是否打开即生成；session 不存在时报错，原生直接退回 |
+| `aiGenerate.models` | — | 同 `ai.composeModels` |
+| `aiGenerate.start` | `{session, model, prompt?, conversationId?, regenerateId?, edited?, images?}` | `{id, conversationId, messageId}`：同 `ai.compose`，`prompt` 可空（留空直接生成） |
+| `aiGenerate.cancel` | `{session, id}` | —：停止一轮 |
+| `aiGenerate.apply` | `{session, id}` | —：把这一轮的结果交给调用方 `onApply`；没有内容或 `onApply` 失败时报错，原生弹窗保留；提示由网页给 |
+| `aiGenerate.close` | `{session}` | —：弹窗关了，停掉还在生成的并丢掉请求 |
+
+事件 `aiGenerate.update`：`{session, id, status, process, blocks, error?}`，`blocks` 为展示文字（调用方 `onRender`，没有时为原文）转成的块结构，`process` 同 `ai.compose` 的执行过程。
+
 ## 任务（task）
 
 | method | params | 返回 |
@@ -430,6 +470,8 @@
 | 「创建群组」（加号菜单、应用页、通讯录长按、网页资料弹窗；`createGroup` 事件） | `groupCreate` → `/group-create` | `{userids}`：预选成员，逗号分隔，不含自己；原生用 `user.basics` 取资料 |
 | 「新会议」（加号菜单、应用页、通讯录长按「发起会议」；不在会话里发起的才改） | `meetingCreate` → `/meeting-create` | `{self, userids}`：自己与默认邀请的人（逗号分隔，不含自己）；开始走 `user.meetingStart` |
 | 「加入会议」（加号菜单、应用页、本站会议链接） | `meetingJoin` → `/meeting-join` | `{meetingid?}`：会议链接带来的频道 ID（只读显示），没有时在弹窗里填；加入走 `user.meetingJoin` |
+| AI 助手（`ai.open`：浮动按钮、搜索里「继续问」、微应用 `openAIAssistantGlobal`） | `aiAssistant` → `/ai-assistant` | `{conversationId?}`：要打开的历史会话，没有时进入当前会话 |
+| AI 生成（`ai.assistant` 生成类：新建项目、汇报整理与分析、微应用） | `aiGenerate` → `/ai-generate` | `{session}`：见「AI 生成弹窗」 |
 
 `/group-create`、`/meeting-create`、`/meeting-join` 是透明页，只有底部弹窗，下面露出网页，不盖 WebView。
 

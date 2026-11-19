@@ -11,8 +11,8 @@ import { descriptionTone } from './TaskDescription';
 
 export const TASK_AI_TEXTS = [
   ...GENERATE_TEXTS,
-  '请简要描述任务目标、背景或预期交付，AI 将生成标题、详细说明和子任务',
-  '补充要求（选填），AI 将在已填写的内容基础上完善标题、描述和子任务',
+  '描述你想创建的任务', 'AI 将生成标题、详细说明和子任务', '补充要求（选填）', 'AI 将在已填写的内容基础上完善标题、描述和子任务',
+  '下周三前完成登录页改版，拆成设计、开发、测试', '整理本月客户反馈，列出需要修复的问题',
 ] as const;
 
 const source: GenerateSource<AiOutput> = {
@@ -53,9 +53,13 @@ export function TaskAiSheet({ colors, onClose }: { colors: Colors; onClose: () =
     <AiGenerateSheet
       source={source}
       colors={colors}
-      placeholder={filled
-        ? t('补充要求（选填），AI 将在已填写的内容基础上完善标题、描述和子任务')
-        : t('请简要描述任务目标、背景或预期交付，AI 将生成标题、详细说明和子任务')}
+      intro={filled
+        ? { title: t('补充要求（选填）'), description: t('AI 将在已填写的内容基础上完善标题、描述和子任务') }
+        : {
+            title: t('描述你想创建的任务'),
+            description: t('AI 将生成标题、详细说明和子任务'),
+            examples: [t('下周三前完成登录页改版，拆成设计、开发、测试'), t('整理本月客户反馈，列出需要修复的问题')],
+          }}
       allowEmpty={filled}
       isEmpty={isEmpty}
       renderResult={(result) => <Output result={result} colors={colors} />}

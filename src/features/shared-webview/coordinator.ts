@@ -45,6 +45,8 @@ const NATIVE_PAGES: Record<string, string> = {
   dialog: '/dialog',
   task: '/task',
   taskAdd: '/task-add',
+  aiAssistant: '/ai-assistant',
+  aiGenerate: '/ai-generate',
   userProfile: '/user-profile',
   groupCreate: '/group-create',
   meetingCreate: '/meeting-create',
