@@ -30,6 +30,8 @@ public class DooTaskKeyboardDockModule: Module {
         view.setLift(CGFloat(height), animated: animated)
       }.runOnQueue(.main)
     }
+
+    View(KeyboardDockCenterView.self) {}
   }
 }
 
@@ -49,6 +51,8 @@ public final class KeyboardDockView: ExpoView {
   private var lift: CGFloat = 0
   /// 本坞内正在（或最近）编辑的输入框
   private weak var input: UIView?
+  /// 坞内的居中层
+  private let centers = NSHashTable<KeyboardDockCenterView>.weakObjects()
 
   public required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -124,11 +128,34 @@ public final class KeyboardDockView: ExpoView {
 
   public override func layoutSubviews() {
     // keyboard-controller 给输入框挂了隐形的 inputAccessoryView（下拉收键盘从输入栏顶边开始跟手），
-    // 它算在键盘里、guide 顶边随之上移，但看不见；补回它的高度。挂上、隐藏都会引起这里重新布局
-    let accessory = (input as? UIResponder)?.inputAccessoryView?.frame.height ?? 0
+    // 它算在键盘里、guide 顶边随之上移，但看不见；补回它的高度。挂上、隐藏都会引起这里重新布局。
+    // 补丁让它在获得焦点前就挂好、随键盘一起弹出；只有真的进了键盘窗口才算，否则输入栏会被压到键盘后面
+    let accessoryView = (input as? UIResponder)?.inputAccessoryView
+    let accessory = accessoryView?.window != nil ? accessoryView?.frame.height ?? 0 : 0
     keyboardConstraint.constant = keyboardOffset + accessory
     liftConstraint.constant = lift > 0 ? keyboardOffset - lift : 0
     super.layoutSubviews()
+    // 键盘、面板托起坞都会走到这里（键盘在它自己的动画里，面板在 setLift 的动画里），居中层在同一个动画里跟着挪
+    let shift = dockShift
+    for center in centers.allObjects {
+      center.setShift(shift)
+    }
+  }
+
+  /// 坞当前被托起的高度
+  private var dockShift: CGFloat {
+    max(0, bounds.maxY - dockView.frame.maxY)
+  }
+
+  // MARK: - Center
+
+  func register(_ center: KeyboardDockCenterView) {
+    centers.add(center)
+    UIView.performWithoutAnimation { center.setShift(dockShift) }
+  }
+
+  func unregister(_ center: KeyboardDockCenterView) {
+    centers.remove(center)
   }
 
   // MARK: - Panel
@@ -146,5 +173,52 @@ public final class KeyboardDockView: ExpoView {
     } else {
       UIView.performWithoutAnimation { self.layoutIfNeeded() }
     }
+  }
+}
+
+/**
+ * 坞内居中层：坞托起 d 时，坞的顶端 d 藏到导航栏后面，内容下移 d/2，在露出的部分里保持居中。
+ * 位移由坞在自己的布局里设置，与坞的托起同一个动画；React Native 的子视图放在内层，变换不受 React 的属性更新影响
+ */
+public final class KeyboardDockCenterView: ExpoView {
+  private let contentView = UIView()
+  private weak var dock: KeyboardDockView?
+
+  public required init(appContext: AppContext? = nil) {
+    super.init(appContext: appContext)
+    addSubview(contentView)
+  }
+
+  public override func mountChildComponentView(_ childComponentView: UIView, index: Int) {
+    contentView.insertSubview(childComponentView, at: index)
+  }
+
+  public override func unmountChildComponentView(_ childComponentView: UIView, index: Int) {
+    childComponentView.removeFromSuperview()
+  }
+
+  public override func layoutSubviews() {
+    super.layoutSubviews()
+    // 带着变换，不能设 frame
+    contentView.bounds = CGRect(origin: .zero, size: bounds.size)
+    contentView.center = CGPoint(x: bounds.midX, y: bounds.midY)
+  }
+
+  public override func didMoveToWindow() {
+    super.didMoveToWindow()
+    dock?.unregister(self)
+    dock = nil
+    guard window != nil else { return }
+    var ancestor = superview
+    while let view = ancestor, !(view is KeyboardDockView) {
+      ancestor = view.superview
+    }
+    dock = ancestor as? KeyboardDockView
+    dock?.register(self)
+  }
+
+  func setShift(_ shift: CGFloat) {
+    let transform = CGAffineTransform(translationX: 0, y: shift / 2)
+    if contentView.transform != transform { contentView.transform = transform }
   }
 }

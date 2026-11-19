@@ -1,8 +1,39 @@
+diff --git a/node_modules/react-native-keyboard-controller/ios/interactive/KeyboardAreaExtender.swift b/node_modules/react-native-keyboard-controller/ios/interactive/KeyboardAreaExtender.swift
+index bc25b9e..85b809a 100644
+--- a/node_modules/react-native-keyboard-controller/ios/interactive/KeyboardAreaExtender.swift
++++ b/node_modules/react-native-keyboard-controller/ios/interactive/KeyboardAreaExtender.swift
+@@ -47,6 +47,16 @@ class KeyboardAreaExtender: NSObject {
+     }
+   }
+ 
++  /// Called right before `responder` becomes first responder: no `reloadInputViews` is needed yet
++  func attachBeforeFocus(to responder: UIResponder) {
++    guard let textInput = responder as? TextInput,
++          textInput.inputAccessoryView == nil,
++          let offset = KeyboardOffsetProvider.shared.getOffset(forTextInputNativeID: Optional(responder).nativeID)
++    else { return }
++    currentInputAccessoryView = InvisibleInputAccessoryView(height: CGFloat(truncating: offset))
++    textInput.inputAccessoryView = currentInputAccessoryView
++  }
++
+   private var isVisible: Bool {
+     return currentInputAccessoryView?.isShown ?? false
+   }
 diff --git a/node_modules/react-native-keyboard-controller/ios/swizzling/UIResponderSwizzle.swift b/node_modules/react-native-keyboard-controller/ios/swizzling/UIResponderSwizzle.swift
-index 32ae6de..54f00a1 100644
+index 32ae6de..e6940bd 100644
 --- a/node_modules/react-native-keyboard-controller/ios/swizzling/UIResponderSwizzle.swift
 +++ b/node_modules/react-native-keyboard-controller/ios/swizzling/UIResponderSwizzle.swift
-@@ -88,6 +88,22 @@ extension UIResponder {
+@@ -26,6 +26,9 @@ extension UIResponder {
+ 
+     let swizzledBecomeImplementation: @convention(block) (UIResponder) -> Bool = { (self) in
+       pendingBecomeResponder = self as? TextInput
++      // Attach the invisible accessory view before the keyboard shows, so it is part of the show animation.
++      // Attaching it after the keyboard has appeared changes the keyboard frame once more and the page jumps.
++      KeyboardAreaExtender.shared.attachBeforeFocus(to: self)
+ 
+       DispatchQueue.main.asyncAfter(deadline: .now() + UIUtils.nextFrame) {
+         pendingBecomeResponder = nil
+@@ -88,6 +91,22 @@ extension UIResponder {
      method_setImplementation(originalResignMethod, implementation)
    }
  

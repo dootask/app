@@ -33,6 +33,12 @@ const ios = Platform.OS === 'ios';
 
 export const KeyboardDock: ComponentType<KeyboardDockProps> | null = ios ? requireNativeViewManager('DooTaskKeyboardDock') : null;
 
+/**
+ * 坞内居中层（iOS）：坞托起 d 时，内容由原生在同一个动画里下移 d/2，在坞露出的部分里保持居中。
+ * 只能放在 KeyboardDock 里面
+ */
+export const KeyboardDockCenter: ComponentType<ViewProps> | null = ios ? requireNativeViewManager('DooTaskKeyboardDock', 'KeyboardDockCenterView') : null;
+
 const dockModule = ios ? requireNativeModule<DockModule>('DooTaskKeyboardDock') : null;
 
 /**

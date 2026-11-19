@@ -6,7 +6,7 @@ import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue, withTiming
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatViewContext, INPUT_NATIVE_ID, type ChatContextValue } from './context';
-import { KeyboardDock, type KeyboardDockHandle } from './KeyboardDock';
+import { KeyboardDock, KeyboardDockCenter, type KeyboardDockHandle } from './KeyboardDock';
 import { MessageList, type MessageListHandle } from './MessageList';
 import type { ChatViewHandle, ChatViewProps } from './types';
 import { useBottomInset } from './useBottomInset';
@@ -52,8 +52,11 @@ function ChatViewInner<T>(props: ChatViewProps<T>, ref: React.Ref<ChatViewHandle
     listOpacity.value = listHidden ? 0 : withTiming(1, { duration: 150 });
   }, [listHidden, listOpacity]);
   const listStyle = useAnimatedStyle(() => ({ opacity: listOpacity.value }));
-  // 居中的提示按露出的部分摆：键盘、面板弹起时整体上移，顶端这一截藏在导航栏后面
-  const centerStyle = useAnimatedStyle(() => ({ paddingTop: Math.max(0, Math.max(keyboard.value, panel.value) - safeBottom) }));
+  // 居中的提示按露出的部分摆：消息区整体上移 d、顶端 d 藏在导航栏后面，提示相对消息区下移 d/2，露出部分里仍居中。
+  // 下移必须与消息区的上移同一个动画：iOS 由底坞在原生里摆（KeyboardDockCenter），Android 与 bodyStyle 同一个值
+  const centerStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: Math.max(0, Math.max(keyboard.value, panel.value) - safeBottom) / 2 }],
+  }));
   // 没有消息时加载提示、空状态居中显示（列表里的加载提示会贴在倒置列表的起点，即最底部）
   const empty = messages.length === 0;
   const center = listHidden || (empty && props.loadingEarlier) ? props.loadingIndicator : empty ? props.emptyContent : null;
@@ -159,7 +162,9 @@ function ChatViewInner<T>(props: ChatViewProps<T>, ref: React.Ref<ChatViewHandle
             />
           </Animated.View>
         </GestureDetector>
-        {center != null && <Animated.View style={[styles.center, centerStyle]} pointerEvents="none">{center}</Animated.View>}
+        {center != null && (KeyboardDockCenter
+          ? <KeyboardDockCenter style={styles.center} pointerEvents="none">{center}</KeyboardDockCenter>
+          : <Animated.View style={[styles.center, centerStyle]} pointerEvents="none">{center}</Animated.View>)}
         <View style={styles.floating} pointerEvents="box-none">
           {floating}
           {showScrollToBottom && (
