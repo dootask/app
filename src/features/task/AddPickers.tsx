@@ -5,7 +5,7 @@ import { showActionSheet, type MenuItem } from '../../ui/ActionSheet';
 import { t } from '../../ui/i18n';
 import { showInputSheet } from '../../ui/InputSheet';
 import type { Colors } from '../../ui/tokens';
-import { addForm, useAddForm, type DraftSubtask } from './addForm';
+import { addForm, NAME_MAX, useAddForm, type DraftSubtask } from './addForm';
 import { taskAddApi, type TaskTemplate } from './api';
 import { confirmDialog } from '../../ui/Dialog';
 import { PLACE_PICKER_TEXTS, PlacePicker } from './PlacePicker';
@@ -18,8 +18,6 @@ export const ADD_PICKER_TEXTS = [
   ...PROPS_TEXTS, ...PLACE_PICKER_TEXTS, ...TEMPLATE_SHEET_TEXTS,
   '(*)天', '无时间限制', '修改名称', '删除', '当前已有修改的内容，是否要覆盖？',
 ] as const;
-
-export const NAME_MAX = 255;
 
 type Sheet =
   | { kind: 'place' | 'owners' | 'assists' | 'visibility' | 'time' | 'templates' }

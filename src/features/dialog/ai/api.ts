@@ -1,3 +1,4 @@
+import type { GenerateModels } from '../../../ui/AiGenerateSheet';
 import { onShellEvent, shellRequest } from '../../shared-webview/shellRpc';
 
 /**
@@ -11,12 +12,6 @@ export interface AiSessionItem {
   current: boolean;
   /** 毫秒时间戳 */
   createdAt: number;
-}
-
-export interface ComposeModels {
-  groups: { label: string; options: { id: string; label: string }[] }[];
-  /** 上次用的（或默认的）模型 id */
-  current: string;
 }
 
 export interface ComposeEvent {
@@ -45,7 +40,7 @@ export function dialogAi(session: string) {
     sessionList: (page: number) => shellRequest<{ list: AiSessionItem[]; hasMore: boolean }>('ai.sessionList', { session, page }),
     sessionOpen: (id: number) => shellRequest('ai.sessionOpen', { session, id }),
     sessionRename: (id: number, title: string) => shellRequest<{ title: string }>('ai.sessionRename', { session, id, title }),
-    composeModels: () => shellRequest<ComposeModels>('ai.composeModels', { session }),
+    composeModels: () => shellRequest<GenerateModels>('ai.composeModels', { session }),
     /** 开始生成，返回生成 id，内容经 onCompose 推送 */
     compose: (params: { prompt: string; model: string; draft: string; replyId?: number }) => shellRequest<string>('ai.compose', { session, ...params }),
     composeCancel: (id: string) => shellRequest('ai.composeCancel', { session, id }),

@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { ArrowUp, CalendarClock, ChevronDown, Flag, Maximize2, SquarePen, UserRound, X } from 'lucide-react-native';
+import { ArrowUp, CalendarClock, ChevronDown, Flag, ListChecks, Maximize2, Sparkles, SquarePen, UserRound, X } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -10,19 +10,22 @@ import { t, useTranslations } from '../../ui/i18n';
 import { inputTypography, pressed, radius, spacing, typography, type Colors } from '../../ui/tokens';
 import { RichBlocks } from '../dialog/message/RichText';
 import { formatDay, formatTime } from '../dialog/parts';
-import { addForm, canSubmit, isAddDirty, plainHtml, plainText, submitTaskAdd, useAddForm, useContentPreview } from './addForm';
-import { ADD_PICKER_TEXTS, NAME_MAX, useAddPickers } from './AddPickers';
+import { addForm, canSubmit, isAddDirty, NAME_MAX, plainHtml, plainText, submitTaskAdd, useAddForm, useContentPreview } from './addForm';
+import { ADD_PICKER_TEXTS, useAddPickers } from './AddPickers';
 import { taskApi } from './api';
 import { confirmDialog } from '../../ui/Dialog';
 import { toastFailure } from './confirm';
 import { descriptionTone } from './TaskDescription';
+import { TASK_AI_TEXTS, TaskAiSheet } from './TaskAiSheet';
 import { AvatarStack } from './TaskSection';
 
 export const QUICK_ADD_TEXTS = [
-  ...ADD_PICKER_TEXTS,
-  '新建任务', '任务名称', '添加描述', '编辑描述', '[owner_self].我', '负责人', '计划时间', '优先级', '暂无项目', '加载失败', '添加成功', '查看',
+  ...ADD_PICKER_TEXTS, ...TASK_AI_TEXTS,
+  '新建任务', '任务名称', '添加描述', '编辑描述', '[owner_self].我', '负责人', '计划时间', '优先级', '暂无项目', '加载失败', '添加成功', '查看', '子任务',
   '确定要放弃新建任务吗？', '放弃',
 ] as const;
+
+const AI_BUTTON = 32;
 
 /** 描述最多显示几行，超出在框内滚动 */
 const DESC_LINES = 6;
@@ -31,7 +34,7 @@ const DESC_MAX = typography.callout.lineHeight! * DESC_LINES + 4;
 /**
  * 半屏快速添加任务（会话里消息的「新任务」）：顶栏左关闭、右「展开」进整页（/task-add，表单原样带过去）；
  * 名称、描述（只有文字时直接改；带格式的只预览，点按去描述编辑页，同会话输入栏里带格式的草稿）、负责人 / 时间 / 优先级，
- * 底栏选项目与列表、创建。调用前先 startTaskAdd
+ * 名称右侧 ✨ 为 AI 生成（同网页），底栏选项目与列表、创建；AI 生成了子任务时多一个「子任务」胶囊，点按展开到整页去改。调用前先 startTaskAdd
  */
 export function TaskQuickAdd({ colors, onClose }: { colors: Colors; onClose: () => void }) {
   useTranslations(QUICK_ADD_TEXTS);
@@ -40,6 +43,7 @@ export function TaskQuickAdd({ colors, onClose }: { colors: Colors; onClose: () 
   const nameInput = useRef<ComponentRef<typeof TextInput>>(null);
   const descInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [saving, setSaving] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   // 只有段落与换行的描述当文字改；自己输入的不再反推（免得光标跳），别处换了描述（默认模板、描述编辑页）才重新取文字
   const plain = plainText(form.content);
   const [desc, setDesc] = useState(() => plain ?? '');
@@ -114,26 +118,33 @@ export function TaskQuickAdd({ colors, onClose }: { colors: Colors; onClose: () 
           return (
             <>
               <View style={styles.form}>
-                <TextInput
-                  ref={nameInput}
-                  value={form.name}
-                  onChangeText={(text) => {
-                    // 回车跳到描述（名称不换行）
-                    if (text.includes('\n')) {
-                      if (descEditable) descInput.current?.focus();
-                      else nameInput.current?.blur();
-                    }
-                    addForm.update({ name: text.replace(/\n/g, ' ') });
-                  }}
-                  multiline
-                  submitBehavior="submit"
-                  returnKeyType="next"
-                  maxLength={NAME_MAX}
-                  placeholder={t('任务名称')}
-                  placeholderTextColor={colors.text4}
-                  selectionColor={colors.primary}
-                  style={[inputTypography.body, typography.title1, styles.name, { color: colors.text }]}
-                />
+                <View style={init.ai && styles.nameRow}>
+                  <TextInput
+                    ref={nameInput}
+                    value={form.name}
+                    onChangeText={(text) => {
+                      // 回车跳到描述（名称不换行）
+                      if (text.includes('\n')) {
+                        if (descEditable) descInput.current?.focus();
+                        else nameInput.current?.blur();
+                      }
+                      addForm.update({ name: text.replace(/\n/g, ' ') });
+                    }}
+                    multiline
+                    submitBehavior="submit"
+                    returnKeyType="next"
+                    maxLength={NAME_MAX}
+                    placeholder={t('任务名称')}
+                    placeholderTextColor={colors.text4}
+                    selectionColor={colors.primary}
+                    style={[inputTypography.body, typography.title1, styles.name, init.ai && styles.nameFlex, { color: colors.text }]}
+                  />
+                  {init.ai && (
+                    <Pressable onPress={() => setAiOpen(true)} hitSlop={8} accessibilityLabel={t('AI 生成')} style={({ pressed: down }) => [styles.ai, down && { backgroundColor: colors.fill }]}>
+                      <Icon icon={Sparkles} color={colors.text3} size={20} />
+                    </Pressable>
+                  )}
+                </View>
                 {descEditable
                   ? (
                     <TextInput
@@ -187,6 +198,12 @@ export function TaskQuickAdd({ colors, onClose }: { colors: Colors; onClose: () 
                       <ChipText muted={!form.priority} colors={colors}>{form.priority?.name ?? t('优先级')}</ChipText>
                     </PropChip>
                   )}
+                  {form.subtasks.length > 0 && (
+                    <PropChip colors={colors} onPress={expand} muted={false}>
+                      <Icon icon={ListChecks} color={colors.text3} size={16} />
+                      <ChipText muted={false} colors={colors}>{`${t('子任务')} ${form.subtasks.length}`}</ChipText>
+                    </PropChip>
+                  )}
                 </View>
               </View>
               <View style={[styles.bar, { borderTopColor: colors.separator }]}>
@@ -212,6 +229,7 @@ export function TaskQuickAdd({ colors, onClose }: { colors: Colors; onClose: () 
         }}
       </BottomSheet>
       {pickers.element}
+      {aiOpen && <TaskAiSheet colors={colors} onClose={() => setAiOpen(false)} />}
     </>
   );
 }
@@ -249,6 +267,10 @@ const styles = StyleSheet.create({
   placeholder: { minHeight: 160, alignItems: 'center', justifyContent: 'center' },
   form: { paddingHorizontal: spacing.page, gap: spacing.sm },
   name: { padding: 0, margin: 0, paddingTop: spacing.xs, paddingBottom: spacing.sm, textAlignVertical: 'top' },
+  nameRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  nameFlex: { flex: 1 },
+  /** 与名称第一行垂直居中（名称上方有 paddingTop） */
+  ai: { width: AI_BUTTON, height: AI_BUTTON, borderRadius: radius.block, alignItems: 'center', justifyContent: 'center', marginTop: spacing.xs + (typography.title1.lineHeight! - AI_BUTTON) / 2 },
   desc: { padding: 0, margin: 0, textAlignVertical: 'top', lineHeight: typography.callout.lineHeight },
   richDesc: { gap: spacing.sm },
   richLoading: { alignSelf: 'flex-start', paddingVertical: spacing.xs },

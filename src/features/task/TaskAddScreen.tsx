@@ -1,5 +1,5 @@
 import { router, usePreventRemove } from 'expo-router';
-import { AlignLeft, CalendarClock, ChevronDown, Eye, Flag, ListPlus, SquarePen, UserRound, UsersRound } from 'lucide-react-native';
+import { AlignLeft, CalendarClock, ChevronDown, Eye, Flag, ListPlus, Sparkles, SquarePen, UserRound, UsersRound } from 'lucide-react-native';
 import { useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -18,17 +18,18 @@ import { RichBlocks } from '../dialog/message/RichText';
 import type { Block, WebUser } from '../dialog/message/types';
 import { formatDay, formatTime } from '../dialog/parts';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
-import { addForm, canSubmit, isAddDirty, submitTaskAdd, useAddForm, useContentPreview, type DraftSubtask } from './addForm';
-import { ADD_PICKER_TEXTS, NAME_MAX, useAddPickers } from './AddPickers';
+import { addForm, canSubmit, isAddDirty, NAME_MAX, submitTaskAdd, useAddForm, useContentPreview, type DraftSubtask } from './addForm';
+import { ADD_PICKER_TEXTS, useAddPickers } from './AddPickers';
 import { taskApi } from './api';
 import { toastFailure } from './confirm';
+import { TASK_AI_TEXTS, TaskAiSheet } from './TaskAiSheet';
 import { DESCRIPTION_TEXTS, descriptionTone } from './TaskDescription';
 import { People, PriorityPill, PropRow, PropText } from './TaskProps';
 import { AddRow, RowSeparator, SectionButton, TaskSection } from './TaskSection';
 import { formatRange } from './times';
 
 const TEXTS = [
-  ...ADD_PICKER_TEXTS, ...DESCRIPTION_TEXTS,
+  ...ADD_PICKER_TEXTS, ...DESCRIPTION_TEXTS, ...TASK_AI_TEXTS,
   '新建任务', '添加', '任务名称', '添加描述', '暂无项目', '更多', '查看', '添加成功', '子任务', '添加子任务',
   '确定要放弃新建任务吗？', '放弃', '加载失败',
 ] as const;
@@ -39,7 +40,7 @@ const PREVIEW_MAX = 240;
 
 /**
  * 原生新建任务整页（/task-add，从半屏快速添加「展开」或网页「添加任务」进入，表单见 addForm）：
- * 标题下为项目与列表，名称、模板、属性（负责人 / 协助人员 / 计划时间 / 优先级 / 可见性）、描述、子任务，能力同网页 TaskAdd
+ * 标题下为项目与列表，名称（右侧 ✨ 为 AI 生成，同网页）、模板、属性（负责人 / 协助人员 / 计划时间 / 优先级 / 可见性）、描述、子任务，能力同网页 TaskAdd
  * 返回直接回到打开它的页面（会话或网页）
  */
 export function TaskAddScreen() {
@@ -51,6 +52,7 @@ export function TaskAddScreen() {
   const pickers = useAddPickers(colors);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const nameInput = useRef<ComponentRef<typeof TextInput>>(null);
   const { init, place, content } = form;
 
@@ -136,7 +138,7 @@ export function TaskAddScreen() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl }}
       >
-        <View style={styles.hero}>
+        <View style={[styles.hero, init.ai && styles.heroRow]}>
           <TextInput
             ref={nameInput}
             value={form.name}
@@ -152,8 +154,13 @@ export function TaskAddScreen() {
             placeholder={t('任务名称')}
             placeholderTextColor={colors.text4}
             selectionColor={colors.primary}
-            style={[inputTypography.body, typography.title1, styles.name, { color: colors.text }]}
+            style={[inputTypography.body, typography.title1, styles.name, init.ai && styles.nameFlex, { color: colors.text }]}
           />
+          {init.ai && (
+            <Pressable onPress={() => setAiOpen(true)} hitSlop={8} accessibilityLabel={t('AI 生成')} style={({ pressed: down }) => [styles.ai, down && { backgroundColor: colors.fill }]}>
+              <Icon icon={Sparkles} color={colors.text3} size={20} />
+            </Pressable>
+          )}
         </View>
         {!!templateList && (templateList.list.length > 0 || templateList.more) && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.templates}>
@@ -214,6 +221,7 @@ export function TaskAddScreen() {
         </TaskSection>
       </KeyboardAwareScrollView>
       {pickers.element}
+      {aiOpen && <TaskAiSheet colors={colors} onClose={() => setAiOpen(false)} />}
     </View>
   );
 }
@@ -302,6 +310,10 @@ const styles = StyleSheet.create({
   place: { flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: '100%' },
   placeText: { flexShrink: 1 },
   name: { padding: 0, margin: 0, textAlignVertical: 'top' },
+  heroRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  nameFlex: { flex: 1 },
+  /** 与名称第一行垂直居中 */
+  ai: { width: 32, height: 32, borderRadius: radius.block, alignItems: 'center', justifyContent: 'center', marginTop: (typography.title1.lineHeight! - 32) / 2 },
   templates: { gap: spacing.sm, paddingHorizontal: spacing.page, paddingTop: spacing.md },
   props: { paddingVertical: spacing.sm },
   preview: { paddingHorizontal: spacing.page, paddingBottom: spacing.sm },

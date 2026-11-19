@@ -1,4 +1,5 @@
-import { shellRequest } from '../shared-webview/shellRpc';
+import { onShellEvent, shellRequest } from '../shared-webview/shellRpc';
+import type { GenerateModels, GenerateStatus } from '../../ui/AiGenerateSheet';
 import type { Colors } from '../../ui/tokens';
 import type { AiBody, Block, MsgBody, WebMember, WebUser } from '../dialog/message/types';
 import type { UploadTarget } from '../dialog/upload';
@@ -198,11 +199,40 @@ export interface AddParams {
   templateId: number;
 }
 
+export interface AiParams {
+  prompt: string;
+  model: string;
+  name: string;
+  /** 描述 HTML */
+  content: string;
+  templateId: number;
+  hasOwner: boolean;
+  hasTimes: boolean;
+  priorityName: string;
+  projectName: string;
+  columnName: string;
+  subtasks: string[];
+}
+
+/** AI 生成的结果：描述为块结构（预览用），结束（完成或停止）时另带 HTML（填进描述） */
+export interface AiOutput {
+  title: string;
+  blocks: Block[];
+  subtasks: string[];
+  content?: string;
+}
+
+export interface AiEvent extends AiOutput {
+  id: string;
+  status: GenerateStatus;
+  error?: string;
+}
+
 /** 新建任务（网页端见 utils/sharedWebViewTaskAdd.js） */
 export const taskAddApi = {
-  /** 默认的项目与列表（优先用给定的；没有项目时为 null），自己的用户信息、时间设置 */
+  /** 默认的项目与列表（优先用给定的；没有项目时为 null），自己的用户信息、时间设置，ai 为能否用 AI 生成 */
   init: (place: { projectId?: number; columnId?: number }) =>
-    shellRequest<{ place: AddPlace | null; userId: number; users: WebUser[]; defaultTime: [string, string]; language: string }>('taskAdd.init', place),
+    shellRequest<{ place: AddPlace | null; userId: number; users: WebUser[]; defaultTime: [string, string]; language: string; ai: boolean }>('taskAdd.init', place),
   /** 名称下一排的模板；more 为还有没列出的，defaultId 为本项目的默认模板（0 为没有） */
   templates: (projectId: number) => shellRequest<{ list: TaskTemplate[]; more: boolean; defaultId: number }>('taskAdd.templates', { projectId }),
   searchTemplates: (projectId: number, keyword: string, page: number) =>
@@ -216,6 +246,11 @@ export const taskAddApi = {
   submit: (params: AddParams) => shellRequest<Msg & { id: number }>('taskAdd.submit', { ...params }),
   /** 描述 HTML 转成块结构（预览用） */
   preview: (html: string) => shellRequest<Block[]>('dialog.richPreview', { html }),
+  aiModels: () => shellRequest<GenerateModels>('taskAdd.aiModels'),
+  /** 按要求（可空）与已填的内容生成标题、描述与子任务，返回生成 id，内容经 onAi 推送 */
+  ai: (params: AiParams) => shellRequest<string>('taskAdd.ai', { ...params }),
+  aiCancel: (id: string) => shellRequest('taskAdd.aiCancel', { id }),
+  onAi: (listener: (event: AiEvent) => void) => onShellEvent<AiEvent>('taskAdd.ai', listener),
 };
 
 export const taskApi = {

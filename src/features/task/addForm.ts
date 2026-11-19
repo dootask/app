@@ -23,11 +23,16 @@ export interface AddPreset {
   priority?: number;
 }
 
+/** 任务名称最长 */
+export const NAME_MAX = 255;
+
 export interface AddInit {
   userId: number;
   self: WebUser[];
   defaultTime: [string, string];
   language: string;
+  /** 能否用 AI 生成 */
+  ai: boolean;
 }
 
 export interface DraftSubtask {
@@ -143,7 +148,7 @@ export function startTaskAdd(preset: AddPreset = {}) {
     const times = preset.start && preset.end ? { start: preset.start, end: preset.end } : null;
     update({
       status: 'ready',
-      init: { userId: res.userId, self: res.users, defaultTime: res.defaultTime, language: res.language },
+      init: { userId: res.userId, self: res.users, defaultTime: res.defaultTime, language: res.language, ai: res.ai },
       place: res.place,
       owners: [res.userId],
       priorities: list,
@@ -192,6 +197,17 @@ export const addForm = {
     if (!form.init) return;
     const owner = form.init.userId;
     update((prev) => ({ subtasks: [...prev.subtasks, { key: ++subtaskSeq, name, owner, start: 0, end: 0 }] }));
+  },
+
+  /** 套用 AI 生成的：有标题换名称、有描述换描述、有子任务换掉原有的（负责人为第一个负责人，没有时为自己，同网页） */
+  applyAi({ title, content, subtasks }: { title: string; content: string; subtasks: string[] }) {
+    if (!form.init) return;
+    const owner = form.owners[0] ?? form.init.userId;
+    update((prev) => ({
+      ...title ? { name: title.slice(0, NAME_MAX) } : {},
+      ...content ? { content } : {},
+      ...subtasks.length > 0 ? { subtasks: subtasks.map((name) => ({ key: ++subtaskSeq, name, owner, start: 0, end: 0 })) } : {},
+    }));
   },
 
   updateSubtask(key: number, change: Partial<DraftSubtask>) {
