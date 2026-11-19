@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react-native';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { UserAvatar } from '../../ui/Avatar';
 import { BottomSheet, type SheetControl } from '../../ui/BottomSheet';
@@ -8,6 +8,7 @@ import { CheckMark, Chip } from '../../ui/Chip';
 import { DateTimePicker } from '../../ui/DateTimePicker';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
+import { LineInput } from '../../ui/LineInput';
 import { type Colors, inputTypography, pressed, radius, spacing, typography } from '../../ui/tokens';
 import type { WebMember, WebUser } from './message/types';
 import { formatDay, formatTime } from './parts';
@@ -265,7 +266,7 @@ export function MemberPicker({ title, standalone, members, failed, selected, col
       <View style={styles.pickBody}>
         <View style={[styles.search, { backgroundColor: colors.fill }]}>
           <Icon icon={Search} color={colors.text3} size={16} />
-          <TextInput
+          <LineInput
             value={keyword}
             onChangeText={setKeyword}
             placeholder={t('搜索成员')}

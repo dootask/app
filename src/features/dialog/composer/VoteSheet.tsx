@@ -6,6 +6,7 @@ import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
+import { LineInput } from '../../../ui/LineInput';
 import { type Colors, inputTypography, radius, spacing, typography } from '../../../ui/tokens';
 
 export const VOTE_SHEET_TEXTS = [
@@ -74,7 +75,7 @@ export function VoteSheet({ colors, onSend, onClose }: {
         <View style={styles.options}>
           {options.map((option) => (
             <View key={option.id} style={[styles.option, { backgroundColor: colors.fill }]}>
-              <TextInput
+              <LineInput
                 value={option.text}
                 onChangeText={(value) => setOptions((list) => list.map((item) => (item.id === option.id ? { ...item, text: value } : item)))}
                 placeholder={t('请输入选项内容')}

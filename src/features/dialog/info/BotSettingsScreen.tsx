@@ -9,6 +9,7 @@ import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { UserAvatar, type AvatarSize } from '../../../ui/Avatar';
 import { Icon } from '../../../ui/Icon';
 import { t, useTranslations } from '../../../ui/i18n';
+import { LineInput } from '../../../ui/LineInput';
 import { ListRow, ListSection } from '../../../ui/List';
 import { PageHeader } from '../../../ui/PageHeader';
 import { type Colors, inputTypography, pressed, radius, spacing, typography, useColors } from '../../../ui/tokens';
@@ -172,7 +173,7 @@ export function BotSettingsScreen({ dialogId }: { dialogId: number }) {
               </Field>
               {bot.own && (
                 <Field label={t('消息保留')} colors={colors}>
-                  <TextInput
+                  <LineInput
                     value={clearDay}
                     onChangeText={(text) => setClearDay(text.replace(/\D/g, ''))}
                     keyboardType="number-pad"
@@ -186,7 +187,7 @@ export function BotSettingsScreen({ dialogId }: { dialogId: number }) {
               )}
               {bot.own && (
                 <Field label="Webhook" colors={colors}>
-                  <TextInput
+                  <LineInput
                     value={webhookUrl}
                     onChangeText={setWebhookUrl}
                     maxLength={255}

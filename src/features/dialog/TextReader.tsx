@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
+import { LineInput } from '../../ui/LineInput';
 import { type Colors, inputTypography, spacing, typography } from '../../ui/tokens';
 
 export const TEXT_READER_TEXTS = ['选择文本', '搜索', '关闭'] as const;
@@ -81,7 +82,7 @@ export function TextReader({ text, colors, onClose }: { text: string; colors: Co
           </Pressable>
           {searching ? (
             <>
-              <TextInput
+              <LineInput
                 autoFocus
                 value={query}
                 placeholder={t('搜索')}

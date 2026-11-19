@@ -6,6 +6,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, wi
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
+import { LineInput } from '../../ui/LineInput';
 import { GroupBand } from '../../ui/List';
 import { inputTypography, radius, size, spacing, typography, type Colors } from '../../ui/tokens';
 import type { WebUser } from '../dialog/message/types';
@@ -228,7 +229,7 @@ function AddInput({ taskId, colors, onFocus, onDone }: {
   return (
     <View ref={ref} style={styles.row}>
       <View style={[styles.check, { borderColor: colors.text4, borderStyle: 'dashed' }]} />
-      <TextInput
+      <LineInput
         value={name}
         onChangeText={setName}
         autoFocus

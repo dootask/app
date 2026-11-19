@@ -1,19 +1,18 @@
-import { router, usePreventRemove } from 'expo-router';
+import { Stack, router, usePreventRemove } from 'expo-router';
 import {
   Bold, Heading, ImagePlus, Italic, Link, List, ListOrdered, ListTodo, Underline, type LucideIcon,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
-import Animated, { useAnimatedStyle } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated from 'react-native-reanimated';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
 import { showDialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { t, useTranslations } from '../../ui/i18n';
 import { PageHeader } from '../../ui/PageHeader';
-import { radius, size, spacing, typography, useColors } from '../../ui/tokens';
+import { radius, spacing, typography, useColors } from '../../ui/tokens';
+import { useEditorKeyboard } from '../../ui/useEditorKeyboard';
 import { useAppTheme } from '../../bridge/messages/theme';
 import { FULL_EDITOR_TEXTS, LinkSheet } from '../dialog/composer/FullEditor';
 import { encodeImage, pickImages } from '../dialog/info/pickAvatar';
@@ -65,9 +64,7 @@ export function TaskContentEditor({ id }: { id: number }) {
   useCoverTopLayer();
   const colors = useColors();
   const { themeName } = useAppTheme();
-  const insets = useSafeAreaInsets();
-  const keyboard = useReanimatedKeyboardAnimation();
-  const pageStyle = useAnimatedStyle(() => ({ paddingBottom: Math.max(insets.bottom, -keyboard.height.get()) }));
+  const { pageStyle, toolsStyle } = useEditorKeyboard();
   const webRef = useRef<ComponentRef<typeof WebView>>(null);
   const [page, setPage] = useState<{ page: string; html: string; base: string } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -76,8 +73,8 @@ export function TaskContentEditor({ id }: { id: number }) {
   const [formats, setFormats] = useState<Partial<Record<Tool, boolean>>>({});
   const [linking, setLinking] = useState(false);
   const booted = useRef(false);
-  // 编辑器就绪后离开页面都先让它失焦：WebView 被移除前收起键盘，否则键盘会留在上一页
-  const [guarded, setGuarded] = useState(false);
+  // 编辑器就绪后离开页面都先让它失焦：WebView 被移除前收起键盘，否则键盘会留在上一页（iOS 侧滑由手势开始时收起）
+  const [focusable, setFocusable] = useState(false);
   const pendingLeave = useRef<(() => void) | null>(null);
   // 保存时向页面要内容，回来的 content 消息交给它
   const pendingContent = useRef<((html: string) => void) | null>(null);
@@ -90,7 +87,11 @@ export function TaskContentEditor({ id }: { id: number }) {
     webRef.current?.injectJavaScript(`window.editor.${method}(${arg === undefined ? '' : JSON.stringify(arg)});true;`);
   }, []);
 
-  const theme = { bg: colors.surface, text: colors.text, placeholder: colors.text4, link: colors.link, fill: colors.fill };
+  const theme = {
+    bg: colors.surface, text: colors.text, placeholder: colors.text4, link: colors.link, fill: colors.fill, primary: colors.primary, primarySoft: colors.primarySoft,
+    // 清单勾选后的白勾（同网页 on-accent）
+    onAccent: '#FFFFFF',
+  };
   const themeKey = JSON.stringify(theme);
   useEffect(() => {
     if (booted.current) call('theme', JSON.parse(themeKey));
@@ -101,11 +102,8 @@ export function TaskContentEditor({ id }: { id: number }) {
     call('blur');
   };
 
-  const disablePrevention = usePreventRemove(guarded, ({ repeat }) => {
-    if (!dirty) {
-      leave(repeat);
-      return;
-    }
+  // 只在有改动时拦下离开（确认放弃）：iOS 原生侧滑拦不住，会先滑走再被挂回来，所以有改动时关掉侧滑
+  const disablePrevention = usePreventRemove(focusable && dirty, ({ repeat }) => {
     showDialog({ title: t('修改的内容尚未保存，确定要放弃修改吗？'), buttons: [
       { text: t('取消'), style: 'cancel' },
       { text: t('放弃'), style: 'destructive', onPress: () => leave(repeat) },
@@ -120,7 +118,7 @@ export function TaskContentEditor({ id }: { id: number }) {
         call('init', { html: page?.html ?? '', base: page?.base ?? '', placeholder: t('详细描述...'), colors: theme, dark: themeName === 'dark' });
         break;
       case 'ready':
-        setGuarded(true);
+        setFocusable(true);
         webRef.current?.requestFocus();
         break;
       case 'error':
@@ -137,7 +135,7 @@ export function TaskContentEditor({ id }: { id: number }) {
         pendingContent.current = null;
         break;
       case 'blurred':
-        setGuarded(false);
+        setFocusable(false);
         disablePrevention();
         pendingLeave.current?.();
         pendingLeave.current = null;
@@ -184,10 +182,11 @@ export function TaskContentEditor({ id }: { id: number }) {
   const ready = !!page && !failed;
   return (
     <Animated.View style={[styles.page, { backgroundColor: colors.surface }, pageStyle]}>
+      <Stack.Screen options={{ gestureEnabled: !dirty }} />
       <PageHeader
         title={t('编辑描述')}
         colors={colors}
-        onBack={() => router.back()}
+        onBack={() => (focusable && !dirty ? leave(() => router.back()) : router.back())}
         right={(
           <Pressable
             disabled={!dirty || saving}
@@ -216,7 +215,7 @@ export function TaskContentEditor({ id }: { id: number }) {
         {failed && <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>}
       </View>
       {ready && (
-        <View style={[styles.tools, { borderTopColor: colors.separator }]}>
+        <Animated.View style={[styles.tools, { borderTopColor: colors.separator }, toolsStyle]}>
           {TOOLS.map((tool) => {
             const active = !!formats[tool.key];
             return (
@@ -226,11 +225,11 @@ export function TaskContentEditor({ id }: { id: number }) {
                 accessibilityLabel={tool.key === 'image' ? t('图片') : undefined}
                 style={({ pressed: down }) => [styles.tool, (active || down) && { backgroundColor: active ? colors.primarySoft : colors.fillPressed }]}
               >
-                <Icon icon={tool.icon} color={active ? colors.primaryText : colors.text2} size={22} />
+                <Icon icon={tool.icon} color={active ? colors.primaryText : colors.text2} size={20} />
               </Pressable>
             );
           })}
-        </View>
+        </Animated.View>
       )}
       {linking && (
         <LinkSheet
@@ -252,6 +251,6 @@ const styles = StyleSheet.create({
   saveText: { fontWeight: '600' },
   body: { flex: 1 },
   placeholder: { marginTop: spacing.xxl * 2, textAlign: 'center' },
-  tools: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.xs, paddingVertical: spacing.xs, borderTopWidth: StyleSheet.hairlineWidth },
-  tool: { width: 36, height: size.touch, borderRadius: radius.block, alignItems: 'center', justifyContent: 'center' },
+  tools: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth },
+  tool: { width: 36, height: 36, borderRadius: radius.block, alignItems: 'center', justifyContent: 'center' },
 });

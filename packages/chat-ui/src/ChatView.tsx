@@ -115,7 +115,12 @@ function ChatViewInner<T>(props: ChatViewProps<T>, ref: React.Ref<ChatViewHandle
   const scrollBy = useCallback((delta: number) => listRef.current?.scrollBy(delta), []);
   const context = useMemo<ChatContextValue>(() => ({ controller, attachInput, scrollBy, inputProgress }), [controller, attachInput, scrollBy, inputProgress]);
 
-  const onHeaderLayout = useCallback((e: LayoutChangeEvent) => setHeaderHeight(e.nativeEvent.layout.height), []);
+  // 键盘或面板弹着时不跟头部高度：头部里的条会随弹出收起（见 useChatInputProgress），消息区此时整体上移、顶部本就藏在头部下面，
+  // 收起让出的地方直接露出消息；若跟着改 top，收起动画每帧都要重排消息区。收回到 0 那一帧的布局会补上最终高度
+  const onHeaderLayout = useCallback((e: LayoutChangeEvent) => {
+    if (inputProgress.get() > 0) return;
+    setHeaderHeight(e.nativeEvent.layout.height);
+  }, [inputProgress]);
 
   // 面板挂上后一直留着（不显示的藏起来），打开时不用现挂：现挂要在弹出动画途中一次渲染整屏内容，会掉帧。
   // 页面打开稍后预先挂好全部面板，第一次打开也不卡

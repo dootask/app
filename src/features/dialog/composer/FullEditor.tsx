@@ -2,16 +2,17 @@ import {
   Bold, ChevronDown, Italic, Link, List, ListOrdered, ListTodo, Strikethrough, TextQuote, Underline, type LucideIcon,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
-import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
+import { LineInput } from '../../../ui/LineInput';
 import { type Colors, inputTypography, radius, size, spacing, typography } from '../../../ui/tokens';
+import { useEditorKeyboard } from '../../../ui/useEditorKeyboard';
 import { shellRequest } from '../../shared-webview/shellRpc';
 import type { WebMember, WebMentionSection } from '../message/types';
 import { EMPTY_COMPOSE, type ComposeValue, type Mention, type MentionChar, type PickerChar } from './compose';
@@ -74,9 +75,7 @@ export function FullEditor({ value, append, chars, botCommands, title, edit, col
   onSend: (value: ComposeValue) => void;
 }) {
   const insets = useSafeAreaInsets();
-  // 底部让出键盘与安全区中高的那个，随键盘动画逐帧变化：工具栏贴着键盘升降，键盘收到安全区以下时停在安全区上方
-  const keyboard = useReanimatedKeyboardAnimation();
-  const pageStyle = useAnimatedStyle(() => ({ paddingBottom: Math.max(insets.bottom, -keyboard.height.get()) }));
+  const { pageStyle, toolsStyle } = useEditorKeyboard();
   const webRef = useRef<ComponentRef<typeof WebView>>(null);
   const [page, setPage] = useState<{ page: string; html: string } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -192,7 +191,7 @@ export function FullEditor({ value, append, chars, botCommands, title, edit, col
             </View>
           )}
         </View>
-        <View style={[styles.tools, { borderTopColor: colors.separator }]}>
+        <Animated.View style={[styles.tools, { borderTopColor: colors.separator }, toolsStyle]}>
           <View style={styles.toolsRow}>
             {TOOLS.map((tool) => {
               const active = isActive(formats, tool);
@@ -202,12 +201,12 @@ export function FullEditor({ value, append, chars, botCommands, title, edit, col
                   onPress={() => pressTool(tool)}
                   style={({ pressed: down }) => [styles.tool, (active || down) && { backgroundColor: active ? colors.primarySoft : colors.fillPressed }]}
                 >
-                  <Icon icon={tool.icon} color={active ? colors.primaryText : colors.text2} size={22} />
+                  <Icon icon={tool.icon} color={active ? colors.primaryText : colors.text2} size={20} />
                 </Pressable>
               );
             })}
           </View>
-        </View>
+        </Animated.View>
         {linking && (
           <LinkSheet
             colors={colors}
@@ -246,7 +245,7 @@ export function LinkSheet({ colors, onSubmit, onClose }: { colors: Colors; onSub
       )}
     >
       <View style={styles.sheetBody}>
-        <TextInput
+        <LineInput
           value={url}
           onChangeText={setUrl}
           autoFocus
@@ -273,8 +272,8 @@ const styles = StyleSheet.create({
   placeholder: { marginTop: spacing.xxl * 2, textAlign: 'center' },
   picker: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   tools: { borderTopWidth: StyleSheet.hairlineWidth },
-  toolsRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.xs, paddingVertical: spacing.xs },
-  tool: { width: 40, height: size.touch, borderRadius: radius.block, alignItems: 'center', justifyContent: 'center' },
+  toolsRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  tool: { width: 36, height: 36, borderRadius: radius.block, alignItems: 'center', justifyContent: 'center' },
   sheetBody: { paddingHorizontal: spacing.page, paddingBottom: spacing.md },
   input: { height: 44, borderRadius: radius.block, paddingHorizontal: spacing.md },
 });

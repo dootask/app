@@ -11,6 +11,7 @@ import { formatDay, formatTime } from '../dialog/parts';
 import { BODY_TEXTS, isMediaBody, isStickerBody, MediaBody, MessageBody, StickerBody } from '../dialog/message/MessageBody';
 import { bubbleTones } from '../dialog/message/MessageRow';
 import type { WebUser } from '../dialog/message/types';
+import { useReadonlyMsgPress } from '../dialog/message/useReadonlyMsgPress';
 import { taskApi, type LogChange, type Page, type TaskHandoff, type TaskLog, type TaskMessage } from './api';
 import { confirmDialog } from '../../ui/Dialog';
 import { useOpenDiscussion } from './TaskDiscussBar';
@@ -115,7 +116,7 @@ export function TaskActivity({ task, refreshKey, tab, discussion, handoff, langu
       <Animated.View ref={listRef} style={holdStyle} onLayout={(event) => { listHeight.current = event.nativeEvent.layout.height; }}>
         {shown('discussion') && (
           <View style={pane('discussion')}>
-            <DiscussionList task={task} refreshKey={refreshKey} active={current === 'discussion'} colors={colors} />
+            <DiscussionList task={task} refreshKey={refreshKey} active={current === 'discussion'} language={language} colors={colors} />
           </View>
         )}
         {shown('log') && (
@@ -398,12 +399,18 @@ function Changes({ changes, users, colors }: { changes: LogChange[]; users: Reco
   ));
 }
 
-/** 讨论：任务对话最新的几条消息，消息内容同会话页；底部「查看全部讨论」/「在聊天中继续讨论」进会话页 */
-function DiscussionList({ task, refreshKey, active, colors }: { task: WebTask; refreshKey: number; active: boolean; colors: Colors }) {
+/**
+ * 讨论：任务对话最新的几条消息，消息内容同会话页，可点开（同合并转发详情，没有长按消息菜单）；
+ * 底部「查看全部讨论」/「在聊天中继续讨论」进会话页
+ */
+function DiscussionList({ task, refreshKey, active, language, colors }: {
+  task: WebTask; refreshKey: number; active: boolean; language: string; colors: Colors;
+}) {
   const paged = usePaged<TaskMessage, Page<TaskMessage>>(task, refreshKey, active, () => taskApi.discussion(task.id).then((res) => ({ ...res, hasMore: false })));
   const { open } = useOpenDiscussion(task.id);
   const tone = useMemo(() => bubbleTones(colors).peer, [colors]);
   const { list, reload } = paged;
+  const { handlers, open: openMsg, longPress } = useReadonlyMsgPress(list, language);
   // 从会话页（或别的页）回来时静默重取，带上刚在那边发的消息；刚显示时已经取过，跳过；隐藏时不取
   const shown = useRef(false);
   const activeRef = useRef(active);
@@ -423,15 +430,15 @@ function DiscussionList({ task, refreshKey, active, colors }: { task: WebTask; r
         colors={colors}
         render={(msg, first) => (
           <Entry userid={msg.userid} at={msg.at} first={first} users={paged.users} colors={colors}>
-            <View style={styles.bubble}>
+            <Pressable style={styles.bubble} onPress={() => openMsg(msg)} onLongPress={longPress(msg)}>
               {isStickerBody(msg.body) ? <StickerBody body={msg.body} />
                 : isMediaBody(msg.body) ? <MediaBody body={msg.body} tone={tone} maxBox={MEDIA_BOX} />
                   : (
                     <View style={[styles.bubblePadded, { backgroundColor: colors.fill }]}>
-                      <MessageBody body={msg.body} tone={tone} users={paged.users} />
+                      <MessageBody body={msg.body} msgId={msg.id} tone={tone} users={paged.users} handlers={handlers} />
                     </View>
                   )}
-            </View>
+            </Pressable>
           </Entry>
         )}
       />

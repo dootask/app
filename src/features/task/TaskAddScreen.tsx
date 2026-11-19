@@ -11,6 +11,7 @@ import { UserAvatar } from '../../ui/Avatar';
 import { Chip } from '../../ui/Chip';
 import { Icon } from '../../ui/Icon';
 import { t, useTranslations } from '../../ui/i18n';
+import { LineInput } from '../../ui/LineInput';
 import { PageHeader } from '../../ui/PageHeader';
 import { inputTypography, pressed, radius, size, spacing, typography, useColors, type Colors } from '../../ui/tokens';
 import { RichBlocks } from '../dialog/message/RichText';
@@ -272,7 +273,7 @@ function SubtaskInput({ colors, onAdd }: { colors: Colors; onAdd: (name: string)
   return (
     <View style={styles.subtask}>
       <Icon icon={ListPlus} color={colors.primaryText} size={22} />
-      <TextInput
+      <LineInput
         value={value}
         onChangeText={setValue}
         placeholder={t('添加子任务')}

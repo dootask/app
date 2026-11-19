@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { MessageCircle, ShieldCheck, ShieldOff, UserMinus, UserPlus, UserRound } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
@@ -10,6 +10,7 @@ import { UserAvatar } from '../../../ui/Avatar';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
 import { t, useTranslations } from '../../../ui/i18n';
+import { LineInput } from '../../../ui/LineInput';
 import { PageHeader } from '../../../ui/PageHeader';
 import { type Colors, inputTypography, pressed, radius, size, spacing, typography, useColors } from '../../../ui/tokens';
 import { useCoverTopLayer } from '../../shared-webview/useCoverTopLayer';
@@ -110,7 +111,7 @@ function MemberList({ dialogId, transfer, info, members, error, colors, onChange
         colors={colors}
         onBack={() => router.back()}
       >
-        <TextInput
+        <LineInput
           value={key}
           onChangeText={setKey}
           placeholder={t('搜索')}

@@ -1,11 +1,12 @@
 import { Check, ChevronLeft, ChevronRight, FolderKanban } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
+import { LineInput } from '../../ui/LineInput';
 import { inputTypography, pressed, radius, spacing, typography, type Colors } from '../../ui/tokens';
 import { taskAddApi, type AddPlace, type PickProject, type Place } from './api';
 
@@ -110,7 +111,7 @@ export function PlacePicker({ title, selected, colors, onPick, onClose, onBack }
         };
         return (
           <>
-            <TextInput
+            <LineInput
               value={keyword}
               onChangeText={setKeyword}
               placeholder={t('搜索项目或列表')}

@@ -3,12 +3,13 @@ import {
   Car, Delete, Flag, Lightbulb, PawPrint, Search, Shapes, Smile, Trophy, UtensilsCrossed, type LucideIcon,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
+import { LineInput } from '../../../ui/LineInput';
 import { type Colors, inputTypography, pressed, radius, spacing, typography } from '../../../ui/tokens';
 import { loadEmojis, loadEmoticons, matchEmoticons, quickKeyword, searchStickers, type Emoticon, type EmojiCategory, type EmoticonPack } from './emojiData';
 
@@ -156,7 +157,7 @@ export function StickerSearchSheet({ colors, onPick, onClose }: { colors: Colors
     <BottomSheet title={t('搜索表情')} onClose={onClose} fill list>
       {({ close, bottom }) => (
         <View style={styles.fill}>
-          <TextInput
+          <LineInput
             value={key}
             onChangeText={setKey}
             autoFocus

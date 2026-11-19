@@ -8,6 +8,7 @@ import { showToast } from '../../bridge/modules/eeui/ToastHost';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
+import { LineInput } from '../../ui/LineInput';
 import { type Colors, inputTypography, pressed, radius, sourceColors, spacing, typography } from '../../ui/tokens';
 import type { Candidate } from '../dialog/info/api';
 import { EntryPanel, HEADER_HEIGHT, isGroup, MemberBar, pickKey, PickRow, PickerFooter, type Picked, type PickedUser, ROW_HEIGHT, SectionHeader, SelectedSheet, SourceRow } from './pickerParts';
@@ -422,7 +423,7 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
               <Pressable onPress={() => inputRef.current?.focus()} hitSlop={8}>
                 <Icon icon={Search} color={colors.text3} size={16} />
               </Pressable>
-              <TextInput
+              <LineInput
                 ref={inputRef}
                 value={key}
                 onChangeText={setKey}

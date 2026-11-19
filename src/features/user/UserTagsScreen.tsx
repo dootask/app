@@ -9,6 +9,7 @@ import { showDialog } from '../../ui/Dialog';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t, useTranslations } from '../../ui/i18n';
+import { LineInput } from '../../ui/LineInput';
 import { PageHeader } from '../../ui/PageHeader';
 import { type Colors, inputTypography, pressed, radius, spacing, typography, useColors } from '../../ui/tokens';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
@@ -78,7 +79,7 @@ export function UserTagsScreen({ userid }: { userid: number }) {
     <View style={[styles.page, { backgroundColor: colors.surface }]}>
       <PageHeader title={t('个性标签管理')} colors={colors} onBack={() => router.back()}>
         <View style={styles.composer}>
-          <TextInput
+          <LineInput
             value={draft}
             onChangeText={setDraft}
             placeholder={t('请输入个性标签')}

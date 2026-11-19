@@ -1,10 +1,11 @@
 import { Check } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
+import { LineInput } from '../../ui/LineInput';
 import { inputTypography, radius, spacing, typography, type Colors } from '../../ui/tokens';
 import { taskAddApi, type TaskTemplate } from './api';
 
@@ -62,7 +63,7 @@ export function TemplateSheet({ projectId, selected, colors, onPick, onClose }: 
     <BottomSheet title={t('任务模板')} fill list onClose={onClose}>
       {({ close, bottom }) => (
         <>
-          <TextInput
+          <LineInput
             value={keyword}
             onChangeText={setKeyword}
             placeholder={t('搜索模板')}

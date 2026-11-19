@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Chip } from '../../ui/Chip';
 import { t } from '../../ui/i18n';
+import { LineInput } from '../../ui/LineInput';
 import { inputTypography, radius, spacing, typography, type Colors } from '../../ui/tokens';
 import { formatDay, formatTime } from '../dialog/parts';
 import { atTime } from './times';
@@ -113,7 +114,7 @@ export function DelaySheet({ endAt, offDuty, colors, onSubmit, onClose }: {
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <Text style={[typography.footnote, styles.label, { color: colors.text3 }]}>{t('延期时长')}</Text>
         <View style={styles.durationRow}>
-          <TextInput
+          <LineInput
             value={duration.amount}
             onChangeText={(text) => edit({ ...duration, amount: text.replace(/[^\d.]/g, '') })}
             keyboardType="decimal-pad"

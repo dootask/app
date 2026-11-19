@@ -1,12 +1,13 @@
 import { Check, ChevronLeft, Plus, Search } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { CheckMark } from '../../ui/Chip';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
+import { LineInput } from '../../ui/LineInput';
 import { inputTypography, pressed, radius, spacing, tagColors, typography, type Colors } from '../../ui/tokens';
 import { taskApi, type TaskTag } from './api';
 import { toastError, toastMsg } from './useTaskStatusMenu';
@@ -121,7 +122,7 @@ export function TagSheet({ taskId, current, colors, onClose }: {
       <View style={styles.fill}>
         <View style={[styles.search, { backgroundColor: colors.fill }]}>
           <Icon icon={Search} color={colors.text3} size={16} />
-          <TextInput
+          <LineInput
             value={keyword}
             onChangeText={setKeyword}
             placeholder={t('搜索标签')}
@@ -198,7 +199,7 @@ function TagCreateSheet({ taskId, colors, onBack, onSaved }: {
   };
 
   const field = (key: 'name' | 'desc', placeholder: string) => (
-    <TextInput
+    <LineInput
       value={tag[key]}
       onChangeText={(text) => setTag({ ...tag, [key]: text })}
       editable={!multiple}

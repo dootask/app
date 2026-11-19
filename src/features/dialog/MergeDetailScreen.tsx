@@ -1,40 +1,25 @@
-import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { showToast } from '../../bridge/modules/eeui/ToastHost';
-import { showActionSheet } from '../../ui/ActionSheet';
 import { UserAvatar } from '../../ui/Avatar';
 import { t, useTranslations } from '../../ui/i18n';
 import { PageHeader } from '../../ui/PageHeader';
 import { spacing, typography, useColors } from '../../ui/tokens';
-import { openMediaPreview } from '../media';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
 import { shellRequest } from '../shared-webview/shellRpc';
-import { MSG_FILE_TEXTS, msgFileMenu, openMsgFile } from './info/msgFile';
-import { galleryOf } from './message/gallery';
 import { BODY_TEXTS, isStickerBody, MessageBody, StickerBody } from './message/MessageBody';
 import { bubbleTones } from './message/MessageRow';
-import { openLocation } from './message/openLocation';
-import type { RichHandlers } from './message/RichText';
-import type { AiBody, MsgBody, WebMsg, WebUser } from './message/types';
-import { useRunPress } from './message/useRunPress';
-import { toggleVoice } from './message/voice';
+import type { WebUser } from './message/types';
+import { useReadonlyMsgPress, type ReadonlyMsg } from './message/useReadonlyMsgPress';
 import { formatDay, formatTime } from './parts';
 
-const TEXTS = [...BODY_TEXTS, ...MSG_FILE_TEXTS, '加载失败'] as const;
+const TEXTS = [...BODY_TEXTS, '加载失败'] as const;
 
-interface MergedMsg {
-  id: number;
+interface MergedMsg extends ReadonlyMsg {
   userid: number;
   createdAt: number;
-  body: Exclude<MsgBody, AiBody>;
-}
-
-function failed(error: unknown) {
-  showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
 }
 
 /**
@@ -60,36 +45,7 @@ export function MergeDetailScreen({ id, title }: { id: number; title: string }) 
 
   const tone = useMemo(() => bubbleTones(colors).peer, [colors]);
 
-  const openGallery = (url: string) => {
-    const paths = galleryOf([...(msgs ?? [])].reverse() as unknown as WebMsg[]);
-    openMediaPreview({ kind: 'pictures', paths, position: Math.max(0, paths.indexOf(url)), language });
-  };
-  const onPressRun = useRunPress();
-  const handlers: RichHandlers = {
-    onPressRun,
-    onPressImage: (block) => {
-      if (block.url) openGallery(block.url);
-    },
-  };
-  const open = (msg: MergedMsg) => {
-    const { body } = msg;
-    switch (body.kind) {
-      case 'rich': if (body.long) router.push({ pathname: '/dialog-long', params: { id: msg.id } }); break;
-      case 'image': openGallery(body.url); break;
-      case 'video': openMediaPreview({ kind: 'video', path: body.url, language }); break;
-      case 'file': openMsgFile({ id: msg.id, name: body.name, size: body.size }); break;
-      case 'record': toggleVoice(body.url); break;
-      case 'location': openLocation(body).catch(failed); break;
-      case 'mergeForward': router.push({ pathname: '/dialog-merge', params: { id: msg.id, title: body.title } }); break;
-    }
-  };
-
-  /** 长按文件：在线预览、分享 */
-  const fileMenu = (msg: MergedMsg) => {
-    if (msg.body.kind !== 'file') return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    showActionSheet({ groups: [msgFileMenu({ id: msg.id, name: msg.body.name, size: msg.body.size })] });
-  };
+  const { handlers, open, longPress } = useReadonlyMsgPress(msgs ?? [], language);
 
   return (
     <View style={[styles.page, { backgroundColor: colors.bg }]}>
@@ -119,7 +75,7 @@ export function MergeDetailScreen({ id, title }: { id: number; title: string }) 
                     <Bubble
                       color={colors.surface}
                       onPress={() => open(item)}
-                      onLongPress={item.body.kind === 'file' ? () => fileMenu(item) : undefined}
+                      onLongPress={longPress(item)}
                     >
                       {isStickerBody(item.body)
                         ? <StickerBody body={item.body} />

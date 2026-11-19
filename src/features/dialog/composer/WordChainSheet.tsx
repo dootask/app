@@ -7,6 +7,7 @@ import { showDialog } from '../../../ui/Dialog';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
+import { LineInput } from '../../../ui/LineInput';
 import { type Colors, inputTypography, radius, spacing, typography } from '../../../ui/tokens';
 import type { WordChainEntry } from '../message/types';
 
@@ -138,7 +139,7 @@ function Row({ label, value, placeholder, editable, colors, onChange }: {
   return (
     <View style={[styles.row, { backgroundColor: colors.fill }]}>
       <Text style={[typography.subhead, styles.rowLabel, { color: colors.text3 }]}>{label}</Text>
-      <TextInput
+      <LineInput
         value={value}
         onChangeText={onChange}
         editable={editable}

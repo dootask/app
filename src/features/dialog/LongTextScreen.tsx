@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '../../ui/Icon';
 import { t, useTranslations } from '../../ui/i18n';
+import { LineInput } from '../../ui/LineInput';
 import { PageHeader } from '../../ui/PageHeader';
 import { inputTypography, radius, spacing, typography, useColors } from '../../ui/tokens';
 import { openMediaPreview } from '../media';
@@ -80,7 +81,7 @@ export function LongTextScreen({ id }: { id: number }) {
       >
         {finding && (
           <View style={styles.findBar}>
-            <TextInput
+            <LineInput
               value={query}
               onChangeText={(text) => {
                 setQuery(text);

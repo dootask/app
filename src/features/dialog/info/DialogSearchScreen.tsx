@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import { Search, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { UserAvatar } from '../../../ui/Avatar';
 import { Icon } from '../../../ui/Icon';
 import { t, useTranslations } from '../../../ui/i18n';
+import { LineInput } from '../../../ui/LineInput';
 import { type Colors, inputTypography, pressed, radius, spacing, typography, useColors } from '../../../ui/tokens';
 import { useCoverTopLayer } from '../../shared-webview/useCoverTopLayer';
 import { formatDay, formatTime } from '../parts';
@@ -57,7 +58,7 @@ export function DialogSearchScreen({ dialogId }: { dialogId: number }) {
       <View style={[styles.header, { paddingTop: insets.top + spacing.xs, backgroundColor: colors.surface }]}>
         <View style={[styles.searchBox, { backgroundColor: colors.fill }]}>
           <Icon icon={Search} color={colors.text3} size={18} />
-          <TextInput
+          <LineInput
             value={input}
             onChangeText={setInput}
             autoFocus
