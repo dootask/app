@@ -29,12 +29,13 @@ function tagTextColor(background: string): string {
   return (r * 299 + g * 587 + b * 114) / 1000 < 128 ? tagColors.onDark : tagColors.onLight;
 }
 
-/** 标签胶囊：标签颜色为底；large 用于供挑选的示例标签，点按目标大一些 */
-export function TagPill({ tag, large }: { tag: TagValue; large?: boolean }) {
+/** 标签胶囊：标签颜色为底；medium 用于选标签列表（同状态面板的标签大小），large 用于供挑选的示例标签 */
+export function TagPill({ tag, size }: { tag: TagValue; size?: 'medium' | 'large' }) {
   const background = tag.color || tagColors.fallback;
+  const text = size === 'medium' ? typography.callout : size === 'large' ? typography.subhead : typography.caption;
   return (
-    <View style={[styles.pill, large && styles.pillLarge, { backgroundColor: background }]}>
-      <Text style={[large ? typography.subhead : typography.caption, { color: tagTextColor(background) }]} numberOfLines={1}>{tag.name}</Text>
+    <View style={[styles.pill, size && PILL_SIZES[size], { backgroundColor: background }]}>
+      <Text style={[text, { color: tagTextColor(background) }]} numberOfLines={1}>{tag.name}</Text>
     </View>
   );
 }
@@ -149,7 +150,7 @@ export function TagSheet({ taskId, current, colors, onClose }: {
             renderItem={({ item }) => (
               <Pressable onPress={() => toggle(item)} style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}>
                 <View style={styles.flex}>
-                  <View style={styles.pillRow}><TagPill tag={item} /></View>
+                  <View style={styles.pillRow}><TagPill tag={item} size="medium" /></View>
                   {!!item.desc && <Text style={[typography.footnote, { color: colors.text3 }]} numberOfLines={1}>{item.desc}</Text>}
                 </View>
                 <CheckMark checked={isSelected(item.name)} colors={colors} />
@@ -277,7 +278,7 @@ function TagCreateSheet({ taskId, colors, onBack, onSaved }: {
                     down && { opacity: pressed.iconOpacity },
                   ]}
                 >
-                  <TagPill tag={item} large />
+                  <TagPill tag={item} size="large" />
                 </Pressable>
               ))}
             </View>
@@ -300,9 +301,8 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, paddingVertical: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52, paddingHorizontal: spacing.page + spacing.xs, paddingVertical: spacing.sm },
   addIcon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  pillRow: { flexDirection: 'row', marginBottom: 2 },
+  pillRow: { flexDirection: 'row', marginBottom: spacing.xs },
   pill: { maxWidth: 240, paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.pill },
-  pillLarge: { height: 32, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: 0 },
   placeholder: { paddingVertical: spacing.xxl, textAlign: 'center', alignSelf: 'center' },
   label: { marginHorizontal: spacing.page + spacing.xs, marginTop: spacing.xs },
   input: { marginHorizontal: spacing.page, height: 40, paddingHorizontal: spacing.md, paddingVertical: 0, borderRadius: radius.block },
@@ -312,4 +312,9 @@ const styles = StyleSheet.create({
   multiple: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   examples: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginHorizontal: spacing.page },
   example: { padding: 2, borderRadius: radius.pill, borderWidth: 1.5 },
+});
+
+const PILL_SIZES = StyleSheet.create({
+  medium: { height: 28, justifyContent: 'center', paddingVertical: 0 },
+  large: { height: 32, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: 0 },
 });
