@@ -9,7 +9,8 @@ export const SAFE_AREA_KEY = 'eeui.safeAreaInsets';
 export function getSafeAreaInsets(page: PageHandle) {
   const insets = page.state.get(SAFE_AREA_KEY) as EdgeInsets | undefined;
   const safeArea = insets ?? initialWindowMetrics?.insets;
-  const screen = Dimensions.get('screen');
+  // 网页拿 height 与自己的 outerHeight 相比换算单位：iOS 取窗口尺寸（iPad 窗口化时窗口比屏幕小），Android 沿用屏幕尺寸。
+  const size = Dimensions.get(Platform.OS === 'ios' ? 'window' : 'screen');
   // 旧 DeviceUtil 返回 UIKit point；Android DisplayMetrics 返回物理像素。
   const scale = Platform.OS === 'android' ? PixelRatio.get() : 1;
   const convert = (value: number) => Platform.OS === 'android' ? Math.round(value * scale) : value;
@@ -17,8 +18,8 @@ export function getSafeAreaInsets(page: PageHandle) {
     status: 'success',
     top: convert(safeArea?.top ?? 0),
     bottom: convert(safeArea?.bottom ?? 0),
-    width: convert(screen.width),
-    height: convert(screen.height),
+    width: convert(size.width),
+    height: convert(size.height),
   };
 }
 
