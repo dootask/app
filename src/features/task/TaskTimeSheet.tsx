@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { BottomSheet } from '../../ui/BottomSheet';
+import { BottomSheet, SheetScrollView } from '../../ui/BottomSheet';
 import { Chip } from '../../ui/Chip';
 import { DateTimePicker } from '../../ui/DateTimePicker';
 import { t } from '../../ui/i18n';
-import { GroupBand } from '../../ui/List';
+import { SheetAction, SheetCard, sheetForm } from '../../ui/SheetForm';
 import { spacing, typography, type Colors } from '../../ui/tokens';
 import { formatDay, formatTime } from '../dialog/parts';
 import { atTime } from './times';
@@ -77,45 +77,36 @@ export function TaskTimeSheet({ title, hint, start, end, defaultTime, language, 
   };
 
   const row = (key: 'start' | 'end', label: string, date: Date) => (
-    <View key={key}>
-      <Pressable
-        onPress={() => setEditing((current) => (current === key ? null : key))}
-        style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
+    <Pressable
+      key={key}
+      onPress={() => setEditing((current) => (current === key ? null : key))}
+      style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
+    >
+      <Text style={[typography.body, styles.rowLabel, { color: colors.text }]}>{label}</Text>
+      <Text
+        style={[
+          typography.callout,
+          { color: key === 'end' && !valid ? colors.danger : editing === key ? colors.primaryText : colors.text2 },
+        ]}
       >
-        <Text style={[typography.body, styles.rowLabel, { color: colors.text }]}>{label}</Text>
-        <Text
-          style={[
-            typography.callout,
-            { color: key === 'end' && !valid ? colors.danger : editing === key ? colors.primaryText : colors.text2 },
-          ]}
-        >
-          {`${formatDay(date.getTime())} ${formatTime(date.getTime())}`}
-        </Text>
-      </Pressable>
-      {editing === key && (
-        <View style={styles.picker}>
-          <DateTimePicker date={date} language={language} colors={colors} onChange={key === 'start' ? pickStart : pickEnd} />
-        </View>
-      )}
-    </View>
+        {`${formatDay(date.getTime())} ${formatTime(date.getTime())}`}
+      </Text>
+    </Pressable>
   );
 
   return (
     <BottomSheet
+      list
       title={title}
       onClose={onClose}
       right={({ close }) => (
-        <Pressable disabled={!valid || submitting} onPress={() => submit({ start: range.start.getTime(), end: range.end.getTime() }, close)} hitSlop={8}>
-          {submitting
-            ? <ActivityIndicator size="small" color={colors.primary} />
-            : <Text style={[typography.callout, styles.action, { color: valid ? colors.primaryText : colors.text4 }]}>{t('确定')}</Text>}
-        </Pressable>
+        <SheetAction label={t('确定')} disabled={!valid} busy={submitting} colors={colors} onPress={() => submit({ start: range.start.getTime(), end: range.end.getTime() }, close)} />
       )}
     >
       {({ close }) => (
-        <ScrollView contentContainerStyle={styles.body}>
+        <SheetScrollView contentContainerStyle={sheetForm.body}>
           {!!hint && <Text style={[typography.footnote, styles.hint, { color: colors.text3 }]}>{hint}</Text>}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipBar} contentContainerStyle={styles.chips}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
             {quick.map((item) => (
               <Chip
                 key={item.key}
@@ -129,37 +120,44 @@ export function TaskTimeSheet({ title, hint, start, end, defaultTime, language, 
               />
             ))}
           </ScrollView>
-          <View>
+          <SheetCard colors={colors}>
             {row('start', t('开始'), range.start)}
-            <View style={[styles.separator, { backgroundColor: colors.separator }]} />
             {row('end', t('结束'), range.end)}
-          </View>
+          </SheetCard>
           {!valid && <Text style={[typography.footnote, styles.hint, { color: colors.danger }]}>{t('结束时间要晚于开始时间')}</Text>}
-          {clearable && <GroupBand colors={colors} />}
-          {clearable && (
-            <Pressable
-              disabled={submitting}
-              onPress={() => submit({ start: 0, end: 0 }, close)}
-              style={({ pressed: down }) => [styles.clear, down && { backgroundColor: colors.fillPressed }]}
-            >
-              <Text style={[typography.body, { color: colors.danger }]}>{t('清除时间')}</Text>
-            </Pressable>
+          {/* 日历放在卡片外：时间滚轮的选中条是灰底，放进灰卡片里看不出来 */}
+          {editing && (
+            <View style={styles.picker}>
+              <DateTimePicker
+                date={range[editing]}
+                language={language}
+                colors={colors}
+                onChange={editing === 'start' ? pickStart : pickEnd}
+              />
+            </View>
           )}
-        </ScrollView>
+          {clearable && (
+            <SheetCard colors={colors}>
+              <Pressable
+                disabled={submitting}
+                onPress={() => submit({ start: 0, end: 0 }, close)}
+                style={({ pressed: down }) => [styles.clear, down && { backgroundColor: colors.fillPressed }]}
+              >
+                <Text style={[typography.body, { color: colors.danger }]}>{t('清除时间')}</Text>
+              </Pressable>
+            </SheetCard>
+          )}
+        </SheetScrollView>
       )}
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { paddingBottom: spacing.md },
-  action: { fontWeight: '600' },
-  hint: { marginHorizontal: spacing.page + spacing.xs, marginVertical: spacing.xs },
-  chipBar: { marginBottom: spacing.sm },
+  hint: { marginHorizontal: spacing.page },
   chips: { gap: spacing.sm, paddingHorizontal: spacing.page },
-  separator: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: spacing.lg },
   rowLabel: { flex: 1 },
-  picker: { paddingHorizontal: spacing.sm, paddingBottom: spacing.sm },
+  picker: { paddingHorizontal: spacing.page },
   clear: { minHeight: 52, alignItems: 'center', justifyContent: 'center' },
 });

@@ -1,14 +1,15 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { UserAvatar } from '../../ui/Avatar';
-import { BottomSheet, type SheetControl } from '../../ui/BottomSheet';
+import { BottomSheet, type SheetControl, SheetScrollView } from '../../ui/BottomSheet';
 import { CheckMark, Chip } from '../../ui/Chip';
 import { DateTimePicker } from '../../ui/DateTimePicker';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
 import { SearchField } from '../../ui/SearchField';
+import { SheetAction, SheetCard, SheetLabel, sheetForm } from '../../ui/SheetForm';
 import { type Colors, pressed, radius, spacing, typography } from '../../ui/tokens';
 import type { WebMember, WebUser } from './message/types';
 import { formatDay, formatTime } from './parts';
@@ -31,6 +32,9 @@ const REMINDS: { key: Remind; label: string }[] = [
 /** 自定义时间的默认值离现在至少多久，取整到多少分钟 */
 const CUSTOM_LEAD_MS = 30 * 60 * 1000;
 const CUSTOM_STEP_MS = 30 * 60 * 1000;
+
+/** 成员行细线的左缩进：对齐名字（行左边距 + 头像 + 间距） */
+const MEMBER_INDENT = spacing.lg + 32 + spacing.md;
 
 export interface TodoSetting {
   type: 'all' | 'user';
@@ -113,7 +117,7 @@ export function TodoSetSheet({ userId, quick, users, loadMembers, language, colo
   const rows = [...quickIds, ...selected.filter((userid) => !quickIds.includes(userid))];
   const toggle = (userid: number) => setSelected((list) => (list.includes(userid) ? list.filter((id) => id !== userid) : [...list, userid]));
 
-  const canSubmit = !submitting && (type === 'all' || selected.length > 0);
+  const canSubmit = type === 'all' || selected.length > 0;
   const submit = (close: () => void) => {
     setSubmitting(true);
     onSubmit({ type, userids: type === 'user' ? selected : [], remind: remindValue(remind, custom) })
@@ -122,32 +126,17 @@ export function TodoSetSheet({ userId, quick, users, loadMembers, language, colo
       .finally(() => setSubmitting(false));
   };
 
-  if (picking) {
-    return (
-      <MemberPicker
-        members={members}
-        failed={membersFailed}
-        selected={selected}
-        colors={colors}
-        onToggle={toggle}
-        onBack={() => setPicking(false)}
-      />
-    );
-  }
-
   return (
     <BottomSheet
+      list
       title={t('设置待办')}
       onClose={onClose}
-      right={({ close }) => (
-        <Pressable disabled={!canSubmit} onPress={() => submit(close)} hitSlop={8}>
-          {submitting
-            ? <ActivityIndicator size="small" color={colors.primary} />
-            : <Text style={[typography.callout, styles.action, { color: canSubmit ? colors.primaryText : colors.text4 }]}>{t('确定')}</Text>}
-        </Pressable>
+      right={({ close }) => <SheetAction label={t('确定')} disabled={!canSubmit} busy={submitting} colors={colors} onPress={() => submit(close)} />}
+      overlay={picking && (
+        <MemberPicker members={members} failed={membersFailed} selected={selected} colors={colors} onToggle={toggle} onBack={() => setPicking(false)} />
       )}
     >
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <SheetScrollView contentContainerStyle={sheetForm.body} keyboardShouldPersistTaps="handled">
         <View style={[styles.segments, { backgroundColor: colors.fill }]}>
           {(['all', 'user'] as const).map((key) => (
             <Pressable key={key} onPress={() => setType(key)} style={[styles.segment, type === key && { backgroundColor: colors.surface }]}>
@@ -159,7 +148,7 @@ export function TodoSetSheet({ userId, quick, users, loadMembers, language, colo
         </View>
 
         {type === 'user' && (
-          <View>
+          <SheetCard indent={MEMBER_INDENT} colors={colors}>
             {rows.map((userid) => {
               const user = userOf(userid);
               const checked = selected.includes(userid);
@@ -172,7 +161,7 @@ export function TodoSetSheet({ userId, quick, users, loadMembers, language, colo
                   <UserAvatar uri={user?.userimg} name={user?.nickname ?? ''} size={32} />
                   <Text style={[typography.body, styles.name, { color: colors.text }]} numberOfLines={1}>{user?.nickname ?? ''}</Text>
                   {userid === userId && (
-                    <Text style={[typography.caption, styles.self, { color: colors.text3, backgroundColor: colors.fill }]}>{t('自己')}</Text>
+                    <Text style={[typography.caption, styles.self, { color: colors.text3, backgroundColor: colors.surface }]}>{t('自己')}</Text>
                   )}
                   <CheckMark checked={checked} colors={colors} />
                 </Pressable>
@@ -185,12 +174,12 @@ export function TodoSetSheet({ userId, quick, users, loadMembers, language, colo
               <Text style={[typography.body, styles.name, { color: colors.primaryText }]}>{t('选择成员')}</Text>
               <Icon icon={ChevronRight} color={colors.text4} size={18} />
             </Pressable>
-          </View>
+          </SheetCard>
         )}
 
-        <Text style={[typography.footnote, styles.label, { color: colors.text3 }]}>{t('提醒时间')}</Text>
+        <SheetLabel label={t('提醒时间')} colors={colors} />
         <RemindOptions remind={remind} custom={custom} language={language} colors={colors} onRemind={setRemind} onCustom={setCustom} />
-      </ScrollView>
+      </SheetScrollView>
     </BottomSheet>
   );
 }
@@ -251,16 +240,12 @@ export function MemberPicker({ title, standalone, members, failed, selected, col
       fill
       list
       onClose={onBack}
-      left={standalone ? undefined : (
-        <Pressable onPress={onBack} hitSlop={10} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
+      left={standalone ? undefined : ({ close }) => (
+        <Pressable onPress={close} hitSlop={10} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
           <Icon icon={ChevronLeft} color={colors.text2} size={24} />
         </Pressable>
       )}
-      right={right ?? (
-        <Pressable onPress={onBack} hitSlop={8}>
-          <Text style={[typography.callout, styles.action, { color: colors.primaryText }]}>{t('完成')}</Text>
-        </Pressable>
-      )}
+      right={right ?? (({ close }) => <SheetAction label={t('完成')} colors={colors} onPress={close} />)}
     >
       {({ bottom }) => (
       <View style={styles.pickBody}>
@@ -294,14 +279,11 @@ export function MemberPicker({ title, standalone, members, failed, selected, col
 }
 
 const styles = StyleSheet.create({
-  body: { paddingBottom: spacing.md, gap: spacing.md },
-  action: { fontWeight: '600' },
   segments: { flexDirection: 'row', marginHorizontal: spacing.page, padding: 2, borderRadius: radius.block },
   segment: { flex: 1, height: 32, borderRadius: radius.block - 2, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   name: { flex: 1 },
   self: { paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.pill, overflow: 'hidden' },
-  label: { marginHorizontal: spacing.page, marginTop: spacing.xs },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.page },
   picker: { paddingHorizontal: spacing.page },
   pickBody: { flex: 1, gap: spacing.sm },

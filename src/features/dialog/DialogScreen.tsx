@@ -21,7 +21,7 @@ import { dialogInfoApi } from './info/api';
 import { prefetchDialogInfo } from './info/infoCache';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
 import { openUserProfile } from '../user/openUserProfile';
-import { startTaskAdd } from '../task/addForm';
+import { preloadContentPreview, startTaskAdd } from '../task/addForm';
 import { TaskQuickAdd } from '../task/TaskQuickAdd';
 import { DIALOG_AI_TEXTS, useDialogAi } from './ai/useDialogAi';
 import type { MenuItem } from '../../ui/ActionSheet';
@@ -49,6 +49,8 @@ import { TEXT_READER_TEXTS, TextReader } from './TextReader';
 import { TRANSLATE_TEXTS, TranslateSheet } from './TranslateSheet';
 import { useDialogSession, type MsgData } from './useDialogSession';
 
+/** 打开会话页时直接弹出的发起面板 */
+export type ComposeCard = 'vote' | 'wordChain';
 /** 当前打开的名单弹窗 */
 type Sheet = { kind: 'meeting'; join?: { id: number; name: string } | 'byId' } | { kind: 'todos' } | { kind: 'setTodo'; id: number } | { kind: 'todo'; id: number; counts: [number, number] } | { kind: 'read'; id: number; counts: number[] } | { kind: 'reaction'; id: number; symbol: string; count: number } | { kind: 'translate'; id: number } | { kind: 'text'; text: string } | { kind: 'forward'; ids: number[]; merge: boolean } | { kind: 'newTask' };
 
@@ -110,7 +112,7 @@ function failed(error: unknown) {
 /**
  * 原生会话页；thread 为回复线程的根消息，此时只看它与它的回复（0 为整个会话）
  */
-export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: number; msgId: number; thread: number; locateAt: number }) {
+export function DialogScreen({ dialogId, msgId, thread, locateAt, compose }: { dialogId: number; msgId: number; thread: number; locateAt: number; compose?: ComposeCard }) {
   useTranslations(TEXTS);
   useCoverTopLayer();
   const backToWeb = useBackToWeb();
@@ -130,6 +132,16 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
   const closeMenu = useCallback(() => setMenu(null), []);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const closeSheet = useCallback(() => setSheet(null), []);
+  // 消息转任务：取回消息内容（带格式的连预览一起取好）再弹半屏新建任务；before 在弹出前执行（如退出多选）
+  const openNewTask = useCallback((msgId: number, before?: () => void) => {
+    newTask(msgId).then(({ content }) => {
+      startTaskAdd({ content });
+      return preloadContentPreview(content);
+    }).then(() => {
+      before?.();
+      setSheet({ kind: 'newTask' });
+    }).catch(failed);
+  }, [newTask]);
   const selection = useMsgSelection(useCallback(() => chatRef.current?.dismissInput(), []));
   const { ids: selected, active: selecting, enter: enterSelection } = selection;
 
@@ -180,7 +192,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
     ] });
   }, [dialog?.name, dialogId]);
   const openMeeting = useCallback(() => setSheet({ kind: 'meeting' }), []);
-  const { composer, accessory, panel, emojiPanel, panelHeights, sheet: composerSheet, openWordChain, startReply, startEdit, reEdit, replaceText, fillText, getDraft, replyId, quoting } = useDialogComposer({
+  const { composer, accessory, panel, emojiPanel, panelHeights, sheet: composerSheet, openWordChain, openCard, startReply, startEdit, reEdit, replaceText, fillText, getDraft, replyId, quoting } = useDialogComposer({
     session,
     group: isGroup,
     colors,
@@ -197,6 +209,13 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
   });
   // 不能发言：没有输入栏，也就不能回复
   const inputBlocked = !!dialog?.inputBlock;
+  // 带 compose 打开（网页应用页「群投票」「群接龙」）：会话载入后弹出一次；不是群或不能发言时不弹
+  const composed = useRef(false);
+  useEffect(() => {
+    if (!compose || !dialog || composed.current) return;
+    composed.current = true;
+    if (isGroup && !inputBlocked) openCard(compose);
+  }, [compose, dialog, isGroup, inputBlocked, openCard]);
 
   // 点开媒体时读最新的消息列表，回调本身保持稳定，不因新消息让所有行重画
   const latest = useRef({ messages, language });
@@ -541,10 +560,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
           key: 'newTask',
           label: t('新任务'),
           icon: SquarePlus,
-          onPress: () => newTask(msg.id).then(({ content }) => {
-            startTaskAdd({ content });
-            setSheet({ kind: 'newTask' });
-          }).catch(failed),
+          onPress: () => openNewTask(msg.id),
         });
       }
       // ③ 理解这条消息
@@ -571,7 +587,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       }).catch(() => {});
     });
   }, [
-    thread, setFilter, onQuote, inputBlocked, enterSelection, dialog?.top?.id, emojis, startReply, startEdit, openFile, fileUrl, toggleTop, setTodo, openTodoList, newTask,
+    thread, setFilter, onQuote, inputBlocked, enterSelection, dialog?.top?.id, emojis, startReply, startEdit, openFile, fileUrl, toggleTop, setTodo, openTodoList, openNewTask,
     voice2text, translate, hideTranslation, tag, favorited, favorite, favoriteRemark, withdraw, onReact, openMenu, onPendingLongPress,
   ]);
 
@@ -619,9 +635,10 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
       if (Number(params.dialogId) !== dialogId) return false;
       const target = Number(params.msgId) || 0;
       if (target) router.setParams({ msgId: String(target), locateAt: String(Date.now()) });
+      if ((params.compose === 'vote' || params.compose === 'wordChain') && isGroup && !inputBlocked) openCard(params.compose);
       return true;
     });
-  }, [dialogId, thread]));
+  }, [dialogId, thread, isGroup, inputBlocked, openCard]));
 
   // 从最早一条没看过的 @我 开始逐条跳，跳过的不再跳（消息已被删除时也不会卡住）
   const jumpToMention = useCallback(() => {
@@ -766,11 +783,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt }: { dialogId: 
                     onForward={() => setSheet({ kind: 'forward', ids: sortedSelection, merge: false })}
                     onMerge={() => setSheet({ kind: 'forward', ids: sortedSelection, merge: true })}
                     onFavorite={favoriteSelected}
-                    onNewTask={() => newTask(sortedSelection[0]).then(({ content }) => {
-                      selection.exit();
-                      startTaskAdd({ content });
-                      setSheet({ kind: 'newTask' });
-                    }).catch(failed)}
+                    onNewTask={() => openNewTask(sortedSelection[0], selection.exit)}
                   />
                 )}
                 {/* 多选时只藏不卸，输入框里没发的内容还在 */}

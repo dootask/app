@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type KeyboardTypeOptions } from 'react-native';
+import { useRef, useState } from 'react';
+import { StyleSheet, Text, View, type KeyboardTypeOptions } from 'react-native';
 
 import { showToast } from '../bridge/modules/eeui/ToastHost';
 import { BottomSheet, type SheetControl } from './BottomSheet';
 import { FilledInput } from './FilledInput';
 import { t } from './i18n';
 import { pushLayer, removeLayer } from './ModalStack';
-import { pressed, radius, spacing, typography, useColors } from './tokens';
+import { SheetAction, sheetForm } from './SheetForm';
+import { spacing, typography, useColors } from './tokens';
 
 export interface InputSheetOptions {
   title: string;
@@ -18,7 +19,7 @@ export interface InputSheetOptions {
   cancelText?: string;
   /** 确认按钮颜色：destructive 红色（如删除前填原因），warning 橙色，默认主色 */
   okStyle?: 'default' | 'destructive' | 'warning';
-  /** 多行输入（3–6 行自动增高），回车换行；单行时回车即确认 */
+  /** 多行输入（随内容增高，到顶后滚动），回车换行；单行时回车即确认 */
   multiline?: boolean;
   /** 多行时显示字数 */
   maxLength?: number;
@@ -41,7 +42,6 @@ export function showInputSheet(options: InputSheetOptions) {
   pushLayer((key) => <InputSheet layerKey={key} options={options} />);
 }
 
-const LINE = 22;
 const NUMBER_PADS = new Set<KeyboardTypeOptions | undefined>(['number-pad', 'decimal-pad', 'numeric', 'phone-pad']);
 
 function InputSheet({ layerKey, options }: { layerKey: number; options: InputSheetOptions }) {
@@ -50,13 +50,7 @@ function InputSheet({ layerKey, options }: { layerKey: number; options: InputShe
   const [loading, setLoading] = useState(false);
   const loadingRef = useRef(false);
   const submitted = useRef(false);
-  const input = useRef<ComponentRef<typeof TextInput>>(null);
   const multiline = !!options.multiline;
-
-  // 不用 autoFocus（原生挂上就聚焦，会被底部弹窗打开时收键盘收掉）；effect 晚于弹窗收键盘，在这里聚焦
-  useEffect(() => {
-    input.current?.focus();
-  }, []);
 
   const submit = ({ close }: SheetControl) => {
     if (loadingRef.current) return;
@@ -86,29 +80,27 @@ function InputSheet({ layerKey, options }: { layerKey: number; options: InputShe
       // 等结果时不让关
       beforeClose={() => (loadingRef.current ? Promise.reject(new Error('loading')) : Promise.resolve())}
       right={(control) => (
-        <Pressable disabled={loading} onPress={() => submit(control)} hitSlop={8} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
-          {loading
-            ? <ActivityIndicator size="small" color={colors.primary} />
-            : <Text style={[typography.callout, styles.action, { color: options.okStyle === 'destructive' ? colors.danger : options.okStyle === 'warning' ? colors.warning : colors.primaryText }]}>{options.okText || t('确定')}</Text>}
-        </Pressable>
+        <SheetAction
+          label={options.okText || t('确定')}
+          busy={loading}
+          color={options.okStyle === 'destructive' ? colors.danger : options.okStyle === 'warning' ? colors.warning : undefined}
+          colors={colors}
+          onPress={() => submit(control)}
+        />
       )}
     >
       {(control) => (
-        <View style={styles.body}>
+        <View style={sheetForm.body}>
           {multiline ? (
-            <View style={[styles.area, { backgroundColor: colors.fill }]}>
-              <TextInput
-                ref={input}
+            <View style={sheetForm.inset}>
+              <FilledInput
+                autoFocus
                 value={value}
                 onChangeText={setValue}
                 placeholder={options.placeholder}
-                placeholderTextColor={colors.text4}
                 maxLength={options.maxLength}
                 multiline
-                textAlignVertical="top"
                 editable={!loading}
-                selectionColor={colors.primary}
-                style={[typography.body, styles.textarea, { color: colors.text }]}
               />
               {!!options.maxLength && (
                 <Text style={[typography.caption, styles.counter, { color: colors.text3 }]}>{`${value.length}/${options.maxLength}`}</Text>
@@ -116,7 +108,7 @@ function InputSheet({ layerKey, options }: { layerKey: number; options: InputShe
             </View>
           ) : (
             <FilledInput
-              ref={input}
+              autoFocus
               clearable
               value={value}
               onChangeText={setValue}
@@ -128,7 +120,7 @@ function InputSheet({ layerKey, options }: { layerKey: number; options: InputShe
               submitBehavior="submit"
               onSubmitEditing={() => submit(control)}
               editable={!loading}
-              selectionColor={colors.primary}
+              style={sheetForm.inset}
             />
           )}
         </View>
@@ -138,9 +130,5 @@ function InputSheet({ layerKey, options }: { layerKey: number; options: InputShe
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: spacing.page, paddingBottom: spacing.md },
-  action: { fontWeight: '600' },
-  area: { borderRadius: radius.block, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
-  textarea: { minHeight: LINE * 3, maxHeight: LINE * 6, lineHeight: LINE, padding: 0 },
   counter: { alignSelf: 'flex-end', marginTop: spacing.xs },
 });

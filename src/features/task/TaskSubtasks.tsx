@@ -1,13 +1,13 @@
 import { ArrowUpFromLine, CalendarClock, Check, CircleDot, ListPlus, Plus, Trash2, UserRound } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 
-import { BottomSheet } from '../../ui/BottomSheet';
+import { BottomSheet, SheetScrollView } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
 import { LineInput } from '../../ui/LineInput';
-import { GroupBand } from '../../ui/List';
+import { SheetCard, sheetForm } from '../../ui/SheetForm';
 import { inputTypography, radius, size, spacing, typography, type Colors } from '../../ui/tokens';
 import type { WebUser } from '../dialog/message/types';
 import { formatDay, formatTime } from '../dialog/parts';
@@ -352,9 +352,9 @@ function SubtaskDetail({ subtask, own, users, colors, openStatusMenu, onStep, on
     : <Text style={[typography.callout, { color: subtask.completeAt ? colors.primaryText : colors.text }]}>{t(subtask.completeAt ? '已完成' : '未完成')}</Text>;
 
   return (
-    <BottomSheet title={t('子任务')} onClose={onClose}>
+    <BottomSheet title={t('子任务')} onClose={onClose} list>
       {({ close }) => (
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <SheetScrollView contentContainerStyle={sheetForm.body} keyboardShouldPersistTaps="handled">
           {/* 输入框去掉内边距放进定高的底里居中：多行输入框的文字默认贴顶 */}
           <View style={[styles.name, { backgroundColor: colors.fill }]}>
             <TextInput
@@ -370,28 +370,24 @@ function SubtaskDetail({ subtask, own, users, colors, openStatusMenu, onStep, on
               style={[inputTypography.body, styles.nameInput, { color: colors.text }]}
             />
           </View>
-          <View>
+          <SheetCard indent={SHEET_ROW_INDENT} colors={colors}>
             <SheetRow icon={CircleDot} label={t('状态')} colors={colors} onPress={() => openStatusMenu(subtask.id)}>{status}</SheetRow>
-            <RowSeparator left={SHEET_ROW_INDENT} colors={colors} />
             <SheetRow icon={CalendarClock} label={t('计划时间')} colors={colors} onPress={() => onStep('time')}>
               {subtask.startAt > 0 && subtask.endAt > 0
                 ? <Text style={[typography.callout, styles.value, { color: own ? colors.text : colors.text3 }]}>{formatRange(subtask.startAt, subtask.endAt)}</Text>
                 : <Text style={[typography.callout, { color: colors.text4 }]}>{t('未设置')}</Text>}
             </SheetRow>
-            <RowSeparator left={SHEET_ROW_INDENT} colors={colors} />
             <SheetRow icon={UserRound} label={t('负责人')} colors={colors} onPress={() => onStep('owners')}>
               {subtask.owners.length > 0
                 ? <AvatarStack ids={subtask.owners} users={users} max={5} />
                 : <Text style={[typography.callout, { color: colors.text4 }]}>{t('未设置')}</Text>}
             </SheetRow>
-          </View>
-          <GroupBand colors={colors} />
-          <View>
+          </SheetCard>
+          <SheetCard indent={SHEET_ROW_INDENT} colors={colors}>
             <SheetRow icon={ArrowUpFromLine} label={t('升级为主任务')} colors={colors} onPress={() => upgrade(close)} />
-            <RowSeparator left={SHEET_ROW_INDENT} colors={colors} />
             <SheetRow icon={Trash2} label={t('删除')} danger colors={colors} onPress={() => remove(close)} />
-          </View>
-        </ScrollView>
+          </SheetCard>
+        </SheetScrollView>
       )}
     </BottomSheet>
   );
@@ -406,8 +402,7 @@ const styles = StyleSheet.create({
   done: { textDecorationLine: 'line-through' },
   meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   input: { flex: 1, paddingVertical: spacing.xs },
-  body: { paddingBottom: spacing.md },
-  name: { marginHorizontal: spacing.page, marginBottom: spacing.sm, minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.block },
+  name: { marginHorizontal: spacing.page, minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.block },
   nameInput: { maxHeight: 104, padding: 0, margin: 0 },
   value: { textAlign: 'right' },
 });

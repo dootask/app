@@ -6,7 +6,7 @@ import Animated, { FadeIn, LinearTransition, useAnimatedStyle, ZoomIn } from 're
 import { useChatInputProgress } from '../../../packages/chat-ui/src';
 import { showDialog } from '../../ui/Dialog';
 import { UserAvatar } from '../../ui/Avatar';
-import { BottomSheet } from '../../ui/BottomSheet';
+import { BottomSheet, SheetScrollView } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
 import { useRevealSelected } from '../../ui/useRevealSelected';
@@ -220,15 +220,11 @@ export function TodoSheet({ todos, colors, onDone, onJump, onClose }: {
   onDone: (id: number) => Promise<unknown>; onJump: (msgId: number) => void; onClose: () => void;
 }) {
   const todoDone = useTodoDone(onDone);
-  const empty = todos.length === 0;
-  useEffect(() => {
-    if (empty) onClose();
-  }, [empty, onClose]);
-
   return (
     <BottomSheet title={t('待办')} onClose={onClose} list>
-      {({ close, bottom }) => (
-        <ScrollView style={styles.list} contentContainerStyle={{ paddingBottom: bottom }}>
+      {({ close }) => (
+        <SheetScrollView style={styles.list}>
+          <CloseWhen empty={todos.length === 0} close={close} />
           {todos.map((item) => (
             <Pressable
               key={item.id}
@@ -246,10 +242,18 @@ export function TodoSheet({ todos, colors, onDone, onJump, onClose }: {
               <TodoDoneButton state={todoDone.state(item.id)} colors={colors} onArm={() => todoDone.arm(item.id)} onConfirm={() => todoDone.confirm(item.id)} />
             </Pressable>
           ))}
-        </ScrollView>
+        </SheetScrollView>
       )}
     </BottomSheet>
   );
+}
+
+/** 全部完成后滑出关闭（要用弹窗的 close 才有动画，放在内容里取得到） */
+function CloseWhen({ empty, close }: { empty: boolean; close: () => void }) {
+  useEffect(() => {
+    if (empty) close();
+  }, [empty, close]);
+  return null;
 }
 
 type TodoDoneState = 'idle' | 'armed' | 'busy';
@@ -329,7 +333,7 @@ export function RemindTime({ at, colors }: { at: number; colors: Colors }) {
  * 人员名单弹窗。多组时顶部分段切换（已读 / 未读），标签带人数。
  * 打开时先按消息上已知的人数画骨架行，名单回来前弹窗已接近最终高度，不会在弹出途中长高
  */
-export function UserListSheet<T extends WebUser>({ title, groups, load, lists: updated, colors, right, trailing, onPressUser, onClose }: {
+export function UserListSheet<T extends WebUser>({ title, groups, load, lists: updated, colors, right, overlay, trailing, onPressUser, onClose }: {
   /** 各组的标签与已知人数；inert 的组点了没反应 */
   title: string; groups: { label: string; count: number; inert?: boolean }[];
   /** 各组的名单，与 groups 同序 */
@@ -339,6 +343,8 @@ export function UserListSheet<T extends WebUser>({ title, groups, load, lists: u
   colors: Colors;
   /** 右上角的操作（如编辑），有它时左上为「关闭」 */
   right?: ReactNode;
+  /** 叠在名单上的下一层弹窗（如编辑成员） */
+  overlay?: ReactNode;
   /** 行尾内容（如待办的提醒时间）；group 为所在分组 */
   trailing?: (user: T, group: number) => ReactNode;
   /** 点了某人；close 关闭弹窗（如去看资料），不调用则停在名单上 */
@@ -363,7 +369,7 @@ export function UserListSheet<T extends WebUser>({ title, groups, load, lists: u
   const list = lists?.[active];
   const skeletons = !lists && !failed ? Math.min(counts[active] ?? 0, SKELETON_ROWS) : 0;
   return (
-    <BottomSheet title={title} cancelText={t('关闭')} right={right} onClose={onClose} list>
+    <BottomSheet title={title} cancelText={t('关闭')} right={right} overlay={overlay} onClose={onClose} list>
       {({ close, bottom }) => (
         <View style={[styles.sheetBody, !list?.length && { paddingBottom: bottom }]}>
           {groups.length > 1 && (
@@ -392,7 +398,7 @@ export function UserListSheet<T extends WebUser>({ title, groups, load, lists: u
             </View>
           )}
           {!!list?.length && (
-            <ScrollView style={styles.list} contentContainerStyle={{ paddingBottom: bottom }}>
+            <SheetScrollView style={styles.list}>
               {list.map((user) => (
                 <Pressable
                   key={user.userid}
@@ -405,7 +411,7 @@ export function UserListSheet<T extends WebUser>({ title, groups, load, lists: u
                   {trailing?.(user, active)}
                 </Pressable>
               ))}
-            </ScrollView>
+            </SheetScrollView>
           )}
         </View>
       )}

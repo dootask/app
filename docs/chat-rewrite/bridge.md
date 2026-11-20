@@ -278,7 +278,7 @@
 
 ## AI 生成弹窗（aiGenerate）
 
-网页 `ai.assistant` 的生成类场景（新建项目、汇报整理、汇报分析、微应用 compose 类 sessionKey）在 App 竖屏时改开原生页 `aiGenerate`（透明页，下面仍是网页）。调用方的 `onBeforeSend` / `onRender` / `onApply` 留在网页，网页端 `resources/web/src/shared-webview/ai-generate.ts`。`session` 由网页打开时生成，经 `shellOpenNative('aiGenerate', {session})` 传入；每次打开都是新的生成会话。
+网页 `ai.assistant` 的生成类场景（新建项目、汇报整理、汇报分析、微应用 compose 类 sessionKey）在 App 竖屏时改开原生页 `aiGenerate`（竖屏的新建项目已是原生弹窗，自带 AI 生成 `projectAdd.ai`，不走这里）（透明页，下面仍是网页）。调用方的 `onBeforeSend` / `onRender` / `onApply` 留在网页，网页端 `resources/web/src/shared-webview/ai-generate.ts`。`session` 由网页打开时生成，经 `shellOpenNative('aiGenerate', {session})` 传入；每次打开都是新的生成会话。
 
 | method | params | 返回 |
 |---|---|---|
@@ -290,6 +290,21 @@
 | `aiGenerate.close` | `{session}` | —：弹窗关了，停掉还在生成的并丢掉请求 |
 
 事件 `aiGenerate.update`：`{session, id, status, process, blocks, error?}`，`blocks` 为展示文字（调用方 `onRender`，没有时为原文）转成的块结构，`process` 同 `ai.compose` 的执行过程。
+
+## 新建项目（projectAdd）
+
+网页命令 `project.add`（应用页「创建项目」、项目列表「+」等）在 App 竖屏时改开原生弹窗 `projectAdd`（透明页，下面仍是网页）。表单在原生，网页端 `resources/web/src/shared-webview/project-add.ts`。
+
+| method | params | 返回 |
+|---|---|---|
+| `projectAdd.init` | — | `{templates, ai}`：任务列表模板 `[{name, columns}]`（不含空白模板，原生自己放最前）；`ai` 为 AI 可用 |
+| `projectAdd.submit` | `{name, columns, flow}` | `{projectId, msg}`：`columns` 为列表名数组（空为空白模板），`flow` 为是否开启工作流；建好后网页存进项目列表，失败抛服务器提示 |
+| `projectAdd.open` | `{projectId}` | —：网页打开项目页（原生弹窗收起后调） |
+| `projectAdd.aiModels` | — | 同 `ai.composeModels` |
+| `projectAdd.ai` | `{model, prompt?, name, columns, conversationId?, regenerateId?, edited?, images?}` | `{id, conversationId, messageId}`：按要求与已填的名称、列表生成（提示词同网页）；`prompt` 可空 |
+| `projectAdd.aiCancel` | `{id}` | — |
+
+事件 `projectAdd.ai`：`{id, status, process, name, columns, error?}`，生成中为已写出的名称与列表；完成时解析不了改为 `status: 'error'`。
 
 ## 任务（task）
 
@@ -341,6 +356,8 @@
 | `task.addSub` | `{id, name}` | `{id}`：添加子任务，返回新子任务 id |
 | `task.removeRelated` | `{id, relatedId}` | 是否成功：解除与关联任务的关联 |
 | `task.send` | `{id, targets, message, aiNew?, aiUserids}` | `{msg}`：发送任务到会话，`targets` 同 `msg.forward`（`u:用户id` / `d:会话id`），`message` 为附言；`aiNew`、`aiUserids` 同 `msg.forward` |
+| `file.send` | `{fileId, targets, message}` | `{msg}`：发送文件到会话，`targets`、`message` 同 `task.send`；失败抛服务器提示 |
+| `report.share` | `{ids, targets, message}` | `{msg, dialogId}`：分享工作报告到会话，`ids` 为报告 id 数组；`dialogId` 为最后发到的会话，原生弹窗收起后打开它 |
 | `task.moveFlow` | `{id, projectId}` | `[{id, name, color, status}]`：目标项目的工作流状态，没有工作流时为空 |
 | `task.move` | `{id, copy, projectId, columnId, flowItemId, complete?, owners, assists}` | `{msg}`：移动（`copy` 为复制）任务；目标项目有工作流时 `flowItemId` 必填，没有时 `complete` 改完成 / 未完成，不传为不变 |
 | `taskAdd.init` | `{projectId?, columnId?}`（网页入口带来的项目 / 列表，有效时优先） | `{place, userId, users, defaultTime, language, ai}`：新建任务的默认值。`place` 为 `{projectId, projectName, columnId, columnName}`（当前项目 → 上次新建用的 → 第一个项目，列表为上次用的 → 第一个），没有项目时为 null；`users` 为自己（结构同 `task.members`）；`defaultTime`、`language` 同 `task.watch`；`ai` 为能否用 AI 生成（同网页显示 AI 入口的条件） |
@@ -408,6 +425,7 @@
 | `user.openProject` | `{projectId}` | `{leave: false}`：项目页叠一层 H5 打开 |
 | `user.openDialog` | `{dialogId}` | 打开会话，原生再开一层会话页 |
 | `user.createGroup` | `{userids, name?, image64?}` | `{dialogId, msg}`：直接建群（自己总在群里，头像为带前缀的 base64，带头像时超时放宽到 60s），原生在建群弹窗滑出后用 `user.openDialog` 打开 |
+| `user.self` | — | `{userid, nickname, userimg, bot}`：自己的基本信息（取不到为 `null`）；建群弹窗把自己排在成员第一位 |
 | `user.basics` | `{userids}` | `[{userid, nickname, userimg, bot}]`：一组用户的基本信息（没缓存的向服务器取），取不到的不返回；网页「创建群组」预选的成员、「发起会议」默认邀请的人用 |
 | `user.meetingStart` | `{name, userids, tracks}` | `true`：网页「发起会议」开的原生新会议弹窗点开始，参数同 `dialog.meetingStart`，不需要会话 |
 | `user.meetingJoin` | `{meetingid, tracks}` | `true`：网页「加入会议」开的原生弹窗点加入，参数同 `dialog.meetingJoin`，不需要会话 |
@@ -416,14 +434,24 @@
 
 ## 人员选择（picker.*）
 
-人员选择页（`src/features/user/UserPicker.tsx`，建群、邀请开会、群里加人、转发、发送任务共用）的数据，与网页 UserSelect 同一套来源（网页端 `utils/sharedWebViewUserPicker.js`）。列表里的人都是 `{userid, nickname, userimg, bot, ai, sub, az, self}`：`ai` 为 AI 机器人，`sub` 为部门（多个用 · 连接，没有时为职位或邮箱），`az` 为拼音首字母（全部成员按它分组），`self` 为自己（原生锁定显示为已选，不计数、不交回）；App 隐藏 AI 时不含 AI 机器人；`humans` 为真时不含机器人。
+人员选择页（`src/features/user/UserPicker.tsx`，建群、邀请开会、群里加人、转发、发送任务、网页选择会员共用）的数据，与网页 UserSelect 同一套来源（网页端 `resources/web/src/shared-webview/user-picker.ts`）。列表里的人都是 `{userid, nickname, userimg, bot, ai, sub, az, self}`：`ai` 为 AI 机器人，`sub` 为部门（多个用 · 连接，没有时为职位或邮箱），`az` 为拼音首字母（全部成员按它分组），`self` 为自己（原生锁定显示为已选，不计数、不交回）；App 隐藏 AI 时不含 AI 机器人；`humans` 为真时不含机器人。
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
-| `picker.recents` | `{humans, dialogs}` | 最近联系：单聊对象，按置顶、待办、最近消息排序；`dialogs`（转发、发送任务选会话）时群也列出，为 `{dialogId, name, avatar, groupType, people, match}`（`match` 为原生搜群用的名字与拼音，小写） |
+| `picker.recents` | `{humans, target}` | 最近联系，按置顶、待办、最近消息排序；`target` 为 `users`（只列单聊对象）、`dialogs`（转发、发送任务选会话，群也列出）、`groups`（只列群，群投票 / 群接龙选群）；群为 `{dialogId, name, avatar, groupType, people, match}`（`match` 为原生搜群用的名字与拼音，小写） |
 | `picker.sources` | — | `{total, departments, projects}`：`total` 为全部成员数（在职、不含机器人，与 `picker.members` 同口径，同网页）；`departments` 为深度优先的扁平列表 `{id, name, level, count, ids}`（`count`、`ids` 含下级部门，没分部门的人在最后的「默认部门」，`id` 为 0）；`projects` 为我参与的团队项目 `{id, name, userids}` |
-| `picker.members` | `{departments?, projectId?, page}` | `{list, page, last, total}`：按拼音排序，每页 100 人，不含机器人（同网页，机器人只在搜索和最近里出现）；`departments` 为部门 ID 数组（含下级），都不给为全部成员 |
-| `picker.search` | `{key, humans}` | 按名字、邮箱、拼音、职位搜全部成员，最多 50 人 |
+| `picker.members` | `{departments?, projectId?, scope?, page}` | `{list, page, last, total}`：按拼音排序，每页 100 人，不含机器人（同网页，机器人只在搜索和最近里出现）；`departments` 为部门 ID 数组（含下级）；`scope` 为网页选择会员的选人范围 `{projectId?, noProjectId?, dialogId?}`（见下「网页选择会员」）；都不给为全部成员 |
+| `picker.search` | `{key, humans, showDisable?, scope?}` | 按名字、邮箱、拼音、职位搜成员，最多 50 人；`showDisable` 为真时含离职成员；`scope` 同 `picker.members`，不给为全部成员 |
+
+### 网页选择会员（userSelect.*）
+
+网页 `UserSelect` / `UserSelectModal`（项目成员、负责人、协助人、审批人、可见范围等所有网页选人入口）在 App 竖屏时改开原生页 `userSelect`（透明页，下面仍是网页），用同一个人员选择页。选项与已选值按打开时的 `session` 存在网页（`resources/web/src/shared-webview/user-select.ts`），确定后网页照常走 `beforeSubmit`、更新值、触发 submit。选项键：成员 `u:用户id`，群 `d:会话id`。
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `userSelect.init` | `{session}` | `{title, max, target, humans, showDisable, selectAll, scope, locked, disabled, initial}`：`max` 为 0 不限；`target` 同 `picker.recents`；`scope` 为指定名单时是成员数组（原生不翻来源页，直接列这些人、本地过滤），为项目 / 会话范围时是 `{projectId?, noProjectId?, dialogId?}`（原生只列范围内成员，搜索也带上），都没有为 null；`locked` 为不可取消的选项键（锁标、点了提示不可取消）；`disabled` 为不能选的用户 id（灰显）；`initial` 为已选的成员 / 群（同 `picker.recents` 的格式）。不锁定自己 |
+| `userSelect.submit` | `{session, keys}` | `boolean`：`keys` 为已选选项键；false（网页 `beforeSubmit` 不通过，网页自己提示）时原生页不关 |
+| `userSelect.close` | `{session}` | —：原生页关了（确定或取消），网页收起选人状态 |
 
 ## 机器人（bot.*）
 
@@ -466,15 +494,22 @@
 同样条件下（竖屏、`nativePages` 含对应名称）网页其他入口也改开原生页：
 | 网页入口 | 原生页 | 参数 |
 |---|---|---|
-| 「添加任务」（项目页、日历、加号菜单等） | `taskAdd` → `/task-add` | `{preset}` |
+| 「添加任务」（命令 `task.add`：应用页、项目页、日历、加号菜单等） | `taskQuickAdd` → `/task-quick-add`（新建任务小窗，「展开」换成 `/task-add`）；原生没有小窗时退回 `taskAdd` → `/task-add` | `{preset}` |
 | 点头像、通讯录长按「查看详情」（`openUser` 事件，网页资料弹窗 `UserDetail`） | `userProfile` → `/user-profile` | `{userid}` |
 | 「创建群组」（加号菜单、应用页、通讯录长按、网页资料弹窗；`createGroup` 事件） | `groupCreate` → `/group-create` | `{userids}`：预选成员，逗号分隔，不含自己；原生用 `user.basics` 取资料 |
+| 应用页「群投票」「群接龙」 | `groupPick` → `/group-pick` | `{compose}`：`compose` 为 `vote` / `wordChain`；原生选人器只选群（`target: groups`，单选），选好后换成 `/dialog` `{dialogId, compose}`，会话载入后直接弹出发起投票 / 接龙（不是群或不能发言时不弹；会话页已在栈顶时就地弹出），取消直接退回 |
+| 任务长按菜单「移动」「复制」（看板、列表、仪表盘等，`TaskOperation`） | `taskMove` → `/task-move` | `{taskId, copy}`：`copy` 为 1 时是复制；任务经首屏数据带来（`toNativeTask` 同 `task.watch` 的 `task`），没带到直接退回 |
+| 任务长按菜单「发送」 | `taskSend` → `/task-send` | `{taskId}`：发送走 `task.send` |
+| 「新建项目」（命令 `project.add`：应用页、项目列表「+」等） | `projectAdd` → `/project-add` | —：见「新建项目」 |
+| 网页所有选择会员（`UserSelect` / `UserSelectModal`：项目成员、负责人、协助人、审批人、可见范围等） | `userSelect` → `/user-select` | `{session}`：见「网页选择会员」 |
+| 文件长按菜单「发送」（文件页） | `fileSend` → `/file-send` | `{fileId, name}`：`name` 为文件全名（确认时显示）；发送走 `file.send` |
+| 工作报告「收到的汇报」批量「分享到消息」 | `reportShare` → `/report-share` | `{ids, titles}`：`ids` 逗号分隔，`titles` 换行分隔（确认时显示）；分享走 `report.share`，弹窗收起后打开最后发到的会话 |
 | 「新会议」（加号菜单、应用页、通讯录长按「发起会议」；不在会话里发起的才改） | `meetingCreate` → `/meeting-create` | `{self, userids}`：自己与默认邀请的人（逗号分隔，不含自己）；开始走 `user.meetingStart` |
 | 「加入会议」（加号菜单、应用页、本站会议链接） | `meetingJoin` → `/meeting-join` | `{meetingid?}`：会议链接带来的频道 ID（只读显示），没有时在弹窗里填；加入走 `user.meetingJoin` |
 | AI 助手（`ai.open`：浮动按钮、搜索里「继续问」、微应用 `openAIAssistantGlobal`） | `aiAssistant` → `/ai-assistant` | `{conversationId?}`：要打开的历史会话，没有时进入当前会话 |
 | AI 生成（`ai.assistant` 生成类：新建项目、汇报整理与分析、微应用） | `aiGenerate` → `/ai-generate` | `{session}`：见「AI 生成弹窗」 |
 
-`/group-create`、`/meeting-create`、`/meeting-join` 是透明页，只有底部弹窗，下面露出网页，不盖 WebView。
+`/group-create`、`/project-add`、`/task-quick-add`、`/group-pick`、`/user-select`、`/file-send`、`/report-share`、`/task-move`、`/task-send`、`/meeting-create`、`/meeting-join` 是透明页，只有底部弹窗，下面露出网页，不盖 WebView。
 
 ### 首屏数据 `preload`
 

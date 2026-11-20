@@ -25,15 +25,15 @@ type Row =
  * 选项目里的列表（新建任务放到哪里、移动 / 复制任务到哪里）：「最近」一次选完（最近新建任务用过的）；「全部项目」为手风琴，点项目原地展开它的列表，
  * 可同时展开多个，打开时展开当前项目；只有一个列表的项目点了直接选中。搜索同时匹配项目名与列表名，命中的都展开
  */
-export function PlacePicker({ title, selected, colors, onPick, onClose, onBack }: {
+export function PlacePicker({ title, selected, colors, onPick, onClose, back }: {
   /** 默认「放到哪里」 */
   title?: string;
   selected: AddPlace;
   colors: Colors;
   onPick: (place: AddPlace) => void;
   onClose: () => void;
-  /** 是上一步弹窗的下一级时给：左上角显示返回 */
-  onBack?: () => void;
+  /** 是上一步弹窗的下一级：左上角显示返回 */
+  back?: boolean;
 }) {
   const [data, setData] = useState<{ projects: PickProject[]; recent: { projectId: number; columnId: number }[] } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -91,11 +91,11 @@ export function PlacePicker({ title, selected, colors, onPick, onClose, onBack }
       fill
       list
       onClose={onClose}
-      left={onBack && (
-        <Pressable onPress={onBack} hitSlop={10} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
+      left={back && (({ close }) => (
+        <Pressable onPress={close} hitSlop={10} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
           <Icon icon={ChevronLeft} color={colors.text2} size={24} />
         </Pressable>
-      )}
+      ))}
     >
       {({ close, bottom }) => {
         const pick = (project: PickProject, column: Place) => {

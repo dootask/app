@@ -1,6 +1,6 @@
 import { CalendarClock, CalendarPlus, ChevronDown, CircleDot, Eye, Flag, PencilLine, Plus, Repeat, Tag, Trash2, UserRound, UsersRound, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type TextStyle } from 'react-native';
 
 import { showActionSheet, type MenuItem } from '../../ui/ActionSheet';
 import { UserAvatar } from '../../ui/Avatar';
@@ -8,6 +8,7 @@ import { showToast } from '../../bridge/modules/eeui/ToastHost';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
 import { showInputSheet } from '../../ui/InputSheet';
+import { SheetAction } from '../../ui/SheetForm';
 import { radius, spacing, typography, type Colors } from '../../ui/tokens';
 import type { WebMember, WebUser } from '../dialog/message/types';
 import { formatDay, formatTime } from '../dialog/parts';
@@ -492,13 +493,7 @@ export function MemberSheet({ members: source, title, initial, limit, single, re
       colors={colors}
       onToggle={toggle}
       onBack={onClose}
-      right={({ close }) => (
-        <Pressable disabled={!valid || saving} onPress={() => submit(close)} hitSlop={8}>
-          {saving
-            ? <ActivityIndicator size="small" color={colors.primary} />
-            : <Text style={[typography.callout, styles.action, { color: valid ? colors.primaryText : colors.text4 }]}>{t('确定')}</Text>}
-        </Pressable>
-      )}
+      right={({ close }) => <SheetAction label={t('确定')} disabled={!valid} busy={saving} colors={colors} onPress={() => submit(close)} />}
     />
   );
 }
@@ -522,5 +517,4 @@ const styles = StyleSheet.create({
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, paddingVertical: (LINE - 20) / 2 },
   badge: { paddingHorizontal: spacing.sm, borderRadius: radius.pill, borderWidth: 1 },
   badgeText: { fontVariant: ['tabular-nums'] },
-  action: { fontWeight: '600' },
 });

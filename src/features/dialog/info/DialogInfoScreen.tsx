@@ -1,18 +1,21 @@
 import { router, useFocusEffect } from 'expo-router';
-import { BellOff, Bot, Check, ChevronRight, Eye, EyeOff, Flag, ImageUp, Images, MailOpen, Palette, Pin, Plus, Search, UserRoundCog, UsersRound, VenetianMask, type LucideIcon } from 'lucide-react-native';
+import { BellOff, Bot, Check, ChevronRight, Eye, EyeOff, Flag, Images, MailOpen, Palette, Pin, Plus, Search, UserRoundCog, UsersRound, VenetianMask, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { showDialog } from '../../../ui/Dialog';
+import { showActionSheet } from '../../../ui/ActionSheet';
 import { DialogAvatar, UserAvatar } from '../../../ui/Avatar';
-import { BottomSheet } from '../../../ui/BottomSheet';
+import { BottomSheet, SheetScrollView } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
 import { t, useTranslations } from '../../../ui/i18n';
+import { FilledInput } from '../../../ui/FilledInput';
 import { ListRow, ListSection } from '../../../ui/List';
 import { PageHeader } from '../../../ui/PageHeader';
-import { type Colors, inputTypography, pressed, radius, size, spacing, typography, useColors } from '../../../ui/tokens';
+import { SheetAction, sheetForm } from '../../../ui/SheetForm';
+import { type Colors, pressed, radius, size, spacing, typography, useColors } from '../../../ui/tokens';
 import { openMediaPreview } from '../../media';
 import { useBackToWeb } from '../../shared-webview/useBackToWeb';
 import { useCoverTopLayer } from '../../shared-webview/useCoverTopLayer';
@@ -24,15 +27,16 @@ import { dialogInfoApi as api, GROUP_TYPE_TEXTS, type DialogInfo, type Member } 
 import { dialogInfoCache } from './infoCache';
 import { AnonSheet } from './AnonSheet';
 import { LINKED_ICONS } from '../msgTypeIcons';
-import { pickAvatar } from './pickAvatar';
+import { AVATAR_TEXTS, avatarSources, chooseAvatar } from './pickAvatar';
 
 const TEXTS = [
   '会话将从消息列表中隐藏，收到新消息时会重新出现', '不显示',
   ...CREATE_GROUP_TEXTS,
   ...ADD_MEMBERS_TEXTS,
+  ...AVATAR_TEXTS,
   '搜索消息', '聊天内容', '匿名消息', '发送匿名消息', '匿名发送', '匿名消息将通过匿名消息（机器人）发送给对方，不会记录你的任何身份信息', '举报投诉', ...Object.values(GROUP_TYPE_TEXTS), '聊天资料', '群组设置', '共(*)人', '机器人', '群成员', '查看全部', '添加', '置顶该聊天', '消息免打扰', '标记未读', '标记已读',
   '颜色', '默认', '不显示该会话', '创建群组', '机器人设置', '转让群主', '退出群组', '解散群组', '群名称', '群头像', '完成', '取消', '操作失败', '加载失败',
-  '你确定要退出群组吗？', '你确定要解散【(*)】群组吗？', '打开项目', '打开任务', '打开OKR', '查看头像', '修改头像',
+  '你确定要退出群组吗？', '你确定要解散【(*)】群组吗？', '打开项目', '打开任务', '打开OKR', '查看头像',
 ] as const;
 
 /** 关联对象的入口 */
@@ -68,7 +72,7 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
   /** null 为还没取到（成员区显示骨架） */
   const [members, setMembers] = useState(() => dialogInfoCache.members(dialogId));
   const [peerTags, setPeerTags] = useState<UserTag[]>(() => info?.peer?.bot === false ? info.peer.tags.slice(0, PEER_TAGS) : []);
-  const [sheet, setSheet] = useState<'rename' | 'color' | 'anon' | 'avatar' | 'createGroup' | 'addMembers' | null>(null);
+  const [sheet, setSheet] = useState<'rename' | 'color' | 'anon' | 'createGroup' | 'addMembers' | null>(null);
   const [uploading, setUploading] = useState(false);
 
   const setInfo = useCallback((next: DialogInfo) => {
@@ -117,19 +121,16 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
   const { can, peer } = info;
   const color = info.colors.find((item) => item.value === info.color) ?? info.colors[0];
 
-  const changeAvatar = () => {
-    pickAvatar().then((image64) => {
-      if (!image64) return;
-      setUploading(true);
-      return api.setAvatar(dialogId, image64).then(({ info: next }) => setInfo(next));
-    }).catch(failed).finally(() => setUploading(false));
+  const upload = (image64: string) => {
+    setUploading(true);
+    api.setAvatar(dialogId, image64).then(({ info: next }) => setInfo(next)).catch(failed).finally(() => setUploading(false));
   };
   const viewAvatar = () => openMediaPreview({ kind: 'pictures', paths: [info.avatar], position: 0, language: info.language });
-  /** 点群头像：能改的先选看还是改（没有头像图时直接改），不能改的直接看大图 */
+  /** 点群头像：能改的选看大图还是换（相册、拍摄；没有头像图时只能换），不能改的直接看大图 */
   const onAvatar = () => {
     if (!can.avatar) viewAvatar();
-    else if (!info.avatar) changeAvatar();
-    else setSheet('avatar');
+    else if (!info.avatar) chooseAvatar(upload);
+    else showActionSheet({ title: t('群头像'), groups: [[{ key: 'view', label: t('查看头像'), icon: Eye, onPress: viewAvatar }, ...avatarSources(upload)]] });
   };
   const leaveAfter = (request: Promise<unknown>) => {
     request.then(backToWeb).catch(failed);
@@ -307,34 +308,10 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
         <AddMembersSheet dialogId={dialogId} members={members ?? []} colors={colors} onAdded={refreshMembers} onClose={() => setSheet(null)} />
       )}
       {sheet === 'anon' && !!peer && <AnonSheet userid={peer.userid} colors={colors} onClose={() => setSheet(null)} />}
-      {sheet === 'avatar' && (
-        <BottomSheet title={t('群头像')} onClose={() => setSheet(null)}>
-          {({ close }) => (
-            <View style={styles.sheetList}>
-              {[
-                { icon: Eye, label: t('查看头像'), run: viewAvatar },
-                { icon: ImageUp, label: t('修改头像'), run: changeAvatar },
-              ].map(({ icon, label, run }) => (
-                <Pressable
-                  key={label}
-                  onPress={() => {
-                    close();
-                    run();
-                  }}
-                  style={({ pressed: down }) => [styles.sheetRow, down && { backgroundColor: colors.fillPressed }]}
-                >
-                  <Icon icon={icon} color={colors.text2} size={20} />
-                  <Text style={[typography.body, styles.sheetLabel, { color: colors.text }]}>{label}</Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
-        </BottomSheet>
-      )}
       {sheet === 'color' && (
-        <BottomSheet title={t('颜色')} onClose={() => setSheet(null)}>
+        <BottomSheet title={t('颜色')} onClose={() => setSheet(null)} list>
           {({ close }) => (
-            <ScrollView contentContainerStyle={styles.sheetList}>
+            <SheetScrollView contentContainerStyle={styles.sheetList}>
               {info.colors.map((item) => (
                 <Pressable
                   key={item.value || 'default'}
@@ -349,7 +326,7 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
                   {item.value === info.color && <Icon icon={Check} color={colors.primary} size={20} />}
                 </Pressable>
               ))}
-            </ScrollView>
+            </SheetScrollView>
           )}
         </BottomSheet>
       )}
@@ -440,15 +417,17 @@ function RenameSheet({ name, colors, onSubmit, onClose }: {
   const [value, setValue] = useState(name);
   const [saving, setSaving] = useState(false);
   const trimmed = value.trim();
-  const canSave = !!trimmed && trimmed !== name && !saving;
+  const canSave = !!trimmed && trimmed !== name;
   return (
     <BottomSheet
       title={t('群名称')}
       onClose={onClose}
       right={({ close }) => (
-        <Pressable
-          hitSlop={8}
+        <SheetAction
+          label={t('完成')}
           disabled={!canSave}
+          busy={saving}
+          colors={colors}
           onPress={() => {
             setSaving(true);
             onSubmit(trimmed).then(close).catch((error: unknown) => {
@@ -456,30 +435,17 @@ function RenameSheet({ name, colors, onSubmit, onClose }: {
               setSaving(false);
             });
           }}
-        >
-          {saving
-            ? <ActivityIndicator color={colors.text3} />
-            : <Text style={[typography.body, { color: canSave ? colors.primaryText : colors.text4 }]}>{t('完成')}</Text>}
-        </Pressable>
+        />
       )}
     >
-      <View style={styles.sheetBody}>
-        <TextInput
-          value={value}
-          onChangeText={setValue}
-          autoFocus
-          selectTextOnFocus
-          maxLength={100}
-          placeholderTextColor={colors.text3}
-          style={[inputTypography.body, styles.input, { backgroundColor: colors.fill, color: colors.text }]}
-        />
+      <View style={sheetForm.body}>
+        <FilledInput value={value} onChangeText={setValue} autoFocus selectTextOnFocus clearable maxLength={100} style={sheetForm.inset} />
       </View>
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  anonInput: { minHeight: 120, maxHeight: 200, borderRadius: radius.block, padding: spacing.md },
   page: { flex: 1 },
   placeholder: { marginTop: spacing.xxl * 2, textAlign: 'center' },
   profile: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingHorizontal: spacing.page, paddingVertical: spacing.xl },
@@ -505,9 +471,7 @@ const styles = StyleSheet.create({
   blankIcon: { width: 22, height: 22, borderRadius: 6 },
   colorDot: { width: 12, height: 12, borderRadius: 6 },
   colorDotLarge: { width: 20, height: 20, borderRadius: 10 },
-  sheetBody: { paddingHorizontal: spacing.page, paddingBottom: spacing.md, gap: spacing.md },
   sheetList: { paddingBottom: spacing.md },
   sheetRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48, paddingHorizontal: spacing.lg },
   sheetLabel: { flex: 1 },
-  input: { borderRadius: radius.block, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, minHeight: 44 },
 });

@@ -1,6 +1,6 @@
 import { X } from 'lucide-react-native';
-import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useState, type ReactNode } from 'react';
-import { BackHandler, Keyboard, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useState, type ReactNode } from 'react';
+import { BackHandler, Keyboard, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ScrollViewProps } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -25,10 +25,13 @@ const WIDE_SCREEN = 600;
 const MAX_WIDTH = 540;
 
 /**
- * 开着（没在关闭）的弹窗数。多步弹窗换下一步是卸掉这个、挂上那个：挂上时还有开着的弹窗，说明是接替，
+ * 开着（没在关闭）的弹窗数。换一个弹窗是卸掉这个、挂上那个：挂上时还有开着的弹窗（又不是叠上去的），说明是接替，
  * 遮罩直接沿用不再从透明淡入（否则会闪一下）
  */
 const openSheets = { count: 0 };
+
+/** 叠在另一个弹窗上（overlay）：下面的弹窗还在，遮罩照常淡入 */
+const StackedContext = createContext(false);
 
 export interface SheetControl {
   /** 滑出后调用 onClose */
@@ -39,6 +42,22 @@ export interface SheetControl {
   bottom: number;
 }
 
+/** 列表弹窗（list）的底部空白，给 SheetScrollView 用；不是列表弹窗为 0 */
+const SheetBottomContext = createContext(0);
+
+/**
+ * 列表弹窗（list）里收尾的竖向滚动区：用法同 ScrollView，内容下面自动留出底部安全区，
+ * 内容能一直滚到屏幕底边、滚到底时最后一项仍在安全区之上（FlatList 等列表自己加 control.bottom）
+ */
+export function SheetScrollView({ style, contentContainerStyle, children, ...props }: ScrollViewProps) {
+  const bottom = useContext(SheetBottomContext);
+  return (
+    <ScrollView {...props} style={style} contentContainerStyle={{ paddingBottom: bottom }}>
+      <View style={contentContainerStyle}>{children}</View>
+    </ScrollView>
+  );
+}
+
 /**
  * 底部弹窗（docs/native-ui-spec.md §5）：拖拽条、居中标题，下拉或点遮罩、系统返回键关闭
  * 顶栏：有确认操作（right）时左上「取消」（cancelText 可换）、右上确认；只是查看或选一下就关的弹窗右上角为圆形 ×
@@ -47,9 +66,11 @@ export interface SheetControl {
  * 不给 title 时没有顶栏，只留拖拽条（内容自己排，如半屏快速添加）
  * 宽屏（≥600，平板）限宽 540 居中贴底
  * beforeClose：用户要关（点遮罩、下拉、返回键、取消）时先问，resolve 才关；close 控制不经过它
- * list：内容以可滚动的列表收尾，弹窗底部不垫安全区，由列表把 control.bottom 加进 contentContainerStyle（滚到底时最后一项仍在安全区之上）
+ * overlay：叠在本弹窗上的下一层弹窗（选人、选位置等），本弹窗原样留在下面，关掉上层回到本弹窗；按条件给，没有时为 false / null
+ * list：内容以竖向滚动区收尾（表单、列表），弹窗底部不垫安全区，内容滚进安全区直到屏幕底边：滚动区用 SheetScrollView，
+ *   FlatList 等把 control.bottom 加进 contentContainerStyle（滚到底时最后一项仍在安全区之上）；底部是固定内容（按钮、输入栏）的弹窗不用
  */
-export function BottomSheet({ title, left, cancelText, right, onClose, beforeClose, children, fill, list, colors: fixedColors }: {
+export function BottomSheet({ title, left, cancelText, right, onClose, beforeClose, children, overlay, fill, list, colors: fixedColors }: {
   title?: string;
   /** 标题左侧的操作，替换默认的「取消」（如二级页的返回）；函数形式拿到 dismiss 等 */
   left?: ReactNode | ((control: SheetControl) => ReactNode);
@@ -60,6 +81,7 @@ export function BottomSheet({ title, left, cancelText, right, onClose, beforeClo
   onClose: () => void;
   beforeClose?: () => Promise<void>;
   children: ReactNode | ((control: SheetControl) => ReactNode);
+  overlay?: ReactNode;
   /** 占满可用高度（内容是会变长的列表时，避免加载后跳高） */
   fill?: boolean;
   list?: boolean;
@@ -70,12 +92,13 @@ export function BottomSheet({ title, left, cancelText, right, onClose, beforeClo
   const colors = fixedColors ?? themeColors;
   // 在弹窗栈里（如输入弹窗）时遮罩由栈来画，这里只留点击关闭
   const layerKey = useContext(LayerContext);
+  const stacked = useContext(StackedContext);
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const keyboard = useReanimatedKeyboardAnimation();
   const [height, setHeight] = useState(screenHeight);
   const offset = useSharedValue(screenHeight);
-  const [replacing] = useState(() => openSheets.count > 0);
+  const [replacing] = useState(() => !stacked && openSheets.count > 0);
   const backdrop = useSharedValue(replacing ? 1 : 0);
   const opened = useSharedValue(false);
   const closing = useSharedValue(false);
@@ -159,7 +182,8 @@ export function BottomSheet({ title, left, cancelText, right, onClose, beforeClo
   const backdropStyle = useAnimatedStyle(() => ({ opacity: backdrop.get() }));
   const sheetStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: offset.get() }],
-    paddingBottom: list ? -keyboard.height.get() : Math.max(insets.bottom, -keyboard.height.get()) + spacing.sm,
+    // 列表弹窗的安全区由内容垫（control.bottom），键盘弹起时这里只补键盘高出安全区的部分，离键盘的距离与固定内容的弹窗一致
+    paddingBottom: list ? Math.max(0, -keyboard.height.get() - insets.bottom) : Math.max(insets.bottom, -keyboard.height.get()) + spacing.sm,
   }));
   const control = { close, dismiss: requestClose, bottom: insets.bottom + spacing.sm };
 
@@ -200,8 +224,16 @@ export function BottomSheet({ title, left, cancelText, right, onClose, beforeClo
             )}
           </View>
         </GestureDetector>
-        <View style={[styles.content, fill && styles.contentFill]}>{typeof children === 'function' ? children(control) : children}</View>
+        <View style={[styles.content, fill && styles.contentFill]}>
+          <SheetBottomContext value={list ? control.bottom : 0}>{typeof children === 'function' ? children(control) : children}</SheetBottomContext>
+        </View>
       </Animated.View>
+      {/* 上层自己画遮罩、自己关，不跟着本弹窗所在的弹窗栈 */}
+      {!!overlay && (
+        <LayerContext value={null}>
+          <StackedContext value>{overlay}</StackedContext>
+        </LayerContext>
+      )}
     </GestureHandlerRootView>
   );
 }

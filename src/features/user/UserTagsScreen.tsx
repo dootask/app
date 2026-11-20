@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Pencil, ThumbsUp, Trash2 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
@@ -9,7 +9,9 @@ import { showDialog } from '../../ui/Dialog';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t, useTranslations } from '../../ui/i18n';
+import { FilledInput } from '../../ui/FilledInput';
 import { LineInput } from '../../ui/LineInput';
+import { SheetAction, sheetForm } from '../../ui/SheetForm';
 import { PageHeader } from '../../ui/PageHeader';
 import { type Colors, inputTypography, pressed, radius, spacing, typography, useColors } from '../../ui/tokens';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
@@ -218,15 +220,17 @@ function RenameSheet({ name, colors, onSubmit, onClose }: {
   const [value, setValue] = useState(name);
   const [saving, setSaving] = useState(false);
   const trimmed = value.trim();
-  const canSave = !!trimmed && trimmed !== name && !saving;
+  const canSave = !!trimmed && trimmed !== name;
   return (
     <BottomSheet
       title={t('编辑')}
       onClose={onClose}
       right={({ close }) => (
-        <Pressable
-          hitSlop={8}
+        <SheetAction
+          label={t('完成')}
           disabled={!canSave}
+          busy={saving}
+          colors={colors}
           onPress={() => {
             setSaving(true);
             onSubmit(trimmed).then(close).catch((error: unknown) => {
@@ -234,23 +238,11 @@ function RenameSheet({ name, colors, onSubmit, onClose }: {
               setSaving(false);
             });
           }}
-        >
-          {saving
-            ? <ActivityIndicator color={colors.text3} />
-            : <Text style={[typography.body, { color: canSave ? colors.primaryText : colors.text4 }]}>{t('完成')}</Text>}
-        </Pressable>
+        />
       )}
     >
-      <View style={styles.sheetBody}>
-        <TextInput
-          value={value}
-          onChangeText={setValue}
-          autoFocus
-          selectTextOnFocus
-          maxLength={NAME_MAX}
-          placeholderTextColor={colors.text3}
-          style={[inputTypography.body, styles.input, { backgroundColor: colors.fill, color: colors.text }]}
-        />
+      <View style={sheetForm.body}>
+        <FilledInput value={value} onChangeText={setValue} autoFocus selectTextOnFocus clearable maxLength={NAME_MAX} style={sheetForm.inset} />
       </View>
     </BottomSheet>
   );
@@ -268,7 +260,6 @@ const styles = StyleSheet.create({
   rowMain: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 60, paddingRight: spacing.lg, paddingVertical: spacing.sm },
   rowTexts: { flex: 1, gap: 2 },
   recognize: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.md, height: 30, borderRadius: radius.pill },
-  sheetBody: { paddingHorizontal: spacing.page, paddingBottom: spacing.md, gap: spacing.md },
   sheetList: { paddingBottom: spacing.md },
   sheetRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48, paddingHorizontal: spacing.lg },
   sheetLabel: { flex: 1 },

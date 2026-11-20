@@ -108,6 +108,8 @@ export function AiComposer({
   const { themeName } = useAppTheme();
   const options = models?.groups.flatMap((group) => group.options) ?? [];
   const modelLabel = options.find((option) => option.id === model)?.label ?? '';
+  // 模型列表回来前先占位（同样大小的标签，文字处为灰条），回来后不跳；回来是空的（没配模型）才不显示
+  const showModel = !models || options.length > 0;
   const full = attachments.attachments.length >= AI_IMAGE_MAX;
   const inset = variant === 'inset';
   const showContext = !!context?.attached && !editing;
@@ -185,16 +187,18 @@ export function AiComposer({
           ))}
         </View>
       )}
-      {(options.length > 0 || showContext) && (
+      {(showModel || showContext) && (
         <View style={styles.chips}>
-          {options.length > 0 && (
+          {showModel && (
             <Pressable
               onPress={pickModel}
-              disabled={running}
+              disabled={running || !models}
               style={({ pressed: down }) => [styles.chip, chip, down && { backgroundColor: colors.fillPressed }]}
             >
               <Icon icon={Sparkles} color={colors.primary} size={15} />
-              <Text style={[typography.footnote, styles.chipLabel, { color: colors.text }]} numberOfLines={1}>{modelLabel}</Text>
+              {models
+                ? <Text style={[typography.footnote, styles.chipLabel, { color: colors.text }]} numberOfLines={1}>{modelLabel}</Text>
+                : <View style={[styles.modelPlaceholder, { backgroundColor: colors.fillPressed }]} />}
               <Icon icon={ChevronDown} color={colors.text3} size={12} />
             </Pressable>
           )}
@@ -274,6 +278,7 @@ const styles = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: 5, height: CHIP, paddingLeft: 9, paddingRight: 11, borderRadius: CHIP / 2, flexShrink: 0, maxWidth: '60%' },
   contextChip: { flexShrink: 1 },
   chipLabel: { flexShrink: 1 },
+  modelPlaceholder: { width: 72, height: 10, borderRadius: 5 },
   box: { flexDirection: 'row', alignItems: 'flex-end', padding: BOX_PADDING, borderRadius: (ADD + BOX_PADDING * 2) / 2 },
   add: { width: ADD, height: ADD, borderRadius: ADD / 2, alignItems: 'center', justifyContent: 'center' },
   input: { flex: 1, minHeight: ADD, maxHeight: 120, paddingHorizontal: spacing.xs, paddingTop: 8, paddingBottom: 8, textAlignVertical: 'top' },

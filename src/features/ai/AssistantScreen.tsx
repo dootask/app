@@ -119,7 +119,7 @@ export function AssistantScreen({ conversationId, dialogId, taskId, url }: Assis
     api.models().then((res) => {
       setModels(res);
       setModel((value) => value || res.current);
-    }).catch(() => {});
+    }).catch(() => setModels({ groups: [], current: '' })); // 取不到时当作没有模型，撤掉占位
     return () => {
       off();
       api.close().catch(() => {});

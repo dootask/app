@@ -1,47 +1,46 @@
-import { Camera, Plus, X } from 'lucide-react-native';
-import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Camera } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
-import { UserAvatar } from '../../ui/Avatar';
-import { BottomSheet } from '../../ui/BottomSheet';
+import { BottomSheet, SheetScrollView } from '../../ui/BottomSheet';
 import { FilledInput } from '../../ui/FilledInput';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
-import { type Colors, pressed, spacing, typography } from '../../ui/tokens';
+import { SheetAction, SheetMembers, sheetForm } from '../../ui/SheetForm';
+import { type Colors, pressed, spacing } from '../../ui/tokens';
 import type { Candidate } from '../dialog/info/api';
-import { pickAvatar } from '../dialog/info/pickAvatar';
+import { AVATAR_TEXTS, chooseAvatar } from '../dialog/info/pickAvatar';
 import { userApi } from './api';
 import { USER_PICKER_TEXTS, UserPicker } from './UserPicker';
 
 export const CREATE_GROUP_TEXTS = [
-  ...USER_PICKER_TEXTS, '创建群组', '创建', '群名称（选填）', '群成员', '添加', '操作失败',
+  ...USER_PICKER_TEXTS, ...AVATAR_TEXTS, '创建群组', '创建', '群名称（选填）', '群成员', '添加', '操作失败',
 ] as const;
 
 /** 与网页一致：除自己外最多选 100 人 */
 const MAX_MEMBERS = 100;
-const MEMBER_SIZE = 48;
-const AVATAR_SIZE = 72;
 
 /**
  * 创建群组：头像、群名称（都可空）与成员（预选对方），创建后打开新群
- * 自己总在群里，不在成员里列出；新群等弹窗滑出、onClose 之后再打开（使用方在 onClose 里退出页面时，新群开在退出之后）
+ * 自己总在群里：排在成员第一位、移不掉，选人时不算在内；新群等弹窗滑出、onClose 之后再打开（使用方在 onClose 里退出页面时，新群开在退出之后）
  */
 export function CreateGroupSheet({ initial, colors, onClose }: { initial: Candidate[]; colors: Colors; onClose: () => void }) {
   const [selected, setSelected] = useState<Candidate[]>(initial);
   const [name, setName] = useState('');
   const [image64, setImage64] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  const [self, setSelf] = useState<Candidate | null>(null);
   const [creating, setCreating] = useState(false);
   // 关闭动画里调用的是点「创建」那一刻的 onClose，新群 ID 用 ref 才读得到
   const created = useRef(0);
 
-  const remove = (userid: number) => setSelected(selected.filter((item) => item.userid !== userid));
+  useEffect(() => {
+    userApi.self().then(setSelf, () => {});
+  }, []);
 
-  const changeAvatar = () => {
-    pickAvatar().then((next) => next && setImage64(next)).catch(() => showToast({ message: t('操作失败'), type: 'error' }));
-  };
+  const changeAvatar = () => chooseAvatar(setImage64);
 
   const create = (close: () => void) => {
     setCreating(true);
@@ -54,26 +53,19 @@ export function CreateGroupSheet({ initial, colors, onClose }: { initial: Candid
     });
   };
 
-  if (picking) return <UserPicker initial={selected} max={MAX_MEMBERS} colors={colors} onConfirm={setSelected} onClose={() => setPicking(false)} />;
-
-  const canCreate = selected.length > 0 && !creating;
   return (
     <BottomSheet
+      list
       title={t('创建群组')}
       onClose={() => {
         onClose();
         if (created.current > 0) userApi.openDialog(created.current).catch(() => {});
       }}
-      right={({ close }) => (
-        <Pressable disabled={!canCreate} onPress={() => create(close)} hitSlop={8}>
-          {creating
-            ? <ActivityIndicator size="small" color={colors.primary} />
-            : <Text style={[typography.callout, styles.action, { color: canCreate ? colors.primaryText : colors.text4 }]}>{t('创建')}</Text>}
-        </Pressable>
-      )}
+      right={({ close }) => <SheetAction label={t('创建')} disabled={selected.length === 0} busy={creating} colors={colors} onPress={() => create(close)} />}
+      overlay={picking && <UserPicker initial={selected} max={MAX_MEMBERS} colors={colors} onConfirm={setSelected} onClose={() => setPicking(false)} />}
     >
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <View style={styles.head}>
+      <SheetScrollView contentContainerStyle={sheetForm.body} keyboardShouldPersistTaps="handled">
+        <View style={[styles.head, sheetForm.inset]}>
           <Pressable onPress={changeAvatar} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
             {image64
               ? <Image source={image64} style={styles.avatar} contentFit="cover" />
@@ -83,48 +75,26 @@ export function CreateGroupSheet({ initial, colors, onClose }: { initial: Candid
                 </View>
               )}
           </Pressable>
-          <FilledInput
-            value={name}
-            onChangeText={setName}
-            placeholder={t('群名称（选填）')}
-            returnKeyType="done"
-            style={styles.input}
-          />
+          <FilledInput value={name} onChangeText={setName} placeholder={t('群名称（选填）')} returnKeyType="done" style={styles.input} />
         </View>
-        <Text style={[typography.footnote, styles.label, { color: colors.text3 }]}>{`${t('群成员')} · ${selected.length + 1}`}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.members} keyboardShouldPersistTaps="handled">
-          {selected.map((user) => (
-            <Pressable key={user.userid} onPress={() => remove(user.userid)} style={({ pressed: down }) => [styles.member, down && { opacity: pressed.iconOpacity }]}>
-              <UserAvatar uri={user.userimg} name={user.nickname} size={MEMBER_SIZE} />
-              <View style={[styles.remove, { backgroundColor: colors.text3, borderColor: colors.surface }]}>
-                <Icon icon={X} color={colors.surface} size={10} />
-              </View>
-              <Text style={[typography.caption, styles.memberName, { color: colors.text2 }]} numberOfLines={1}>{user.nickname}</Text>
-            </Pressable>
-          ))}
-          <Pressable onPress={() => setPicking(true)} style={({ pressed: down }) => [styles.member, down && { opacity: pressed.iconOpacity }]}>
-            <View style={[styles.add, { borderColor: colors.text4 }]}>
-              <Icon icon={Plus} color={colors.text2} size={22} />
-            </View>
-            <Text style={[typography.caption, styles.memberName, { color: colors.text2 }]} numberOfLines={1}>{t('添加')}</Text>
-          </Pressable>
-        </ScrollView>
-      </ScrollView>
+        <SheetMembers
+          label={`${t('群成员')} · ${selected.length + 1}`}
+          members={self ? [self, ...selected] : selected}
+          locked={self?.userid}
+          colors={colors}
+          onRemove={(userid) => setSelected(selected.filter((item) => item.userid !== userid))}
+          onAdd={() => setPicking(true)}
+        />
+      </SheetScrollView>
     </BottomSheet>
   );
 }
 
+const AVATAR_SIZE = 72;
+
 const styles = StyleSheet.create({
-  body: { paddingBottom: spacing.lg, gap: spacing.md },
-  action: { fontWeight: '600' },
-  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.page },
+  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   avatar: { width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: AVATAR_SIZE / 2 },
   avatarEmpty: { alignItems: 'center', justifyContent: 'center' },
   input: { flex: 1 },
-  label: { marginHorizontal: spacing.page, marginTop: spacing.xs },
-  members: { gap: spacing.md, paddingHorizontal: spacing.page },
-  member: { width: MEMBER_SIZE + spacing.sm, alignItems: 'center', gap: spacing.xs },
-  add: { width: MEMBER_SIZE, height: MEMBER_SIZE, borderRadius: MEMBER_SIZE / 2, borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
-  remove: { position: 'absolute', top: 0, right: 0, width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  memberName: { maxWidth: MEMBER_SIZE + spacing.sm },
 });

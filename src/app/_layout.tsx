@@ -63,8 +63,16 @@ export default function RootLayout() {
               name="media-preview"
               options={{ presentation: 'transparentModal', animation: 'fade', gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } }}
             />
-            {/* 网页的「创建群组」「发起会议」「加入会议」：只有底部弹窗，下面露出网页（不盖 WebView）；弹窗自己滑入、处理返回 */}
+            {/* 网页的「创建群组」「新建项目」「添加任务」（半屏）「发起会议」「加入会议」、选人、发送：只有底部弹窗，下面露出网页（不盖 WebView）；弹窗自己滑入、处理返回 */}
             <Stack.Screen name="group-create" options={SHEET_PAGE} />
+            <Stack.Screen name="group-pick" options={SHEET_PAGE} />
+            <Stack.Screen name="user-select" options={SHEET_PAGE} />
+            <Stack.Screen name="file-send" options={SHEET_PAGE} />
+            <Stack.Screen name="report-share" options={SHEET_PAGE} />
+            <Stack.Screen name="project-add" options={SHEET_PAGE} />
+            <Stack.Screen name="task-quick-add" options={SHEET_PAGE} />
+            <Stack.Screen name="task-move" options={SHEET_PAGE} />
+            <Stack.Screen name="task-send" options={SHEET_PAGE} />
             <Stack.Screen name="ai-generate" options={SHEET_PAGE} />
             <Stack.Screen name="meeting-create" options={SHEET_PAGE} />
             <Stack.Screen name="meeting-join" options={SHEET_PAGE} />

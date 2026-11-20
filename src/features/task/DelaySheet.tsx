@@ -1,12 +1,14 @@
 import { SQLiteStorage } from 'expo-sqlite/kv-store';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { BottomSheet } from '../../ui/BottomSheet';
+import { BottomSheet, SheetScrollView } from '../../ui/BottomSheet';
 import { Chip } from '../../ui/Chip';
+import { FilledInput } from '../../ui/FilledInput';
 import { t } from '../../ui/i18n';
-import { LineInput } from '../../ui/LineInput';
-import { inputTypography, radius, spacing, typography, type Colors } from '../../ui/tokens';
+import { ListRow } from '../../ui/List';
+import { SheetAction, SheetCard, SheetLabel, sheetForm } from '../../ui/SheetForm';
+import { radius, spacing, typography, type Colors } from '../../ui/tokens';
 import { formatDay, formatTime } from '../dialog/parts';
 import { atTime } from './times';
 
@@ -101,27 +103,20 @@ export function DelaySheet({ endAt, offDuty, colors, onSubmit, onClose }: {
 
   return (
     <BottomSheet
+      list
       title={t('任务延期')}
       onClose={onClose}
-      right={({ close }) => (
-        <Pressable disabled={!valid || submitting} onPress={() => submit(close)} hitSlop={8}>
-          {submitting
-            ? <ActivityIndicator size="small" color={colors.primary} />
-            : <Text style={[typography.callout, styles.action, { color: valid ? colors.primaryText : colors.text4 }]}>{t('确定')}</Text>}
-        </Pressable>
-      )}
+      right={({ close }) => <SheetAction label={t('确定')} disabled={!valid} busy={submitting} colors={colors} onPress={() => submit(close)} />}
     >
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <Text style={[typography.footnote, styles.label, { color: colors.text3 }]}>{t('延期时长')}</Text>
-        <View style={styles.durationRow}>
-          <LineInput
+      <SheetScrollView contentContainerStyle={sheetForm.body} keyboardShouldPersistTaps="handled">
+        <SheetLabel label={t('延期时长')} colors={colors} />
+        <View style={[styles.durationRow, sheetForm.inset]}>
+          <FilledInput
             value={duration.amount}
             onChangeText={(text) => edit({ ...duration, amount: text.replace(/[^\d.]/g, '') })}
             keyboardType="decimal-pad"
             placeholder={t('请输入时长')}
-            placeholderTextColor={colors.text4}
-            selectionColor={colors.primary}
-            style={[inputTypography.body, styles.amount, { backgroundColor: colors.fill, color: colors.text }]}
+            style={styles.amount}
           />
           <View style={[styles.segments, { backgroundColor: colors.fill }]}>
             {(['hour', 'day'] as const).map((unit) => (
@@ -130,7 +125,7 @@ export function DelaySheet({ endAt, offDuty, colors, onSubmit, onClose }: {
                 onPress={() => edit({ ...duration, unit })}
                 style={[styles.segment, duration.unit === unit && { backgroundColor: colors.segmentActive }]}
               >
-                <Text style={[typography.footnote, { color: duration.unit === unit ? colors.text : colors.text3 }]}>
+                <Text style={[typography.callout, { color: duration.unit === unit ? colors.text : colors.text3 }]}>
                   {t(unit === 'hour' ? '小时' : '[day_unit].天')}
                 </Text>
               </Pressable>
@@ -151,39 +146,31 @@ export function DelaySheet({ endAt, offDuty, colors, onSubmit, onClose }: {
             />
           ))}
         </ScrollView>
-        <View style={styles.preview}>
-          <Text style={[typography.body, styles.flex, { color: colors.text }]}>{t('截止时间')}</Text>
-          <Text style={[typography.callout, { color: delta > 0 ? colors.primaryText : colors.text4 }]}>
-            {delta > 0 ? `${formatDay(end)} ${formatTime(end)}` : '-'}
-          </Text>
-        </View>
-        <Text style={[typography.footnote, styles.label, styles.remarkLabel, { color: colors.text3 }]}>{t('备注')}</Text>
-        <TextInput
-          value={remark}
-          onChangeText={setRemark}
-          multiline
-          placeholder={t('请输入修改备注')}
-          placeholderTextColor={colors.text4}
-          selectionColor={colors.primary}
-          textAlignVertical="top"
-          style={[typography.body, styles.remark, { backgroundColor: colors.fill, color: colors.text }]}
-        />
-      </ScrollView>
+        <SheetCard colors={colors}>
+          <ListRow
+            label={t('截止时间')}
+            colors={colors}
+            trailing={(
+              <Text style={[typography.callout, { color: delta > 0 ? colors.primaryText : colors.text4 }]}>
+                {delta > 0 ? `${formatDay(end)} ${formatTime(end)}` : '-'}
+              </Text>
+            )}
+          />
+        </SheetCard>
+        <SheetLabel label={t('备注')} colors={colors} />
+        <FilledInput value={remark} onChangeText={setRemark} multiline placeholder={t('请输入修改备注')} style={sheetForm.inset} />
+      </SheetScrollView>
     </BottomSheet>
   );
 }
 
+/** 单位切换与输入框同高 */
+const SEGMENT_HEIGHT = 44;
+
 const styles = StyleSheet.create({
-  body: { paddingBottom: spacing.md },
-  action: { fontWeight: '600' },
-  label: { marginHorizontal: spacing.page + spacing.xs, marginBottom: spacing.sm },
-  remarkLabel: { marginTop: spacing.sm },
-  durationRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.page, marginBottom: spacing.md },
-  amount: { flex: 1, height: 40, paddingHorizontal: spacing.md, paddingVertical: 0, borderRadius: radius.block },
-  segments: { flexDirection: 'row', padding: 2, borderRadius: radius.block },
-  segment: { minWidth: 56, height: 36, paddingHorizontal: spacing.md, borderRadius: radius.block - 2, alignItems: 'center', justifyContent: 'center' },
-  chips: { gap: spacing.sm, paddingHorizontal: spacing.page, paddingBottom: spacing.sm },
-  preview: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: spacing.lg },
-  flex: { flex: 1 },
-  remark: { marginHorizontal: spacing.page, minHeight: 88, maxHeight: 160, padding: spacing.md, borderRadius: radius.block },
+  durationRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  amount: { flex: 1 },
+  segments: { flexDirection: 'row', height: SEGMENT_HEIGHT, padding: 2, borderRadius: radius.block },
+  segment: { minWidth: 56, paddingHorizontal: spacing.md, borderRadius: radius.block - 2, alignItems: 'center', justifyContent: 'center' },
+  chips: { gap: spacing.sm, paddingHorizontal: spacing.page },
 });

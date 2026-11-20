@@ -1,12 +1,13 @@
-import { Square, SquareCheck } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
 import { BottomSheet } from '../../ui/BottomSheet';
-import { Icon } from '../../ui/Icon';
+import { FilledInput } from '../../ui/FilledInput';
 import { t } from '../../ui/i18n';
-import { type Colors, inputTypography, pressed, radius, spacing, typography } from '../../ui/tokens';
+import { ListRow } from '../../ui/List';
+import { SheetAction, SheetCard, sheetForm } from '../../ui/SheetForm';
+import { type Colors, radius, spacing, typography } from '../../ui/tokens';
 import { shellRequest } from '../shared-webview/shellRpc';
 import type { PickGroup } from '../user/pickerApi';
 import { PickAvatar, pickKey, pickName, type Picked, type PickedUser } from '../user/pickerParts';
@@ -35,14 +36,16 @@ interface Pending {
 }
 
 /**
- * 选会话发送（转发消息、发送任务共用，同网页 Forwarder）：人员选择页选会话（人和群，最多 50），确定后弹确认：
- * 收件人、「AI开启新会话」（选了 AI 时）、「不显示原发送者信息」（sourceOption 时）、留言
+ * 选会话发送（转发消息、发送任务、发送文件、分享汇报共用，同网页 Forwarder）：人员选择页选会话（人和群，最多 50），确定后弹确认：
+ * 收件人、发送的内容（subject，有时）、「AI开启新会话」（aiOption 且选了 AI 时）、「不显示原发送者信息」（sourceOption 时）、留言
  * 确认弹窗取消回到选择页；发送成功两层一起关，最后调用 onClose
  */
-export function ForwardSheet({ title, confirmTitle, action, sourceOption, colors, onSubmit, onClose }: {
+export function ForwardSheet({ title, confirmTitle, action, subject, aiOption = true, sourceOption, colors, onSubmit, onClose }: {
   title: string;
   confirmTitle: string;
   action: string;
+  subject?: string;
+  aiOption?: boolean;
   sourceOption: boolean;
   colors: Colors;
   onSubmit: (options: ForwardOptions) => Promise<void>;
@@ -55,7 +58,7 @@ export function ForwardSheet({ title, confirmTitle, action, sourceOption, colors
         title={title}
         initial={[]}
         max={MAX_TARGETS}
-        dialogs
+        target="dialogs"
         colors={colors}
         onConfirm={(users, groups) => new Promise<void>((resolve, reject) => setPending({ users, groups, resolve, reject }))}
         onClose={onClose}
@@ -64,6 +67,8 @@ export function ForwardSheet({ title, confirmTitle, action, sourceOption, colors
         <ForwardConfirm
           title={confirmTitle}
           action={action}
+          subject={subject}
+          aiOption={aiOption}
           sourceOption={sourceOption}
           users={pending.users}
           groups={pending.groups}
@@ -80,9 +85,11 @@ export function ForwardSheet({ title, confirmTitle, action, sourceOption, colors
   );
 }
 
-function ForwardConfirm({ title, action, sourceOption, users, groups, colors, onSubmit, onClose }: {
+function ForwardConfirm({ title, action, subject, aiOption, sourceOption, users, groups, colors, onSubmit, onClose }: {
   title: string;
   action: string;
+  subject?: string;
+  aiOption: boolean;
   sourceOption: boolean;
   users: PickedUser[];
   groups: PickGroup[];
@@ -96,7 +103,7 @@ function ForwardConfirm({ title, action, sourceOption, users, groups, colors, on
   const [sending, setSending] = useState(false);
   const sent = useRef(false);
   const recipients: Picked[] = [...users, ...groups];
-  const aiUserids = users.filter((user) => user.ai).map((user) => user.userid);
+  const aiUserids = aiOption ? users.filter((user) => user.ai).map((user) => user.userid) : [];
 
   // 两个开关的默认值沿用网页上次的选择
   useEffect(() => {
@@ -127,18 +134,12 @@ function ForwardConfirm({ title, action, sourceOption, users, groups, colors, on
     <BottomSheet
       title={title}
       onClose={() => onClose(sent.current)}
-      right={({ close }) => (
-        <Pressable hitSlop={8} disabled={sending} onPress={() => submit(close)} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
-          {sending
-            ? <ActivityIndicator color={colors.text3} />
-            : <Text style={[typography.body, { color: colors.primaryText }]}>{action}</Text>}
-        </Pressable>
-      )}
+      right={({ close }) => <SheetAction label={action} busy={sending} colors={colors} onPress={() => submit(close)} />}
     >
-      <View style={styles.body}>
+      <View style={sheetForm.body}>
         {recipients.length === 1
           ? (
-            <View style={styles.single}>
+            <View style={[styles.single, sheetForm.inset]}>
               <PickAvatar item={recipients[0]} size={40} />
               <Text style={[typography.body, styles.singleName, { color: colors.text }]} numberOfLines={1}>{pickName(recipients[0])}</Text>
             </View>
@@ -148,42 +149,26 @@ function ForwardConfirm({ title, action, sourceOption, users, groups, colors, on
               {recipients.map((item) => <PickAvatar key={pickKey(item)} item={item} size={40} />)}
             </ScrollView>
           )}
-        {(aiUserids.length > 0 || sourceOption) && (
-          <View style={styles.options}>
-            {aiUserids.length > 0 && <OptionRow label={t('AI开启新会话')} value={aiNew} onChange={setAiNew} colors={colors} />}
-            {sourceOption && <OptionRow label={t('不显示原发送者信息')} value={hideSource} onChange={setHideSource} colors={colors} />}
+        {!!subject && (
+          <View style={[styles.subject, sheetForm.inset, { backgroundColor: colors.fill }]}>
+            <Text style={[typography.callout, { color: colors.text }]} numberOfLines={3}>{subject}</Text>
           </View>
         )}
-        <TextInput
-          value={message}
-          onChangeText={setMessage}
-          placeholder={t('留言')}
-          placeholderTextColor={colors.text3}
-          multiline
-          editable={!sending}
-          style={[inputTypography.body, styles.message, { backgroundColor: colors.fill, color: colors.text }]}
-        />
+        {(aiUserids.length > 0 || sourceOption) && (
+          <SheetCard colors={colors}>
+            {aiUserids.length > 0 && <ListRow label={t('AI开启新会话')} switchValue={aiNew} onSwitch={setAiNew} colors={colors} />}
+            {sourceOption && <ListRow label={t('不显示原发送者信息')} switchValue={hideSource} onSwitch={setHideSource} colors={colors} />}
+          </SheetCard>
+        )}
+        <FilledInput value={message} onChangeText={setMessage} placeholder={t('留言')} editable={!sending} style={sheetForm.inset} />
       </View>
     </BottomSheet>
   );
 }
 
-/** 勾选项：方框图标 + 文字，整行可点（两端一致，不用平台 Switch） */
-function OptionRow({ label, value, onChange, colors }: { label: string; value: boolean; onChange: (value: boolean) => void; colors: Colors }) {
-  return (
-    <Pressable onPress={() => onChange(!value)} hitSlop={{ left: 8, right: 8 }} style={({ pressed: down }) => [styles.option, down && { opacity: pressed.iconOpacity }]}>
-      <Icon icon={value ? SquareCheck : Square} color={value ? colors.primary : colors.text3} size={22} />
-      <Text style={[typography.callout, { color: colors.text2 }]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: spacing.page, paddingBottom: spacing.md, gap: spacing.md },
   single: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   singleName: { flex: 1 },
-  avatars: { gap: spacing.sm },
-  options: { alignItems: 'flex-start', gap: spacing.xs },
-  option: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xs },
-  message: { minHeight: 40, maxHeight: 120, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.block },
+  avatars: { gap: spacing.sm, paddingHorizontal: spacing.page },
+  subject: { paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.block },
 });

@@ -78,7 +78,7 @@ function Tick({ on, single, locked, colors }: { on: boolean; single: boolean; lo
   );
 }
 
-/** 一个人或群：选中整行铺浅主色；不可选的变淡并显示原因，自己锁定为已选 */
+/** 一个人或群：选中整行铺浅主色；不可选的（reason 不为 undefined）变淡，有原因时显示原因；锁定的显示为锁 */
 export function PickRow({ item, word, on, single, locked, reason, colors, onPress }: {
   item: Picked;
   word: string;
@@ -89,13 +89,14 @@ export function PickRow({ item, word, on, single, locked, reason, colors, onPres
   colors: Colors;
   onPress: () => void;
 }) {
-  const sub = reason ?? pickSub(item);
+  const off = reason !== undefined;
+  const sub = reason || pickSub(item);
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed: down }) => [styles.row, (on || locked) && { backgroundColor: colors.rowHighlight }, down && !locked && { backgroundColor: colors.fillPressed }]}
     >
-      <View style={[styles.rowMain, !!reason && styles.dim]}>
+      <View style={[styles.rowMain, off && styles.dim]}>
         <PickAvatar item={item} size={40} />
         <View style={styles.texts}>
           <Text style={[typography.body, { color: colors.text }]} numberOfLines={1}>
@@ -104,7 +105,7 @@ export function PickRow({ item, word, on, single, locked, reason, colors, onPres
           {!!sub && <Text style={[typography.footnote, { color: colors.text3 }]} numberOfLines={1}>{sub}</Text>}
         </View>
       </View>
-      {!reason && <Tick on={on || locked} single={single} locked={locked} colors={colors} />}
+      {!off && <Tick on={on || locked} single={single} locked={locked} colors={colors} />}
     </Pressable>
   );
 }
@@ -287,10 +288,11 @@ export function PickerFooter({ selected, max, dialogs, canSubmit, submitting, bo
   );
 }
 
-/** 已选列表（同网页，右上「清空」，拖下或点外面关）：逐个移出或清空，移空后自动收起；自己不在 selected 里，清空不动 */
-export function SelectedSheet({ selected, max, colors, onRemove, onClear, onClose }: {
+/** 已选列表（同网页，右上「清空」，拖下或点外面关）：逐个移出或清空，移空后自动收起；自己不在 selected 里，清空不动；locked 里的不能移出 */
+export function SelectedSheet({ selected, max, locked, colors, onRemove, onClear, onClose }: {
   selected: Picked[];
   max?: number;
+  locked: ReadonlySet<string>;
   colors: Colors;
   onRemove: (key: string) => void;
   onClear: () => void;
@@ -332,13 +334,17 @@ export function SelectedSheet({ selected, max, colors, onRemove, onClear, onClos
                   {!!pickSub(item) && <Text style={[typography.footnote, { color: colors.text3 }]} numberOfLines={1}>{pickSub(item)}</Text>}
                 </View>
               </View>
-              <Pressable
-                onPress={() => onRemove(pickKey(item))}
-                hitSlop={10}
-                style={({ pressed: down }) => [styles.remove, { backgroundColor: colors.fill }, down && { opacity: pressed.iconOpacity }]}
-              >
-                <Icon icon={X} color={colors.text2} size={16} />
-              </Pressable>
+              {locked.has(pickKey(item))
+                ? <View style={styles.remove}><Icon icon={Lock} color={colors.text3} size={16} /></View>
+                : (
+                  <Pressable
+                    onPress={() => onRemove(pickKey(item))}
+                    hitSlop={10}
+                    style={({ pressed: down }) => [styles.remove, { backgroundColor: colors.fill }, down && { opacity: pressed.iconOpacity }]}
+                  >
+                    <Icon icon={X} color={colors.text2} size={16} />
+                  </Pressable>
+                )}
             </View>
           )}
         />

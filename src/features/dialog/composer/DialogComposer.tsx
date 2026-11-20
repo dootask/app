@@ -531,7 +531,7 @@ export function useDialogComposer({ session, group, colors, styles, onSent, onCo
   const panelHeights = useMemo(() => ({ more: morePanelHeight(extras.length) }), [extras.length]);
 
   return {
-    composer, accessory, panel, emojiPanel, panelHeights, sheet, openWordChain: setChainMsg, startReply, startEdit, reEdit, replaceText, fillText,
+    composer, accessory, panel, emojiPanel, panelHeights, sheet, openWordChain: setChainMsg, openCard: setCardSheet, startReply, startEdit, reEdit, replaceText, fillText,
     /** 输入栏的文字与正在回复的消息（AI 生成参考） */
     getDraft: () => store.get().value.text,
     replyId: mode?.kind === 'reply' ? mode.reply.id : undefined,

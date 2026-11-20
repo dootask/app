@@ -124,7 +124,7 @@ export function AiGenerateSheet<R>({ source, colors, intro, allowEmpty, autoSubm
     source.models().then((res) => {
       setModels(res);
       setModel((value) => value || res.current);
-    }).catch(() => {});
+    }).catch(() => setModels({ groups: [], current: '' })); // 取不到时当作没有模型，撤掉占位
   }, [source]);
 
   useEffect(() => {

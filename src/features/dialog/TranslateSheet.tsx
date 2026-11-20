@@ -1,8 +1,8 @@
 import { Check, EyeOff, RefreshCw, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { BottomSheet } from '../../ui/BottomSheet';
+import { BottomSheet, SheetScrollView } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
 import { GroupBand } from '../../ui/List';
@@ -33,13 +33,13 @@ export function TranslateSheet({ loadLanguages, colors, onPick, onRetranslate, o
 
   return (
     <BottomSheet title={t('翻译')} onClose={onClose} list>
-      {({ close, bottom }) => {
+      {({ close }) => {
         const run = (action: () => void) => () => {
           close();
           action();
         };
         return (
-          <ScrollView contentContainerStyle={[styles.body, { paddingBottom: spacing.md + bottom }]}>
+          <SheetScrollView contentContainerStyle={styles.body}>
             {data ? data.languages.length > 0 && (
               <View>
                 {data.languages.map(({ value, label }) => (
@@ -62,7 +62,7 @@ export function TranslateSheet({ loadLanguages, colors, onPick, onRetranslate, o
                 </View>
               </>
             )}
-          </ScrollView>
+          </SheetScrollView>
         );
       }}
     </BottomSheet>

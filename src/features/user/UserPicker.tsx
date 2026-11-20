@@ -10,19 +10,19 @@ import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
 import { SearchField } from '../../ui/SearchField';
 import { type Colors, pressed, sourceColors, spacing, typography } from '../../ui/tokens';
-import type { Candidate } from '../dialog/info/api';
 import { EntryPanel, HEADER_HEIGHT, isGroup, MemberBar, pickKey, PickRow, PickerFooter, type Picked, type PickedUser, ROW_HEIGHT, SectionHeader, SelectedSheet, SourceRow } from './pickerParts';
-import { pickerApi, type PickGroup, type PickSources, type PickUser } from './pickerApi';
+import { pickerApi, type PickGroup, type PickScope, type PickSources, type PickTarget, type PickUser } from './pickerApi';
 
 export const USER_PICKER_TEXTS = [
-  '选择成员', '搜索成员、部门或项目', '搜索成员、群组、部门或项目', '全部成员', '按部门', '按项目', '部门', '项目', '最近联系', '最近会话', '成员', '群组', '部门和项目', '搜索',
-  '(*) 人', '已选(*)', '全选(*)人', '已全选', '已选', '最多可选(*)人', '最多可选(*)项', '确定', '取消', '清空', '暂无', '加载失败', '没有找到「(*)」', '已超过最大选择数量',
+  '选择成员', '搜索成员、部门或项目', '搜索成员、群组、部门或项目', '搜索群组', '全部成员', '按部门', '按项目', '部门', '项目', '最近联系', '最近会话', '成员', '群组', '部门和项目', '搜索',
+  '(*) 人', '已选(*)', '全选(*)人', '已全选', '已选', '最多可选(*)人', '最多可选(*)项', '确定', '取消', '清空', '暂无', '加载失败', '没有找到「(*)」', '已超过最大选择数量', '不可取消',
 ] as const;
 
 const SEARCH_DELAY = 300;
 const PAGE_SLIDE = 250;
 
-type MemberKey = 'all' | `dept:${number}` | `proj:${number}`;
+/** scope 为限定范围的成员（远程分页，给定名单时一次给全） */
+type MemberKey = 'all' | 'scope' | `dept:${number}` | `proj:${number}`;
 type PageKey = 'home' | 'depts' | 'projs' | MemberKey;
 
 interface MemberState {
@@ -41,39 +41,58 @@ type Row =
   | { type: 'source'; id: string; key: MemberKey; name: string; count: number; badge: number; level: number; project: boolean; color: string };
 
 function isMemberKey(key: PageKey): key is MemberKey {
-  return key === 'all' || key.startsWith('dept:') || key.startsWith('proj:');
+  return key === 'all' || key === 'scope' || key.startsWith('dept:') || key.startsWith('proj:');
 }
 
 function plain({ userid, nickname, userimg, bot, ai }: PickedUser): PickedUser {
   return { userid, nickname, userimg, bot, ai };
 }
 
+const NONE: ReadonlySet<string> = new Set();
+
 /**
  * 人员选择（与网页手机端 UserSelect 同一套设计）：首页为入口（全部成员、按部门、按项目）与最近联系，逐级点进成员列表，任何一级都能搜
  * 选择在选人页里进行，点「确定」交回 onConfirm（返回 Promise 时等它完成才关，失败留在页里）；关闭后调用 onClose
  * 自己总在选中里（锁定显示，不计数、不交回）；disabled 里的人不可选，值为原因；max 为 1 时单选
- * dialogs（转发、发送任务）为选会话：首页为最近会话，群也能选、能搜，自己可选，不提供全选
+ * target 为可选的对象：users 为成员（默认）；dialogs（转发、发送任务）为会话，首页为最近会话，群也能选、能搜，自己可选，不提供全选；
+ * groups（应用页群投票、群接龙）只选群，首页列出所有群（按最近会话排），没有部门、项目入口，搜索只搜群
+ * scope 限定范围：只有这一个成员列表（项目、会话等的成员远程分页，或给定的名单本地搜），没有入口与最近联系
  */
-export function UserPicker({ title, initial, max, disabled, humans = false, dialogs = false, colors, onConfirm, onClose }: {
+export function UserPicker({ title, initial, max, disabled, locked: lockedKeys = NONE, humans = false, target = 'users', scope, selfIncluded = true, selectAll = true, showDisable = false, colors, onConfirm, onClose }: {
   title?: string;
-  initial: Candidate[];
+  initial: Picked[];
   max?: number;
+  /** 不可选的人，值为原因（空串为不说原因，只变淡） */
   disabled?: Record<number, string>;
+  /** 已选里不能取消的（pickKey） */
+  locked?: ReadonlySet<string>;
   /** 不列机器人 */
   humans?: boolean;
-  dialogs?: boolean;
+  target?: PickTarget;
+  scope?: PickScope | PickUser[];
+  /** 自己总在选中里（见上）；false 时自己和别人一样可选、会交回 */
+  selfIncluded?: boolean;
+  /** 成员列表顶部的全选 */
+  selectAll?: boolean;
+  /** 搜索带上离职成员 */
+  showDisable?: boolean;
   colors: Colors;
   onConfirm: (users: PickedUser[], groups: PickGroup[]) => Promise<unknown> | void;
   onClose: () => void;
 }) {
   const single = max === 1;
+  const dialogs = target !== 'users';
+  const groupsOnly = target === 'groups';
+  const fixed = Array.isArray(scope) ? scope : null;
+  const remote = scope && !Array.isArray(scope) ? scope : undefined;
   const [selected, setSelected] = useState<Picked[]>(initial);
   // move：怎么到的当前页，刚打开不动，往里走从右滑入，返回从左滑入
-  const [pages, setPages] = useState<{ stack: PageKey[]; move: 'open' | 'forward' | 'back' }>({ stack: ['home'], move: 'open' });
+  const [pages, setPages] = useState<{ stack: PageKey[]; move: 'open' | 'forward' | 'back' }>({ stack: [scope ? 'scope' : 'home'], move: 'open' });
   const [key, setKey] = useState('');
   const [recents, setRecents] = useState<(PickUser | PickGroup)[] | null>(null);
   const [sources, setSources] = useState<PickSources | 'failed' | null>(null);
-  const [members, setMembers] = useState<Record<string, MemberState>>({});
+  // 给定名单一次给全
+  const [members, setMembers] = useState<Record<string, MemberState>>((): Record<string, MemberState> => (fixed ? { scope: { list: fixed, page: 1, last: 1, total: fixed.length, loading: false } } : {}));
   const [results, setResults] = useState<Record<string, PickUser[] | 'failed'>>({});
   const [pillLoading, setPillLoading] = useState(false);
   const [showSelected, setShowSelected] = useState(false);
@@ -88,10 +107,16 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
     selectedRef.current = selected;
   }, [selected]);
 
+  // 打开时取一次：限定范围的取成员第一页，否则取最近与部门、项目
   useEffect(() => {
-    pickerApi.recents(humans, dialogs).then(setRecents, () => setRecents([]));
-    pickerApi.sources().then(setSources, () => setSources('failed'));
-  }, [humans, dialogs]);
+    if (scope) {
+      loadMembers('scope');
+      return;
+    }
+    pickerApi.recents(humans, target).then(setRecents, () => setRecents([]));
+    if (!groupsOnly) pickerApi.sources().then(setSources, () => setSources('failed'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const loaded = sources && sources !== 'failed' ? sources : null;
   const departmentOf = (id: number) => loaded?.departments.find((dept) => dept.id === id);
@@ -111,7 +136,7 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
     if (state.loading || state.page >= state.last) return;
     updateMembers(memberKey, { ...state, loading: true });
     const id = Number(memberKey.slice(5));
-    const params = memberKey.startsWith('dept:') ? { departments: departmentOf(id)?.ids ?? [id] } : memberKey.startsWith('proj:') ? { projectId: id } : {};
+    const params = memberKey === 'scope' ? { scope: remote } : memberKey.startsWith('dept:') ? { departments: departmentOf(id)?.ids ?? [id] } : memberKey.startsWith('proj:') ? { projectId: id } : {};
     try {
       const data = await pickerApi.members({ ...params, page: state.page + 1 });
       const current = membersRef.current[memberKey];
@@ -140,12 +165,12 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
   };
   const pop = () => setPages(({ stack }) => ({ stack: stack.slice(0, -1), move: 'back' }));
 
-  // 搜索：同一个词只请求一次
+  // 搜索：同一个词只请求一次；给定名单、只选群时本地搜
   useEffect(() => {
-    if (!word || results[word]) return;
+    if (!word || groupsOnly || fixed || results[word]) return;
     let stale = false;
     const timer = setTimeout(() => {
-      pickerApi.search(word, humans).then((list) => {
+      pickerApi.search({ key: word, humans, showDisable, scope: remote }).then((list) => {
         if (!stale) setResults((current) => ({ ...current, [word]: list }));
       }, () => !stale && setResults((current) => ({ ...current, [word]: 'failed' })));
     }, SEARCH_DELAY);
@@ -153,18 +178,25 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
       stale = true;
       clearTimeout(timer);
     };
-  }, [word, humans, results]);
+  }, [word, humans, showDisable, remote, groupsOnly, fixed, results]);
 
+  const isOff = (userid: number) => disabled?.[userid] !== undefined;
   const reasonOf = (item: Picked) => (isGroup(item) ? undefined : disabled?.[item.userid]);
-  const locked = (item: PickUser | PickGroup) => !dialogs && !isGroup(item) && item.self && !reasonOf(item);
+  // 自己总在选中里（不在 selected 里）
+  const isSelf = (item: PickUser | PickGroup) => selfIncluded && !dialogs && !isGroup(item) && item.self && !isOff(item.userid);
+  const locked = (item: PickUser | PickGroup) => isSelf(item) || (lockedKeys.has(pickKey(item)) && selectedKeys.has(pickKey(item)));
 
   const toggle = (item: PickUser | PickGroup) => {
     const reason = reasonOf(item);
-    if (reason) {
-      showToast({ message: reason });
+    if (reason !== undefined) {
+      if (reason) showToast({ message: reason });
       return;
     }
-    if (locked(item)) return;
+    if (isSelf(item)) return;
+    if (locked(item)) {
+      showToast({ message: t('不可取消') });
+      return;
+    }
     const itemKey = pickKey(item);
     if (selectedKeys.has(itemKey)) {
       setSelected(selected.filter((one) => pickKey(one) !== itemKey));
@@ -186,7 +218,7 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
   };
 
   const titleOf = (pageKey: PageKey) => {
-    if (pageKey === 'home') return title ?? t('选择成员');
+    if (pageKey === 'home' || pageKey === 'scope') return title ?? t('选择成员');
     if (pageKey === 'depts') return t('部门');
     if (pageKey === 'projs') return t('项目');
     if (pageKey === 'all') return t('全部成员');
@@ -216,9 +248,9 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
     let empty = '';
     let letters = false;
     if (word) {
-      const found = results[word];
       const lower = word.toLowerCase();
-      const sourcesFound = [...departmentRows(lower), ...projectRows(lower)];
+      const found = groupsOnly ? [] : fixed ? fixed.filter((user) => `${user.nickname} ${user.sub}`.toLowerCase().includes(lower)) : results[word];
+      const sourcesFound = groupsOnly || scope ? [] : [...departmentRows(lower), ...projectRows(lower)];
       const groupsFound = dialogs ? (recents ?? []).filter((item) => isGroup(item) && item.match.includes(lower)) : [];
       if (Array.isArray(found) && found.length > 0) rows.push({ type: 'header', id: 'h-users', title: t('成员') }, ...pickRows(found, 's-'));
       if (groupsFound.length > 0) rows.push({ type: 'header', id: 'h-groups', title: t('群组') }, ...pickRows(groupsFound, 's-'));
@@ -227,8 +259,9 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
       if (!loading && rows.length === 0) empty = found === 'failed' ? t('加载失败') : t('没有找到「(*)」', word);
     } else if (page === 'home') {
       // 没有最近记录时整块不显示，只留入口
-      if (recents?.length) rows.push({ type: 'header', id: 'h-recent', title: dialogs ? t('最近会话') : t('最近联系') }, ...pickRows(recents, 'r-'));
+      if (recents?.length) rows.push({ type: 'header', id: 'h-recent', title: groupsOnly ? t('群组') : dialogs ? t('最近会话') : t('最近联系') }, ...pickRows(recents, 'r-'));
       loading = recents === null;
+      if (groupsOnly && recents?.length === 0) empty = t('暂无');
     } else if (page === 'depts' || page === 'projs') {
       rows.push(...(page === 'depts' ? departmentRows() : projectRows()));
       loading = sources === null;
@@ -275,13 +308,13 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
     if (word || !isMemberKey(page)) return null;
     const state = members[page] ?? EMPTY_MEMBERS;
     const id = Number(page.slice(5));
-    const total = state.total ?? (page === 'all' ? loaded?.total : page.startsWith('dept:') ? departmentOf(id)?.count : projectOf(id)?.userids.length) ?? 0;
+    const total = state.total ?? (page === 'all' ? loaded?.total : page.startsWith('dept:') ? departmentOf(id)?.count : page.startsWith('proj:') ? projectOf(id)?.userids.length : 0) ?? 0;
     const count = page === 'all' ? selectedIds.size : selectedIn(page);
-    const pool = state.list.filter((user) => !disabled?.[user.userid]);
+    const pool = state.list.filter((user) => !isOff(user.userid));
     const complete = state.page > 0 && state.page >= state.last;
     const pillCount = complete ? pool.length : total - (state.list.length - pool.length);
     const on = complete && pool.length > 0 && pool.every((user) => selectedIds.has(user.userid));
-    const pill = single || dialogs || pillCount <= 0 ? null : {
+    const pill = single || dialogs || !selectAll || pillCount <= 0 ? null : {
       count: pillCount,
       on,
       loading: pillLoading,
@@ -289,7 +322,7 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
         setPillLoading(true);
         await loadAll(page);
         setPillLoading(false);
-        const list = (membersRef.current[page]?.list ?? []).filter((user) => !disabled?.[user.userid]);
+        const list = (membersRef.current[page]?.list ?? []).filter((user) => !isOff(user.userid));
         const current = selectedRef.current;
         const keys = new Set(current.map(pickKey));
         if (list.length > 0 && list.every((user) => keys.has(pickKey(user)))) {
@@ -341,7 +374,8 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
     Haptics.selectionAsync().catch(() => {});
   };
 
-  const canSubmit = selected.length > 0 || initial.length > 0;
+  // 同网页：已选或原值里有可取消的才能确定（全是不可取消的等于没改）
+  const canSubmit = [...selected, ...initial].some((item) => !lockedKeys.has(pickKey(item)));
   const submit = (close: () => void) => {
     setSubmitting(true);
     const users = selected.filter((item): item is PickedUser => !isGroup(item)).map(plain);
@@ -421,7 +455,7 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
             <SearchField
               value={key}
               onChangeText={setKey}
-              placeholder={dialogs ? t('搜索成员、群组、部门或项目') : t('搜索成员、部门或项目')}
+              placeholder={scope ? t('搜索') : groupsOnly ? t('搜索群组') : dialogs ? t('搜索成员、群组、部门或项目') : t('搜索成员、部门或项目')}
               colors={colors}
               style={styles.search}
             />
@@ -448,7 +482,7 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
                 removeClippedSubviews={false}
                 onEndReached={() => !word && isMemberKey(page) && loadMembers(page)}
                 onEndReachedThreshold={0.5}
-                ListHeaderComponent={page === 'home' && !word ? <EntryPanel entries={entries} colors={colors} onPress={(entry) => push(entry as PageKey)} /> : undefined}
+                ListHeaderComponent={page === 'home' && !word && !groupsOnly ? <EntryPanel entries={entries} colors={colors} onPress={(entry) => push(entry as PageKey)} /> : undefined}
                 ListFooterComponent={view.loading
                   ? <ActivityIndicator style={styles.placeholder} color={colors.text3} />
                   : view.empty ? (
@@ -497,9 +531,10 @@ export function UserPicker({ title, initial, max, disabled, humans = false, dial
         <SelectedSheet
           selected={selected}
           max={max}
+          locked={lockedKeys}
           colors={colors}
           onRemove={(itemKey) => setSelected(selected.filter((item) => pickKey(item) !== itemKey))}
-          onClear={() => setSelected([])}
+          onClear={() => setSelected(selected.filter((item) => lockedKeys.has(pickKey(item))))}
           onClose={() => setShowSelected(false)}
         />
       )}

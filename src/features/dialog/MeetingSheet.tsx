@@ -1,13 +1,13 @@
-import { Mic, MicOff, Plus, Video, VideoOff, X, type LucideIcon } from 'lucide-react-native';
+import { Mic, MicOff, Video, VideoOff, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
-import { UserAvatar } from '../../ui/Avatar';
-import { BottomSheet } from '../../ui/BottomSheet';
+import { BottomSheet, SheetScrollView } from '../../ui/BottomSheet';
 import { FilledInput } from '../../ui/FilledInput';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
+import { SheetAction, SheetMembers, sheetForm } from '../../ui/SheetForm';
 import { type Colors, pressed, radius, spacing, typography } from '../../ui/tokens';
 import type { WebMember, WebUser } from './message/types';
 import { USER_PICKER_TEXTS, UserPicker } from '../user/UserPicker';
@@ -21,7 +21,6 @@ export const MEETING_SHEET_TEXTS = [
 /** 与网页一致：一次最多邀请的人数、主题长度 */
 export const INVITE_MAX = 20;
 const NAME_MAX = 50;
-const MEMBER_SIZE = 48;
 
 /** 邀请名单：fixed（自己）总在且不能移出，最多 INVITE_MAX 人 */
 export function useInviteList(initial: number[], fixed?: number) {
@@ -37,49 +36,6 @@ export function useInviteList(initial: number[], fixed?: number) {
     }
   };
   return { invited, setInvited, toggle };
-}
-
-/** 邀请的人：横排头像，点头像移出（fixed 不能移出），末尾「添加」 */
-export function InviteRow({ invited, fixed, userOf, colors, onToggle, onAdd }: {
-  invited: number[];
-  fixed?: number;
-  userOf: (userid: number) => WebUser | undefined;
-  colors: Colors;
-  onToggle: (userid: number) => void;
-  onAdd: () => void;
-}) {
-  return (
-    <>
-      <Text style={[typography.footnote, styles.label, { color: colors.text3 }]}>{`${t('邀请成员')} · ${invited.length}`}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.members} keyboardShouldPersistTaps="handled">
-        {invited.map((userid) => {
-          const user = userOf(userid);
-          return (
-            <Pressable
-              key={userid}
-              disabled={userid === fixed}
-              onPress={() => onToggle(userid)}
-              style={({ pressed: down }) => [styles.member, down && { opacity: pressed.iconOpacity }]}
-            >
-              <UserAvatar uri={user?.userimg} name={user?.nickname ?? ''} size={MEMBER_SIZE} />
-              {userid !== fixed && (
-                <View style={[styles.remove, { backgroundColor: colors.text3, borderColor: colors.surface }]}>
-                  <Icon icon={X} color={colors.surface} size={10} />
-                </View>
-              )}
-              <Text style={[typography.caption, styles.memberName, { color: colors.text2 }]} numberOfLines={1}>{user?.nickname ?? ''}</Text>
-            </Pressable>
-          );
-        })}
-        <Pressable onPress={onAdd} style={({ pressed: down }) => [styles.member, down && { opacity: pressed.iconOpacity }]}>
-          <View style={[styles.add, { borderColor: colors.text4 }]}>
-            <Icon icon={Plus} color={colors.text2} size={22} />
-          </View>
-          <Text style={[typography.caption, styles.memberName, { color: colors.text2 }]} numberOfLines={1}>{t('添加')}</Text>
-        </Pressable>
-      </ScrollView>
-    </>
-  );
 }
 
 export interface MeetingStart {
@@ -152,55 +108,47 @@ export function MeetingSheet({ join, userId, users, loadMembers, invite, colors,
     });
   };
 
-  if (picking && !loadMembers) {
-    return (
-      <UserPicker
-        title={t('邀请成员')}
-        initial={invited.flatMap((id) => {
-          const user = id === userId ? undefined : userOf(id);
-          return user ? [user] : [];
-        })}
-        max={INVITE_MAX - 1}
-        humans
-        colors={colors}
-        onConfirm={(list) => {
-          touched.current = true;
-          setPicked((current) => ({ ...current, ...Object.fromEntries(list.map((user) => [user.userid, user])) }));
-          setInvited([userId, ...list.map((user) => user.userid)]);
-        }}
-        onClose={() => setPicking(false)}
-      />
-    );
-  }
-  if (picking) {
-    return (
-      <MemberPicker
-        members={members}
-        failed={membersFailed}
-        selected={invited}
-        colors={colors}
-        onToggle={toggle}
-        onBack={() => setPicking(false)}
-      />
-    );
-  }
+  // 选人叠在弹窗上：不在会话里时从全部联系人里选，会话里从会话成员里勾
+  const picker = picking && (!loadMembers ? (
+    <UserPicker
+      title={t('邀请成员')}
+      initial={invited.flatMap((id) => {
+        const user = id === userId ? undefined : userOf(id);
+        return user ? [user] : [];
+      })}
+      max={INVITE_MAX - 1}
+      humans
+      colors={colors}
+      onConfirm={(list) => {
+        touched.current = true;
+        setPicked((current) => ({ ...current, ...Object.fromEntries(list.map((user) => [user.userid, user])) }));
+        setInvited([userId, ...list.map((user) => user.userid)]);
+      }}
+      onClose={() => setPicking(false)}
+    />
+  ) : (
+    <MemberPicker
+      members={members}
+      failed={membersFailed}
+      selected={invited}
+      colors={colors}
+      onToggle={toggle}
+      onBack={() => setPicking(false)}
+    />
+  ));
 
   return (
     <BottomSheet
+      list
       title={t(join ? '加入会议' : '新会议')}
       onClose={onClose}
-      right={({ close }) => (
-        <Pressable disabled={starting} onPress={() => start(close)} hitSlop={8}>
-          {starting
-            ? <ActivityIndicator size="small" color={colors.primary} />
-            : <Text style={[typography.callout, styles.action, { color: colors.primaryText }]}>{t(join ? '加入' : '开始')}</Text>}
-        </Pressable>
-      )}
+      right={({ close }) => <SheetAction label={t(join ? '加入' : '开始')} busy={starting} colors={colors} onPress={() => start(close)} />}
+      overlay={picker}
     >
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <SheetScrollView contentContainerStyle={sheetForm.body} keyboardShouldPersistTaps="handled">
         {byId ? (
           <FilledInput
-            style={styles.field}
+            style={sheetForm.inset}
             value={meetingId}
             onChangeText={setMeetingId}
             autoFocus
@@ -219,21 +167,28 @@ export function MeetingSheet({ join, userId, users, loadMembers, invite, colors,
         ) : (
           <>
             <FilledInput
-              style={styles.field}
+              style={sheetForm.inset}
               value={name}
               onChangeText={setName}
               maxLength={NAME_MAX}
               placeholder={t('会议主题（选填）')}
               returnKeyType="done"
             />
-            <InviteRow invited={invited} fixed={userId} userOf={userOf} colors={colors} onToggle={toggle} onAdd={() => setPicking(true)} />
+            <SheetMembers
+              label={`${t('邀请成员')} · ${invited.length}`}
+              members={invited.map((userid) => userOf(userid) ?? { userid })}
+              locked={userId}
+              colors={colors}
+              onRemove={toggle}
+              onAdd={() => setPicking(true)}
+            />
           </>
         )}
         <View style={styles.devices}>
           <Device on={audio} icon={audio ? Mic : MicOff} label={t('麦克风')} colors={colors} onPress={() => setAudio(!audio)} />
           <Device on={video} icon={video ? Video : VideoOff} label={t('摄像头')} colors={colors} onPress={() => setVideo(!video)} />
         </View>
-      </ScrollView>
+      </SheetScrollView>
     </BottomSheet>
   );
 }
@@ -257,17 +212,8 @@ function Device({ on, icon, label, colors, onPress }: { on: boolean; icon: Lucid
 }
 
 const styles = StyleSheet.create({
-  body: { paddingBottom: spacing.lg, gap: spacing.md },
-  action: { fontWeight: '600' },
   topic: { marginHorizontal: spacing.page, textAlign: 'center' },
   linked: { marginHorizontal: spacing.page, alignItems: 'center', gap: spacing.xs },
-  field: { marginHorizontal: spacing.page },
-  label: { marginHorizontal: spacing.page, marginTop: spacing.xs },
-  members: { gap: spacing.md, paddingHorizontal: spacing.page },
-  member: { width: MEMBER_SIZE + spacing.sm, alignItems: 'center', gap: spacing.xs },
-  add: { width: MEMBER_SIZE, height: MEMBER_SIZE, borderRadius: MEMBER_SIZE / 2, borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
-  remove: { position: 'absolute', top: 0, right: 0, width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  memberName: { maxWidth: MEMBER_SIZE + spacing.sm },
   devices: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.page, marginTop: spacing.xs },
   device: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, height: 64, paddingHorizontal: spacing.lg, borderRadius: radius.card },
 });

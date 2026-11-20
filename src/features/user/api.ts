@@ -108,6 +108,8 @@ export const userApi = {
   /** 建群（自己总在群里），返回新会话 ID；带头像时上传要更久 */
   createGroup: (group: { userids: number[]; name: string; image64?: string }) =>
     shellRequest<{ dialogId: number; msg?: string }>('user.createGroup', group, group.image64 ? 60000 : undefined),
+  /** 自己的基本信息，取不到为 null */
+  self: () => shellRequest<Candidate | null>('user.self'),
   /** 一组用户的基本信息（网页的「创建群组」带来的预选成员），取不到的不返回 */
   basics: (userids: number[]) => shellRequest<Candidate[]>('user.basics', { userids }),
   /** 新会议（不在会话里发起），进入会议后 resolve */

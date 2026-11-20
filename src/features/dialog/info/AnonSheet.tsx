@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { BottomSheet } from '../../../ui/BottomSheet';
+import { FilledInput } from '../../../ui/FilledInput';
 import { t } from '../../../ui/i18n';
-import { radius, spacing, typography, type Colors } from '../../../ui/tokens';
+import { SheetAction, sheetForm } from '../../../ui/SheetForm';
+import type { Colors } from '../../../ui/tokens';
 import { dialogInfoApi as api } from './api';
 
 export const ANON_TEXTS = ['发送匿名消息', '匿名发送', '匿名消息将通过匿名消息（机器人）发送给对方，不会记录你的任何身份信息', '操作失败'] as const;
@@ -14,49 +16,35 @@ export function AnonSheet({ userid, colors, onClose }: { userid: number; colors:
   const [value, setValue] = useState('');
   const [sending, setSending] = useState(false);
   const text = value.trim();
+
+  const send = (close: () => void) => {
+    setSending(true);
+    api.sendAnon(userid, text).then(({ msg }) => {
+      if (msg) showToast({ message: msg, type: 'success' });
+      close();
+    }).catch((error: unknown) => {
+      showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
+      setSending(false);
+    });
+  };
+
   return (
     <BottomSheet
       title={t('发送匿名消息')}
       onClose={onClose}
-      right={({ close }) => (
-        <Pressable
-          hitSlop={8}
-          disabled={!text || sending}
-          onPress={() => {
-            setSending(true);
-            api.sendAnon(userid, text).then(({ msg }) => {
-              if (msg) showToast({ message: msg, type: 'success' });
-              close();
-            }).catch((error: unknown) => {
-              showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' });
-              setSending(false);
-            });
-          }}
-        >
-          {sending
-            ? <ActivityIndicator color={colors.text3} />
-            : <Text style={[typography.body, { color: text ? colors.primaryText : colors.text4 }]}>{t('匿名发送')}</Text>}
-        </Pressable>
-      )}
+      right={({ close }) => <SheetAction label={t('匿名发送')} disabled={!text} busy={sending} colors={colors} onPress={() => send(close)} />}
     >
-      <View style={styles.sheetBody}>
-        <TextInput
+      <View style={sheetForm.body}>
+        <FilledInput
           value={value}
           onChangeText={setValue}
           autoFocus
           multiline
           maxLength={2000}
-          textAlignVertical="top"
           placeholder={t('匿名消息将通过匿名消息（机器人）发送给对方，不会记录你的任何身份信息')}
-          placeholderTextColor={colors.text3}
-          style={[typography.body, styles.anonInput, { backgroundColor: colors.fill, color: colors.text }]}
+          style={sheetForm.inset}
         />
       </View>
     </BottomSheet>
   );
 }
-
-const styles = StyleSheet.create({
-  sheetBody: { paddingHorizontal: spacing.page, paddingBottom: spacing.md },
-  anonInput: { minHeight: 120, maxHeight: 240, borderRadius: radius.block, padding: spacing.md },
-});

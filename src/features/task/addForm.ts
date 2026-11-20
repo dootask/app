@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useReducer, useState, useSyncExternalStore } from 'react';
 
 import type { Block, WebMember, WebUser } from '../dialog/message/types';
 import { taskAddApi, taskApi, type AddPlace, type Priority, type TaskTemplate } from './api';
@@ -223,18 +223,33 @@ export function useAddForm(): AddForm {
   return useSyncExternalStore(addForm.subscribe, addForm.get);
 }
 
+/** 最近取回的一段描述预览（打开前预取的，弹窗第一帧就能用） */
+let lastPreview: { html: string; blocks: Block[] } | null = null;
+
+function loadPreview(html: string) {
+  return taskAddApi.preview(html).then((blocks) => {
+    lastPreview = { html, blocks };
+  });
+}
+
 /** 描述的预览块（与消息气泡同一套）：还没取回当前这段 HTML 的为 null */
 export function useContentPreview(html: string): Block[] | null {
-  const [preview, setPreview] = useState<{ html: string; blocks: Block[] } | null>(null);
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
-    if (!html) return undefined;
+    if (!html || lastPreview?.html === html) return undefined;
     let alive = true;
-    taskAddApi.preview(html).then((blocks) => alive && setPreview({ html, blocks }), () => {});
+    loadPreview(html).then(() => alive && refresh(), () => {});
     return () => {
       alive = false;
     };
   }, [html]);
-  return html && preview?.html === html ? preview.blocks : null;
+  return html && lastPreview?.html === html ? lastPreview.blocks : null;
+}
+
+/** 带格式的描述先取好预览再打开弹窗，免得弹出途中预览换掉加载圈、高度跳动；取不到也照常打开 */
+export function preloadContentPreview(html: string): Promise<void> {
+  if (!html || plainText(html) !== null) return Promise.resolve();
+  return loadPreview(html).catch(() => {});
 }
 
 /** 填过东西（名称、改过描述、子任务），离开要先确认 */

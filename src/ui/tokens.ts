@@ -126,7 +126,7 @@ export const tagColors = {
   onLight: '#1F2329',
 };
 
-const font = (fontSize: number, lineHeight: number, fontWeight: TextStyle['fontWeight']): TextStyle => ({ fontSize, lineHeight, fontWeight });
+const font = (fontSize: number, lineHeight: number, fontWeight: TextStyle['fontWeight']) => ({ fontSize, lineHeight, fontWeight });
 
 export const typography = {
   title1: font(22, 28, '700'),

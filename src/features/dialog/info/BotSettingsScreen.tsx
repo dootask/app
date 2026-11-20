@@ -15,10 +15,10 @@ import { PageHeader } from '../../../ui/PageHeader';
 import { type Colors, inputTypography, pressed, radius, spacing, typography, useColors } from '../../../ui/tokens';
 import { useCoverTopLayer } from '../../shared-webview/useCoverTopLayer';
 import { dialogInfoApi as api, type BotChanges, type BotData } from './api';
-import { pickAvatar } from './pickAvatar';
+import { AVATAR_TEXTS, chooseAvatar } from './pickAvatar';
 
 const TEXTS = [
-  '机器人设置', '提示词', '例如：你是一个人开发的AI助手', '保存', '头像', '名称', '消息保留', '[day_unit].天', '默认：90天', 'Webhook事件', '正在修改系统机器人：(*)', '操作失败', '加载失败',
+  ...AVATAR_TEXTS, '机器人设置', '提示词', '例如：你是一个人开发的AI助手', '保存', '头像', '名称', '消息保留', '[day_unit].天', '默认：90天', 'Webhook事件', '正在修改系统机器人：(*)', '操作失败', '加载失败',
 ] as const;
 
 /** 名称最长字数、消息保留天数范围、提示词最长字数（与网页一致） */
@@ -150,7 +150,7 @@ export function BotSettingsScreen({ dialogId }: { dialogId: number }) {
                 </Text>
               )}
               <Pressable
-                onPress={() => pickAvatar().then((picked) => picked && setImage64(picked)).catch(failed)}
+                onPress={() => chooseAvatar(setImage64)}
                 accessibilityLabel={t('头像')}
                 style={({ pressed: down }) => [styles.avatar, down && { opacity: pressed.iconOpacity }]}
               >

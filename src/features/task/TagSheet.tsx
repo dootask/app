@@ -1,15 +1,16 @@
 import { Check, ChevronLeft, Plus } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
-import { BottomSheet } from '../../ui/BottomSheet';
+import { BottomSheet, SheetScrollView } from '../../ui/BottomSheet';
 import { CheckMark } from '../../ui/Chip';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
-import { LineInput } from '../../ui/LineInput';
+import { FilledInput } from '../../ui/FilledInput';
 import { SearchField } from '../../ui/SearchField';
-import { inputTypography, pressed, radius, spacing, tagColors, typography, type Colors } from '../../ui/tokens';
+import { SheetAction, SheetLabel, sheetForm } from '../../ui/SheetForm';
+import { pressed, radius, spacing, tagColors, typography, type Colors } from '../../ui/tokens';
 import { taskApi, type TaskTag } from './api';
 import { toastError, toastMsg } from './useTaskStatusMenu';
 
@@ -88,36 +89,26 @@ export function TagSheet({ taskId, current, colors, onClose }: {
       .finally(() => setSaving(false));
   };
 
-  if (creating) {
-    return (
-      <TagCreateSheet
-        taskId={taskId}
-        colors={colors}
-        onBack={() => setCreating(false)}
-        onSaved={(created) => {
-          setTags((prev) => [...created, ...(prev ?? []).filter((tag) => !created.some((item) => item.name === tag.name))]);
-          setSelected((prev) => [
-            ...prev,
-            ...created.filter((tag) => !prev.some((item) => item.name === tag.name)).map(({ name, color }) => ({ name, color })),
-          ].slice(0, TAG_LIMIT));
-          setCreating(false);
-        }}
-      />
-    );
-  }
-
   return (
     <BottomSheet
       title={t('标签')}
       fill
       list
       onClose={onClose}
-      right={({ close }) => (
-        <Pressable disabled={saving} onPress={() => submit(close)} hitSlop={8}>
-          {saving
-            ? <ActivityIndicator size="small" color={colors.primary} />
-            : <Text style={[typography.callout, styles.action, { color: colors.primaryText }]}>{t('确定')}</Text>}
-        </Pressable>
+      right={({ close }) => <SheetAction label={t('确定')} busy={saving} colors={colors} onPress={() => submit(close)} />}
+      overlay={creating && (
+        <TagCreateSheet
+          taskId={taskId}
+          colors={colors}
+          onBack={() => setCreating(false)}
+          onSaved={(created) => {
+            setTags((prev) => [...created, ...(prev ?? []).filter((tag) => !created.some((item) => item.name === tag.name))]);
+            setSelected((prev) => [
+              ...prev,
+              ...created.filter((tag) => !prev.some((item) => item.name === tag.name)).map(({ name, color }) => ({ name, color })),
+            ].slice(0, TAG_LIMIT));
+          }}
+        />
       )}
     >
       {({ bottom }) => (
@@ -180,57 +171,56 @@ function TagCreateSheet({ taskId, colors, onBack, onSaved }: {
 
   const ready = multiple ? picked.length > 0 : !!tag.name.trim();
 
-  const save = () => {
+  const save = (close: () => void) => {
     const batch = multiple ? picked : [{ ...tag, name: tag.name.trim(), desc: tag.desc.trim() }];
     setSaving(true);
     Promise.all(batch.map((item) => taskApi.saveTag(taskId, item)))
       .then((results) => {
         toastMsg({ msg: results.length === 1 ? results[0].msg : t('全部保存成功') });
         onSaved(results.map((result) => result.tag));
+        close();
       }, toastError)
       .finally(() => setSaving(false));
   };
 
   const field = (key: 'name' | 'desc', placeholder: string) => (
-    <LineInput
+    <FilledInput
+      autoFocus={key === 'name'}
       value={tag[key]}
       onChangeText={(text) => setTag({ ...tag, [key]: text })}
       editable={!multiple}
       placeholder={placeholder}
-      placeholderTextColor={colors.text4}
-      selectionColor={colors.primary}
-      style={[inputTypography.body, styles.input, { backgroundColor: colors.fill, color: multiple ? colors.text4 : colors.text }]}
+      style={sheetForm.inset}
     />
   );
 
   return (
     <BottomSheet
+      list
       title={t('新建标签')}
       fill
       onClose={onBack}
-      left={(
-        <Pressable onPress={onBack} hitSlop={10} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
+      left={({ close }) => (
+        <Pressable onPress={close} hitSlop={10} style={({ pressed: down }) => down && { opacity: pressed.iconOpacity }}>
           <Icon icon={ChevronLeft} color={colors.text2} size={24} />
         </Pressable>
       )}
-      right={(
-        <Pressable disabled={!ready || saving} onPress={save} hitSlop={8}>
-          {saving
-            ? <ActivityIndicator size="small" color={colors.primary} />
-            : (
-              <Text style={[typography.callout, styles.action, { color: ready ? colors.primaryText : colors.text4 }]}>
-                {multiple && picked.length > 0 ? `${t('保存')} (${picked.length})` : t('保存')}
-              </Text>
-            )}
-        </Pressable>
+      right={({ close }) => (
+        <SheetAction
+          label={multiple && picked.length > 0 ? `${t('保存')} (${picked.length})` : t('保存')}
+          disabled={!ready}
+          busy={saving}
+          colors={colors}
+          onPress={() => save(close)}
+        />
       )}
     >
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <Text style={[typography.footnote, styles.label, { color: colors.text3 }]}>{t('标签名称')}</Text>
+      <SheetScrollView contentContainerStyle={sheetForm.body} keyboardShouldPersistTaps="handled">
+        <SheetLabel label={t('标签名称')} colors={colors} />
         {field('name', t('请输入标签名称'))}
-        <Text style={[typography.footnote, styles.label, { color: colors.text3 }]}>{t('标签描述')}</Text>
+        <SheetLabel label={t('标签描述')} colors={colors} />
         {field('desc', t('请输入标签描述'))}
-        <Text style={[typography.footnote, styles.label, { color: colors.text3 }]}>{t('标签颜色')}</Text>
+        <SheetLabel label={t('标签颜色')} colors={colors} />
         <View style={styles.swatches}>
           {tagColors.palette.map((color) => (
             <Pressable
@@ -245,20 +235,23 @@ function TagCreateSheet({ taskId, colors, onBack, onSaved }: {
         </View>
         {examples.length > 0 && (
           <>
-            <View style={styles.exampleHeader}>
-              <Text style={[typography.footnote, styles.flex, { color: colors.text3 }]}>{t('使用示例标签')}</Text>
-              <Pressable
-                hitSlop={8}
-                onPress={() => {
-                  setMultiple(!multiple);
-                  setPicked([]);
-                }}
-                style={styles.multiple}
-              >
-                <CheckMark checked={multiple} colors={colors} />
-                <Text style={[typography.footnote, { color: colors.text2 }]}>{t('多选')}</Text>
-              </Pressable>
-            </View>
+            <SheetLabel
+              label={t('使用示例标签')}
+              colors={colors}
+              right={(
+                <Pressable
+                  hitSlop={8}
+                  onPress={() => {
+                    setMultiple(!multiple);
+                    setPicked([]);
+                  }}
+                  style={styles.multiple}
+                >
+                  <CheckMark checked={multiple} colors={colors} />
+                  <Text style={[typography.footnote, { color: colors.text2 }]}>{t('多选')}</Text>
+                </Pressable>
+              )}
+            />
             <View style={styles.examples}>
               {examples.map((item) => (
                 <Pressable
@@ -276,7 +269,7 @@ function TagCreateSheet({ taskId, colors, onBack, onSaved }: {
             </View>
           </>
         )}
-      </ScrollView>
+      </SheetScrollView>
     </BottomSheet>
   );
 }
@@ -284,19 +277,14 @@ function TagCreateSheet({ taskId, colors, onBack, onSaved }: {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   flex: { flex: 1 },
-  action: { fontWeight: '600' },
-  body: { paddingBottom: spacing.md, gap: spacing.sm },
   search: { marginHorizontal: spacing.page, marginBottom: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52, paddingHorizontal: spacing.page + spacing.xs, paddingVertical: spacing.sm },
   addIcon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   pillRow: { flexDirection: 'row', marginBottom: spacing.xs },
   pill: { maxWidth: 240, paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.pill },
   placeholder: { paddingVertical: spacing.xxl, textAlign: 'center', alignSelf: 'center' },
-  label: { marginHorizontal: spacing.page + spacing.xs, marginTop: spacing.xs },
-  input: { marginHorizontal: spacing.page, height: 40, paddingHorizontal: spacing.md, paddingVertical: 0, borderRadius: radius.block },
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, marginHorizontal: spacing.page },
   swatch: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  exampleHeader: { flexDirection: 'row', alignItems: 'center', marginHorizontal: spacing.page + spacing.xs, marginTop: spacing.sm },
   multiple: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   examples: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginHorizontal: spacing.page },
   example: { padding: 2, borderRadius: radius.pill, borderWidth: 1.5 },

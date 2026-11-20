@@ -1,12 +1,12 @@
-import { Fragment, useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { UserAvatar } from '../../ui/Avatar';
-import { BottomSheet } from '../../ui/BottomSheet';
+import { BottomSheet, SheetScrollView } from '../../ui/BottomSheet';
 import { t } from '../../ui/i18n';
-import { GroupBand } from '../../ui/List';
 import { showInputSheet } from '../../ui/InputSheet';
-import { spacing, typography, type Colors } from '../../ui/tokens';
+import { SheetAction, sheetForm } from '../../ui/SheetForm';
+import { radius, spacing, typography, type Colors } from '../../ui/tokens';
 import type { WebUser } from '../dialog/message/types';
 import { taskApi, type Conflict } from './api';
 import { submitTimes, toastFailure } from './confirm';
@@ -117,58 +117,51 @@ export function ConflictSheet({ prompt, colors, onContinue, onClose }: {
       title={t('计划时间冲突提示')}
       onClose={onClose}
       right={({ close }) => (
-        <Pressable
-          hitSlop={8}
+        <SheetAction
+          label={t('忽略并继续')}
+          colors={colors}
           onPress={() => {
             onContinue();
             close();
           }}
-        >
-          <Text style={[typography.callout, styles.action, { color: colors.primaryText }]}>{t('忽略并继续')}</Text>
-        </Pressable>
+        />
       )}
       list
     >
-      {({ bottom }) => (
-      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: spacing.md + bottom }]}>
-        {prompt.list.map((item, order) => {
+      <SheetScrollView contentContainerStyle={sheetForm.body}>
+        {prompt.list.map((item) => {
           const user = prompt.users[item.userid];
           const name = user?.nickname || t('未知成员');
           return (
-            <Fragment key={item.userid}>
-              {order > 0 && <GroupBand colors={colors} />}
-              <View style={styles.group}>
-                <View style={styles.user}>
-                  <UserAvatar uri={user?.userimg} name={name} size={24} />
-                  <Text style={[typography.subhead, styles.flex, { color: colors.text }]} numberOfLines={1}>{name}</Text>
-                </View>
-                {item.projects.map((project, index) => (
-                  <View key={index} style={styles.project}>
-                    <Text style={[typography.caption, { color: colors.text3 }]} numberOfLines={1}>{project.name}</Text>
-                    {project.tasks.map((entry) => (
-                      <View key={entry.id} style={styles.task}>
-                        <Text style={[typography.subhead, styles.flex, { color: colors.text }]} numberOfLines={1}>{entry.name}</Text>
-                        {entry.startAt > 0 && entry.endAt > 0 && (
-                          <Text style={[typography.caption, { color: colors.text3 }]}>{formatRange(entry.startAt, entry.endAt)}</Text>
-                        )}
-                      </View>
-                    ))}
-                  </View>
-                ))}
+            <View key={item.userid} style={[styles.group, { backgroundColor: colors.fill }]}>
+              <View style={styles.user}>
+                <UserAvatar uri={user?.userimg} name={name} size={24} />
+                <Text style={[typography.subhead, styles.flex, { color: colors.text }]} numberOfLines={1}>{name}</Text>
               </View>
-            </Fragment>
+              {item.projects.map((project, index) => (
+                <View key={index} style={styles.project}>
+                  <Text style={[typography.caption, { color: colors.text3 }]} numberOfLines={1}>{project.name}</Text>
+                  {project.tasks.map((entry) => (
+                    <View key={entry.id} style={styles.task}>
+                      <Text style={[typography.subhead, styles.flex, { color: colors.text }]} numberOfLines={1}>{entry.name}</Text>
+                      {entry.startAt > 0 && entry.endAt > 0 && (
+                        <Text style={[typography.caption, { color: colors.text3 }]}>{formatRange(entry.startAt, entry.endAt)}</Text>
+                      )}
+                    </View>
+                  ))}
+                </View>
+              ))}
+            </View>
           );
         })}
-      </ScrollView>
-      )}
+      </SheetScrollView>
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  action: { fontWeight: '600' },
-  body: { paddingBottom: spacing.md },
-  group: { paddingHorizontal: spacing.page, paddingVertical: spacing.sm, gap: spacing.sm },
+  // 每个负责人一张灰底卡片
+  group: { marginHorizontal: spacing.page, padding: spacing.md, borderRadius: radius.block, gap: spacing.sm },
   user: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   flex: { flex: 1 },
   project: { gap: spacing.xs },

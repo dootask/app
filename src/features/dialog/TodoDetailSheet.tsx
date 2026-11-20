@@ -1,12 +1,13 @@
 import { AlarmClockPlus, ChevronLeft } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { showDialog } from '../../ui/Dialog';
-import { BottomSheet } from '../../ui/BottomSheet';
+import { BottomSheet, SheetScrollView } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
+import { SheetAction, SheetCard, sheetForm } from '../../ui/SheetForm';
 import { type Colors, pressed, spacing, typography } from '../../ui/tokens';
 import { RemindTime, TODO_MORPH, TodoDoneButton, UserListSheet, useTodoDone } from './bars';
 import type { TodoUser, WebMember } from './message/types';
@@ -61,23 +62,24 @@ export function TodoDetailSheet({ counts, userid: me, load, loadMembers, languag
   }));
   const back = () => setStep({ kind: 'list' });
 
-  if (step.kind === 'members') {
-    return (
-      <MembersEdit
-        current={lists ?? [[], []]}
-        loadMembers={loadMembers}
-        colors={colors}
-        onBack={back}
-        onSubmit={(userids, done) => onMembers(userids).then(() => {
-          setLists(null);
-          setEstimate([userids.length - done, done]);
-          back();
-        })}
-      />
-    );
-  }
-
-  if (step.kind === 'remind') {
+  // 编辑成员、改提醒叠在名单上
+  const stepSheet = () => {
+    if (step.kind === 'members') {
+      return (
+        <MembersEdit
+          current={lists ?? [[], []]}
+          loadMembers={loadMembers}
+          colors={colors}
+          onBack={back}
+          onSubmit={(userids, done) => onMembers(userids).then(() => {
+            // 名单还开着：重新取一次换上新名单
+            load().then(({ undone, done: finished }) => setLists([undone, finished]), () => {});
+            setEstimate([userids.length - done, done]);
+          })}
+        />
+      );
+    }
+    if (step.kind !== 'remind') return null;
     const { user } = step;
     return (
       <RemindEdit
@@ -87,7 +89,6 @@ export function TodoDetailSheet({ counts, userid: me, load, loadMembers, languag
         onBack={back}
         onSubmit={(remind) => onRemind(user.userid, remind).then((time) => {
           setLists((current) => current && [current[0].map((item) => (item.userid === user.userid ? { ...item, time } : item)), current[1]]);
-          back();
         })}
         onRemove={() => {
           const rest = (lists ?? []).flat().filter((item) => item.userid !== user.userid).map((item) => item.userid);
@@ -96,12 +97,11 @@ export function TodoDetailSheet({ counts, userid: me, load, loadMembers, languag
             if (rest.length === 0) return onClose();
             setLists((current) => current && [current[0].filter((item) => item.userid !== user.userid), current[1]]);
             setEstimate(([undone, done]) => [undone - 1, done]);
-            back();
           });
         }}
       />
     );
-  }
+  };
 
   return (
     <UserListSheet<TodoUser>
@@ -110,11 +110,7 @@ export function TodoDetailSheet({ counts, userid: me, load, loadMembers, languag
       load={loadLists}
       lists={lists}
       colors={colors}
-      right={(
-        <Pressable disabled={!lists} onPress={() => setStep({ kind: 'members' })} hitSlop={8}>
-          <Text style={[typography.callout, styles.action, { color: lists ? colors.primaryText : colors.text4 }]}>{t('编辑')}</Text>
-        </Pressable>
-      )}
+      right={<SheetAction label={t('编辑')} disabled={!lists} colors={colors} onPress={() => setStep({ kind: 'members' })} />}
       trailing={(user, group) => (group === 0
         ? (
           <View style={styles.trailing}>
@@ -129,6 +125,7 @@ export function TodoDetailSheet({ counts, userid: me, load, loadMembers, languag
         )
         : user.time > 0 && <Text style={[typography.footnote, { color: colors.text3 }]}>{`${formatDay(user.time)} ${formatTime(user.time)}`}</Text>
       )}
+      overlay={stepSheet()}
       onPressUser={(user) => setStep({ kind: 'remind', user })}
       onClose={onClose}
     />
@@ -143,15 +140,6 @@ function BackButton({ colors, onPress }: { colors: Colors; onPress: () => void }
   );
 }
 
-function SubmitButton({ disabled, busy, colors, onPress }: { disabled: boolean; busy: boolean; colors: Colors; onPress: () => void }) {
-  return (
-    <Pressable disabled={disabled || busy} onPress={onPress} hitSlop={8}>
-      {busy
-        ? <ActivityIndicator size="small" color={colors.primary} />
-        : <Text style={[typography.callout, styles.action, { color: disabled ? colors.text4 : colors.primaryText }]}>{t('确定')}</Text>}
-    </Pressable>
-  );
-}
 
 /**
  * 改某人的提醒时间：已有提醒正好是预设就选中预设，否则单独列一项选中它。「取消提醒」没设时间时移出待办，设了时间时选只取消时间还是一并移出
@@ -168,34 +156,40 @@ function RemindEdit({ at, language, colors, onBack, onSubmit, onRemove }: {
   const [custom, setCustom] = useState(() => customOf(at));
   const [busy, setBusy] = useState(false);
 
-  const run = (action: () => Promise<unknown>) => {
+  // 成功后滑出关闭，失败留着
+  const run = (action: () => Promise<unknown>, close: () => void) => {
     setBusy(true);
-    action().catch(() => setBusy(false));
+    action().then(close, () => setBusy(false));
   };
-  const submit = (value: string) => run(() => onSubmit(value));
-  const cancel = () => showDialog({ title: t('取消提醒'), message: at > 0 ? undefined : t('确定取消该成员的待办吗？'), buttons: [
+  const submit = (value: string, close: () => void) => run(() => onSubmit(value), close);
+  const cancel = (close: () => void) => showDialog({ title: t('取消提醒'), message: at > 0 ? undefined : t('确定取消该成员的待办吗？'), buttons: [
     { text: t('取消'), style: 'cancel' },
-    ...(at > 0 ? [{ text: t('仅取消提醒时间'), onPress: () => submit('') }] : []),
-    { text: t(at > 0 ? '同时取消该成员的待办' : '确定'), style: 'destructive' as const, onPress: () => run(onRemove) },
+    ...(at > 0 ? [{ text: t('仅取消提醒时间'), onPress: () => submit('', close) }] : []),
+    { text: t(at > 0 ? '同时取消该成员的待办' : '确定'), style: 'destructive' as const, onPress: () => run(onRemove, close) },
   ] });
 
   return (
     <BottomSheet
+      list
       title={t('提醒时间')}
       onClose={onBack}
-      left={<BackButton colors={colors} onPress={onBack} />}
-      right={<SubmitButton disabled={false} busy={busy} colors={colors} onPress={() => submit(remindValue(remind, custom, current))} />}
+      left={({ close }) => <BackButton colors={colors} onPress={close} />}
+      right={({ close }) => <SheetAction label={t('确定')} busy={busy} colors={colors} onPress={() => submit(remindValue(remind, custom, current), close)} />}
     >
-      <ScrollView contentContainerStyle={styles.body}>
+      {({ close }) => (
+      <SheetScrollView contentContainerStyle={sheetForm.body}>
         <RemindOptions remind={remind} custom={custom} current={current} withNone={false} language={language} colors={colors} onRemind={setRemind} onCustom={setCustom} />
-        <Pressable
-          disabled={busy}
-          onPress={cancel}
-          style={({ pressed: down }) => [styles.cancel, down && { backgroundColor: colors.fillPressed }]}
-        >
-          <Text style={[typography.body, { color: colors.danger }]}>{t('取消提醒')}</Text>
-        </Pressable>
-      </ScrollView>
+        <SheetCard colors={colors}>
+          <Pressable
+            disabled={busy}
+            onPress={() => cancel(close)}
+            style={({ pressed: down }) => [styles.cancel, down && { backgroundColor: colors.fillPressed }]}
+          >
+            <Text style={[typography.body, { color: colors.danger }]}>{t('取消提醒')}</Text>
+          </Pressable>
+        </SheetCard>
+      </SheetScrollView>
+      )}
     </BottomSheet>
   );
 }
@@ -220,10 +214,10 @@ function MembersEdit({ current, loadMembers, colors, onBack, onSubmit }: {
   }, []);
 
   const toggle = (userid: number) => setSelected((list) => (list.includes(userid) ? list.filter((id) => id !== userid) : [...list, userid]));
-  const submit = () => {
+  const submit = (close: () => void) => {
     setBusy(true);
     const done = current[1].filter((user) => selected.includes(user.userid)).length;
-    onSubmit(selected, done).catch(() => setBusy(false));
+    onSubmit(selected, done).then(close, () => setBusy(false));
   };
 
   return (
@@ -232,7 +226,7 @@ function MembersEdit({ current, loadMembers, colors, onBack, onSubmit }: {
       failed={failed}
       selected={selected}
       colors={colors}
-      right={<SubmitButton disabled={selected.length === 0} busy={busy} colors={colors} onPress={submit} />}
+      right={({ close }) => <SheetAction label={t('确定')} disabled={selected.length === 0} busy={busy} colors={colors} onPress={() => submit(close)} />}
       onToggle={toggle}
       onBack={onBack}
     />
@@ -240,9 +234,7 @@ function MembersEdit({ current, loadMembers, colors, onBack, onSubmit }: {
 }
 
 const styles = StyleSheet.create({
-  body: { paddingBottom: spacing.md, gap: spacing.md },
-  action: { fontWeight: '600' },
   trailing: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   pressed: { opacity: pressed.iconOpacity },
-  cancel: { alignItems: 'center', justifyContent: 'center', minHeight: 48, paddingHorizontal: spacing.page },
+  cancel: { alignItems: 'center', justifyContent: 'center', minHeight: 48 },
 });

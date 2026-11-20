@@ -1,15 +1,17 @@
 import { ShieldCheck, UserRound } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import { BottomSheet } from '../../ui/BottomSheet';
+import { BottomSheet, SheetScrollView } from '../../ui/BottomSheet';
 import { showToast } from '../../bridge/modules/eeui/ToastHost';
+import { FilledInput } from '../../ui/FilledInput';
 import { t } from '../../ui/i18n';
-import { inputTypography, radius, spacing, typography, type Colors } from '../../ui/tokens';
+import { SheetAction, SheetCard, SheetLabel, sheetForm } from '../../ui/SheetForm';
+import { typography, type Colors } from '../../ui/tokens';
 import type { WebUser } from '../dialog/message/types';
 import { taskApi, type HandoffOptions } from './api';
 import { MEMBER_LIMIT, MemberSheet } from './TaskProps';
-import { AvatarStack, RowSeparator, SHEET_ROW_INDENT, SheetRow } from './TaskSection';
+import { AvatarStack, SHEET_ROW_INDENT, SheetRow } from './TaskSection';
 import { toastError, toastMsg } from './useTaskStatusMenu';
 
 export const ASSIGN_TEXTS = [
@@ -66,20 +68,6 @@ export function TaskAssignSheet({ taskId, colors, onClose }: { taskId: number; c
       .finally(() => setSaving(false));
   };
 
-  if (picking && options) {
-    return (
-      <MemberSheet
-        members={options.members.filter((member) => !kept.includes(member.userid))}
-        title={t('负责人')}
-        initial={selected}
-        limit={MEMBER_LIMIT - kept.length}
-        colors={colors}
-        onSubmit={async (ids) => setSelected(ids)}
-        onClose={() => setPicking(false)}
-      />
-    );
-  }
-
   const names = (ids: number[]) => ids.map((id) => users[id]?.nickname || t('未知成员')).join('、');
   const changes = [
     { label: t('保留'), ids: owners.filter((id) => before.includes(id)), color: colors.text2 },
@@ -89,14 +77,20 @@ export function TaskAssignSheet({ taskId, colors, onClose }: { taskId: number; c
 
   return (
     <BottomSheet
+      list
       title={t('指派负责人')}
       onClose={onClose}
-      right={({ close }) => (
-        <Pressable disabled={!valid || saving} onPress={() => submit(close)} hitSlop={8}>
-          {saving
-            ? <ActivityIndicator size="small" color={colors.primary} />
-            : <Text style={[typography.callout, styles.action, { color: valid ? colors.primaryText : colors.text4 }]}>{t('指派')}</Text>}
-        </Pressable>
+      right={({ close }) => <SheetAction label={t('指派')} disabled={!valid} busy={saving} colors={colors} onPress={() => submit(close)} />}
+      overlay={picking && options && (
+        <MemberSheet
+          members={options.members.filter((member) => !kept.includes(member.userid))}
+          title={t('负责人')}
+          initial={selected}
+          limit={MEMBER_LIMIT - kept.length}
+          colors={colors}
+          onSubmit={async (ids) => setSelected(ids)}
+          onClose={() => setPicking(false)}
+        />
       )}
     >
       {!options ? (
@@ -106,40 +100,35 @@ export function TaskAssignSheet({ taskId, colors, onClose }: { taskId: number; c
             : <ActivityIndicator color={colors.text3} />}
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-          <View>
+        <SheetScrollView contentContainerStyle={sheetForm.body} keyboardShouldPersistTaps="handled">
+          <SheetCard indent={SHEET_ROW_INDENT} colors={colors}>
             {kept.length > 0 && (
-              <>
-                <SheetRow icon={ShieldCheck} label={t('保留负责人')} disabled colors={colors} onPress={() => {}}>
-                  <AvatarStack ids={kept} users={users} max={5} />
-                </SheetRow>
-                <RowSeparator left={SHEET_ROW_INDENT} colors={colors} />
-              </>
+              <SheetRow icon={ShieldCheck} label={t('保留负责人')} disabled colors={colors} onPress={() => {}}>
+                <AvatarStack ids={kept} users={users} max={5} />
+              </SheetRow>
             )}
             <SheetRow icon={UserRound} label={t('负责人')} colors={colors} onPress={() => setPicking(true)}>
               {selected.length > 0
                 ? <AvatarStack ids={selected} users={users} max={5} />
                 : <Text style={[typography.callout, { color: colors.text4 }]}>{t('未设置')}</Text>}
             </SheetRow>
-          </View>
+          </SheetCard>
           {kept.length > 0 && (
-            <Text style={[typography.footnote, styles.caption, { color: colors.text3 }]}>
+            <Text style={[typography.footnote, sheetForm.inset, { color: colors.text3 }]}>
               {`${names(kept)}: ${t('管理范围外，不可移除')}`}
             </Text>
           )}
-          <Text style={[typography.footnote, styles.caption, { color: colors.text3 }]}>{t('指派留言')}</Text>
-          <TextInput
+          <SheetLabel label={t('指派留言')} colors={colors} />
+          <FilledInput
             value={note}
             onChangeText={setNote}
             multiline
             maxLength={500}
             placeholder={t(options.noteRequired ? '必填' : '选填')}
-            placeholderTextColor={colors.text4}
-            selectionColor={colors.primary}
-            style={[inputTypography.body, styles.note, { backgroundColor: colors.fill, color: colors.text }]}
+            style={sheetForm.inset}
           />
           {changed && (
-            <View style={styles.changes}>
+            <View style={[styles.changes, sheetForm.inset]}>
               {changes.filter((item) => item.ids.length > 0).map((item) => (
                 <Text key={item.label} style={[typography.footnote, { color: colors.text3 }]}>
                   {`${item.label}: `}
@@ -148,20 +137,13 @@ export function TaskAssignSheet({ taskId, colors, onClose }: { taskId: number; c
               ))}
             </View>
           )}
-        </ScrollView>
+        </SheetScrollView>
       )}
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { paddingBottom: spacing.md },
-  caption: { marginTop: spacing.md, marginBottom: spacing.sm, paddingHorizontal: spacing.page },
-  action: { fontWeight: '600' },
   loading: { minHeight: 160, alignItems: 'center', justifyContent: 'center' },
-  note: {
-    marginHorizontal: spacing.page, minHeight: 88, maxHeight: 160, borderRadius: radius.block,
-    paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.md, textAlignVertical: 'top',
-  },
-  changes: { paddingHorizontal: spacing.page, gap: 2, marginTop: spacing.sm },
+  changes: { gap: 2 },
 });

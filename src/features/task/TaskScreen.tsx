@@ -13,7 +13,6 @@ import { t, useTranslations } from '../../ui/i18n';
 import { PageHeader } from '../../ui/PageHeader';
 import { pressed, size, spacing, typography, useColors, type Colors } from '../../ui/tokens';
 import { measureInWindow } from '../../../packages/chat-ui/src';
-import { FORWARD_TEXTS, ForwardSheet } from '../dialog/ForwardSheet';
 import { claimNativeOpen } from '../shared-webview/coordinator';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
 import { taskApi } from './api';
@@ -32,10 +31,9 @@ import { SUBTASK_TEXTS, TaskSubtasks, useSubtasks, type SubtaskFocus } from './T
 import { TaskTimeSheet } from './TaskTimeSheet';
 import { ACTION_TEXTS, useTaskActions } from './useTaskActions';
 import { MOVE_TEXTS, TaskMoveSheet } from './TaskMoveSheet';
+import { SEND_TEXTS, TaskSendSheet } from './TaskSendSheet';
 import { useTaskSession, type TaskSession, type WebTask } from './useTaskSession';
-import { STATUS_MENU_TEXTS, toastError, toastMsg, useTaskStatusMenu } from './useTaskStatusMenu';
-
-const SEND_TEXTS = ['发送任务', '确认发送', '发送', ...FORWARD_TEXTS] as const;
+import { STATUS_MENU_TEXTS, toastError, useTaskStatusMenu } from './useTaskStatusMenu';
 
 const TEXTS = [
   '任务详情', '任务不存在或已被删除', '更多', '确认计划时间领取任务', '描述', '附件', '子任务',
@@ -376,15 +374,7 @@ function TaskDetail({ task, session, colors }: { task: WebTask; session: TaskSes
         <TaskMoveSheet key={actions.sheet} task={task} copy={actions.sheet === 'copy'} colors={colors} onClose={actions.closeSheet} />
       )}
       {actions.sheet === 'send' && (
-        <ForwardSheet
-          title={t('发送任务')}
-          confirmTitle={t('确认发送')}
-          action={t('发送')}
-          sourceOption={false}
-          colors={colors}
-          onSubmit={({ targets, message, aiNew, aiUserids }) => taskApi.send(task.id, { targets, message, aiNew, aiUserids }).then(toastMsg)}
-          onClose={actions.closeSheet}
-        />
+        <TaskSendSheet taskId={task.id} colors={colors} onClose={actions.closeSheet} />
       )}
     </View>
   );

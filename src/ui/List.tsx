@@ -41,8 +41,8 @@ export function ListSection({ title, footer, icons, hint, first, colors, childre
 }
 
 /**
- * 底部弹窗里组与组之间的底色带：与 ListSection 顶部的带同高同色，上下各留 4（同 ListSection 的内边距）
- * 只放在两组之间，弹窗首尾不放
+ * 菜单式底部弹窗（操作菜单、翻译的选语言）里组与组之间的底色带：与 ListSection 顶部的带同高同色，上下各留 4（同 ListSection 的内边距）
+ * 只放在两组之间，弹窗首尾不放；表单弹窗不用它，行组装进 SheetCard
  */
 export function GroupBand({ colors }: { colors: Colors }) {
   return <View style={[styles.band, { backgroundColor: colors.bg }]} />;

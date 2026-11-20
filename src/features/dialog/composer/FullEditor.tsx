@@ -10,8 +10,9 @@ import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
-import { LineInput } from '../../../ui/LineInput';
-import { type Colors, inputTypography, radius, size, spacing, typography } from '../../../ui/tokens';
+import { FilledInput } from '../../../ui/FilledInput';
+import { SheetAction, sheetForm } from '../../../ui/SheetForm';
+import { type Colors, radius, size, spacing, typography } from '../../../ui/tokens';
 import { useEditorKeyboard } from '../../../ui/useEditorKeyboard';
 import { shellRequest } from '../../shared-webview/shellRpc';
 import type { WebMember, WebMentionSection } from '../message/types';
@@ -232,29 +233,28 @@ export function LinkSheet({ colors, onSubmit, onClose }: { colors: Colors; onSub
       title={t('插入链接')}
       onClose={onClose}
       right={({ close }) => (
-        <Pressable
-          hitSlop={8}
+        <SheetAction
+          label={t('完成')}
           disabled={!trimmed}
+          colors={colors}
           onPress={() => {
             onSubmit(trimmed);
             close();
           }}
-        >
-          <Text style={[typography.body, { color: trimmed ? colors.primaryText : colors.text4 }]}>{t('完成')}</Text>
-        </Pressable>
+        />
       )}
     >
-      <View style={styles.sheetBody}>
-        <LineInput
+      <View style={sheetForm.body}>
+        <FilledInput
           value={url}
           onChangeText={setUrl}
           autoFocus
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"
+          clearable
           placeholder={t('请输入完整的链接地址')}
-          placeholderTextColor={colors.text3}
-          style={[inputTypography.body, styles.input, { backgroundColor: colors.fill, color: colors.text }]}
+          style={sheetForm.inset}
         />
       </View>
     </BottomSheet>
@@ -274,6 +274,4 @@ const styles = StyleSheet.create({
   tools: { borderTopWidth: StyleSheet.hairlineWidth },
   toolsRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   tool: { width: 36, height: 36, borderRadius: radius.block, alignItems: 'center', justifyContent: 'center' },
-  sheetBody: { paddingHorizontal: spacing.page, paddingBottom: spacing.md },
-  input: { height: 44, borderRadius: radius.block, paddingHorizontal: spacing.md },
 });
