@@ -41,11 +41,6 @@ const light = {
   bubbleOverlay: 'rgba(0,0,0,0.05)',
   /** 图片上的时间等浮层 */
   mediaScrim: 'rgba(0,0,0,0.45)',
-  /** 任务详情头部的默认底色（渐变两端，任务没设颜色时） */
-  heroStart: '#9BD383',
-  heroEnd: '#5FAE4A',
-  /** 彩色头部上的文字与图标 */
-  onHero: '#FFFFFF',
 };
 
 export type Colors = typeof light;
@@ -82,9 +77,6 @@ const dark: Colors = {
   bubbleOutMeta: '#9CC28C',
   bubbleOverlay: 'rgba(255,255,255,0.08)',
   mediaScrim: 'rgba(0,0,0,0.55)',
-  heroStart: '#2F4A26',
-  heroEnd: '#1C2E17',
-  onHero: '#FFFFFF',
 };
 
 /** 无图头像底色（与网页一致） */

@@ -47,11 +47,12 @@ function luminance(hex: string): number {
 }
 
 /**
- * 页首色块的配色：跟随任务颜色（默认色用主题绿）；深色主题整体压暗；浅色底（如黄色）白字看不清，改用同色系深色字
+ * 页首色块的配色：没设颜色时用页面底色、正文色（不上色，和网页「默认 = 无色」一致）；
+ * 有颜色时跟随任务颜色，深色主题整体压暗；浅色底（如黄色）白字看不清，改用同色系深色字
  */
 export function heroPalette(colorList: TaskColor[], color: string, dark: boolean, colors: Colors): HeroPalette {
   const primary = colorList.find((item) => item.value && item.value === color)?.swatch;
-  if (!primary) return { start: colors.heroStart, end: colors.heroEnd, fg: colors.onHero };
+  if (!primary) return { start: colors.bg, end: colors.bg, fg: colors.text };
   if (dark) return { start: shade(primary, 0.55), end: shade(primary, 0.72), fg: '#FFFFFF' };
   return { start: primary, end: shade(primary, 0.22), fg: luminance(primary) > 0.5 ? shade(primary, 0.72) : '#FFFFFF' };
 }
