@@ -1,4 +1,4 @@
-import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { BackHandler, StyleSheet } from 'react-native';
 
@@ -7,7 +7,6 @@ import { handleBackPress } from '../bridge/navigation';
 import {
   cancelCloseH5Layer,
   getMainPage,
-  isOverlayLayerDone,
   isTopLayerAtBottom,
   scheduleCloseH5Layer,
   subscribeLayers,
@@ -16,15 +15,13 @@ import { KeyboardInset } from '../native';
 import { useColors } from '../ui/tokens';
 
 /**
- * 原生页上面叠的 H5 层（如在会话里打开项目、微应用）：与主页面一样全屏显示网页，推入前 WebView 已在 park 上打开内容。
- * 返回先交网页层内处理，到底时退出本层；为微应用叠的层在微应用关掉后自动退出。
+ * 原生页上面叠的 H5 层（如在会话里打开项目）：与主页面一样全屏显示网页，推入前 WebView 已在 park 上打开内容。
+ * 返回先交网页层内处理，到底时退出本层。
  */
 export default function WebLayerPage() {
   const { hostId } = useLocalSearchParams<{ hostId: string }>();
   const colors = useColors();
   const [atBottom, setAtBottom] = useState(isTopLayerAtBottom);
-  const [done, setDone] = useState(() => isOverlayLayerDone(hostId));
-  const [focused, setFocused] = useState(true);
 
   // 以卸载判定出栈，协调器据此把 WebView 换回下层
   useEffect(() => {
@@ -32,24 +29,12 @@ export default function WebLayerPage() {
     return () => scheduleCloseH5Layer(hostId);
   }, [hostId]);
 
-  useEffect(() => subscribeLayers(() => {
-    setAtBottom(isTopLayerAtBottom());
-    setDone(isOverlayLayerDone(hostId));
-  }), [hostId]);
+  useEffect(() => subscribeLayers(() => setAtBottom(isTopLayerAtBottom())), []);
 
   useFocusEffect(useCallback(() => {
-    setFocused(true);
     const sub = BackHandler.addEventListener('hardwareBackPress', () => handleBackPress(getMainPage()));
-    return () => {
-      setFocused(false);
-      sub.remove();
-    };
+    return () => sub.remove();
   }, []));
-
-  // 被原生页盖着时（如从微应用里打开了会话）等回到本层再退
-  useEffect(() => {
-    if (done && focused && router.canGoBack()) router.back();
-  }, [done, focused]);
 
   if (!Host) return null;
   return (

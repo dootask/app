@@ -15,7 +15,7 @@ function failed(error: unknown) {
 
 /**
  * 点富文本里的可点片段（会话页、长文阅读页、合并转发详情共用）：
- * `@成员` 打开资料页，`#任务` 打开任务，链接与微应用交给网页（结果在网页层时退出原生页，网页不处理的网址用系统打开，见 openHref），
+ * `@成员` 打开资料页，`#任务` 打开任务，链接交给网页（结果在网页层时退出原生页，网页不处理的网址用系统打开，见 openHref），微应用交给网页打开应用页（压在本页上面），
  * 快捷命令填进输入栏（只有会话页给 `onFill`）
  */
 export function useRunPress(onFill?: (text: string, how: 'set' | 'insert') => void) {
@@ -27,9 +27,7 @@ export function useRunPress(onFill?: (text: string, how: 'set' | 'insert') => vo
       return;
     }
     if (run.app) {
-      dialogInfoApi.openMicroApp(run.app)
-        .then(({ leave }) => leave && backToWeb())
-        .catch(failed);
+      dialogInfoApi.openMicroApp(run.app).catch(failed);
       return;
     }
     if ((run.mention === 'user' || run.mention === 'me') && run.id) {

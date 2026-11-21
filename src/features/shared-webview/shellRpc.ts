@@ -1,4 +1,4 @@
-import { getSharedWebViewModule } from '../../../modules/shared-webview';
+import { getSharedWebView, MAIN_WEBVIEW_ID } from '../../../modules/shared-webview';
 
 /**
  * 原生页经共享 WebView 向网页取数据（网页端见 utils/sharedWebViewShell.js 的 registerShellHandler）
@@ -31,7 +31,7 @@ let seq = 0;
 
 /** timeout：毫秒，逐条处理的批量操作可放宽 */
 export function shellRequest<T>(method: string, params: object = {}, timeout = TIMEOUT): Promise<T> {
-  const mod = getSharedWebViewModule();
+  const mod = getSharedWebView(MAIN_WEBVIEW_ID);
   if (!mod) return Promise.reject(new Error('当前安装包不含 DooTaskSharedWebView 原生模块'));
   const id = String(++seq);
   return new Promise<T>((resolve, reject) => {

@@ -1,0 +1,170 @@
+import { Stack, useFocusEffect, useNavigation } from 'expo-router';
+import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
+import { BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { SharedWebViewHost as Host } from '../../../modules/shared-webview';
+import { useAppTheme } from '../../bridge/messages/theme';
+import { handleBackPress } from '../../bridge/navigation';
+import { KeyboardInset } from '../../native';
+import { BottomSheet, type SheetControl } from '../../ui/BottomSheet';
+import { useTranslations } from '../../ui/i18n';
+import { PageHeader } from '../../ui/PageHeader';
+import { useColors, type Colors } from '../../ui/tokens';
+import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
+import { Capsule, CAPSULE_SIZE, CAPSULE_TEXTS } from './Capsule';
+import {
+  appHostId,
+  attachMicroAppPage,
+  getMicroAppWindow,
+  microAppBackPage,
+  overlayHostId,
+  requestCloseMicroApp,
+  type MicroAppWindow,
+} from './registry';
+import { useMicroApps } from './useMicroApps';
+
+/** 半屏面板的高度（占屏幕的比例，同网页移动端底部弹层） */
+const SHEET_RATIO = 0.75;
+/** 外部应用宿主层只有轻提示时占顶部的高度 */
+const TOAST_HEIGHT = 120;
+
+/** 返回：普通应用先交网页的返回链（关弹窗等，到底由网页问过应用后回 close），外部应用宿主层铺满时交给它，否则先问应用 */
+function back(name: string): boolean {
+  if (handleBackPress(microAppBackPage(name))) return true;
+  requestCloseMicroApp(name);
+  return true;
+}
+
+/** 应用的 WebView（外部应用另叠宿主层）；沉浸式应用没有导航栏，胶囊叠在右上角 */
+function AppContent({ win, colors }: { win: MicroAppWindow; colors: Colors }) {
+  if (!Host) return null;
+  const overlay = win.overlay === 'full'
+    ? StyleSheet.absoluteFill
+    : [styles.overlay, { height: win.overlay === 'toast' ? TOAST_HEIGHT : 0 }];
+  return (
+    <View style={styles.fill}>
+      <Host hostId={appHostId(win.name)} style={styles.fill} />
+      {win.info.external && win.info.sdk && (
+        <Host hostId={overlayHostId(win.name)} style={overlay} pointerEvents={win.overlay === 'hidden' ? 'none' : 'auto'} />
+      )}
+      {win.info.immersive && <Capsule name={win.name} colors={colors} floating style={styles.immersiveCapsule} />}
+    </View>
+  );
+}
+
+/** 应用页登记到 registry：WebView 挂上来，卸载时按浮窗 / 换打开方式 / 关闭处理 */
+function useAttach(name: string, dismiss: () => void) {
+  const onDismiss = useEffectEvent(dismiss);
+  useEffect(() => attachMicroAppPage(name, () => onDismiss()), [name]);
+}
+
+function useBackground(win: MicroAppWindow | undefined, colors: Colors) {
+  const { themeName } = useAppTheme();
+  return win?.info.background[themeName === 'dark' ? 'dark' : 'light'] || colors.surface;
+}
+
+/**
+ * 整页打开的应用（/micro-app）：导航栏返回、居中标题、右侧胶囊，下面是应用的 WebView
+ * 应用登记了关闭询问时 iOS 关掉侧滑，返回键先问
+ */
+export function MicroAppPage({ name }: { name: string }) {
+  useTranslations(CAPSULE_TEXTS);
+  useMicroApps();
+  useCoverTopLayer();
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
+  const win = getMicroAppWindow(name);
+  const background = useBackground(win, colors);
+  useAttach(name, () => navigation.goBack());
+
+  useFocusEffect(useCallback(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => back(name));
+    return () => sub.remove();
+  }, [name]));
+
+  if (!win) return null;
+  return (
+    <View style={[styles.fill, { backgroundColor: background, paddingBottom: insets.bottom }]}>
+      {/* 只留边缘侧滑：全屏侧滑会和应用里的横向滑动抢手势 */}
+      <Stack.Screen options={{ gestureEnabled: !win.beforeClose, fullScreenGestureEnabled: false }} />
+      {win.info.immersive
+        ? <View style={{ height: insets.top }} />
+        : <PageHeader title={win.info.title} colors={colors} right={<Capsule name={name} colors={colors} />} onBack={() => requestCloseMicroApp(name)} />}
+      <KeyboardInset style={styles.fill}>
+        <AppContent win={win} colors={colors} />
+      </KeyboardInset>
+    </View>
+  );
+}
+
+/** 把半屏面板的关闭方法交给 registry（浮窗、换打开方式、应用 close 时滑出） */
+function SheetControlBridge({ control, onControl }: { control: SheetControl; onControl: (control: SheetControl) => void }) {
+  useEffect(() => onControl(control), [control, onControl]);
+  return null;
+}
+
+/**
+ * 半屏面板打开的应用（/micro-app-sheet，透明页上的底部弹层，下面露出原来的页面）：标题、右侧胶囊，下拉、点遮罩、返回键先问应用
+ */
+export function MicroAppSheet({ name }: { name: string }) {
+  useTranslations(CAPSULE_TEXTS);
+  useMicroApps();
+  const colors = useColors();
+  const navigation = useNavigation();
+  const { height } = useWindowDimensions();
+  const win = getMicroAppWindow(name);
+  const background = useBackground(win, colors);
+  const control = useRef<SheetControl | null>(null);
+  const onControl = useCallback((next: SheetControl) => {
+    control.current = next;
+  }, []);
+  useAttach(name, () => control.current?.close());
+
+  // 底部弹层自己的返回键处理是常驻的（不看页面焦点），这里后登记、先响应：
+  // 上面压着别的页（如应用里打开的任务）时退回那一页，在本页时先交网页
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!navigation.isFocused()) {
+        navigation.goBack();
+        return true;
+      }
+      return handleBackPress(microAppBackPage(name));
+    });
+    return () => sub.remove();
+  }, [name, navigation]);
+
+  const beforeClose = useCallback(() => {
+    if (!getMicroAppWindow(name)?.beforeClose) return Promise.resolve();
+    requestCloseMicroApp(name);
+    // 应用同意后回 close，经 registry 滑出
+    return Promise.reject(new Error('ask'));
+  }, [name]);
+
+  if (!win) return null;
+  return (
+    <BottomSheet
+      title={win.info.immersive ? undefined : win.info.title}
+      // 左上不要默认的「取消」：关闭在胶囊里
+      left={false}
+      right={<Capsule name={name} colors={colors} />}
+      beforeClose={beforeClose}
+      onClose={() => navigation.goBack()}
+    >
+      {(sheet) => (
+        <View style={[styles.sheet, { height: Math.round(height * SHEET_RATIO), backgroundColor: background }]}>
+          <SheetControlBridge control={sheet} onControl={onControl} />
+          <AppContent win={win} colors={colors} />
+        </View>
+      )}
+    </BottomSheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  overlay: { position: 'absolute', top: 0, left: 0, right: 0 },
+  immersiveCapsule: { position: 'absolute', top: CAPSULE_SIZE.offset, right: CAPSULE_SIZE.offset },
+  sheet: { overflow: 'hidden' },
+});

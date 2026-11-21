@@ -10,6 +10,7 @@ import { useAppTheme } from '../bridge/messages/theme';
 import { ToastHost } from '../bridge/modules/eeui/ToastHost';
 import { AiFloatButton } from '../features/ai/AiFloatButton';
 import { startOutbox } from '../features/dialog/outbox';
+import { MicroAppFloatBall } from '../features/micro-app/MicroAppFloatBall';
 import MeetingOverlay from '../features/meeting/MeetingOverlay';
 import { registerNavigation } from '../features/shared-webview/coordinator';
 import { SharedWebViewParkHost } from '../features/shared-webview/ParkHost';
@@ -76,9 +77,12 @@ export default function RootLayout() {
             <Stack.Screen name="ai-generate" options={SHEET_PAGE} />
             <Stack.Screen name="meeting-create" options={SHEET_PAGE} />
             <Stack.Screen name="meeting-join" options={SHEET_PAGE} />
+            {/* 半屏面板打开的应用：底部弹层，下面露出原来的页面 */}
+            <Stack.Screen name="micro-app-sheet" options={SHEET_PAGE} />
           </Stack>
-          {/* 盖在所有页面上（iOS 的模态页在它之上，这些页本就不显示按钮），弹层、轻提示再盖住它 */}
+          {/* 盖在所有页面上（iOS 的模态页在它之上，这些页本就不显示按钮），弹层、轻提示再盖住它；应用浮窗的悬浮球同理 */}
           <AiFloatButton />
+          <MicroAppFloatBall />
           <ModalStackHost />
           <ToastHost />
           <MeetingOverlay />
