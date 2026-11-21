@@ -83,9 +83,9 @@ export function MicroAppPage({ name }: { name: string }) {
   useAttach(name, () => navigation.goBack());
   const immersive = !!win?.info.immersive;
 
-  // 沉浸式整页铺满屏幕，网页按安全区让位；离开时清掉
+  // 内容铺到屏幕底边，网页按安全区让位：沉浸式上下都让，非沉浸式顶部在导航栏下只让底部；离开时清掉
   useEffect(() => {
-    setMicroAppSafeArea(name, immersive ? insets : null);
+    setMicroAppSafeArea(name, immersive ? insets : { ...insets, top: 0 });
     return () => setMicroAppSafeArea(name, null);
   }, [name, immersive, insets]);
 
@@ -100,7 +100,8 @@ export function MicroAppPage({ name }: { name: string }) {
   if (!win) return null;
   const systemSwipe = !win.nativeBack && !floatingFull();
   return (
-    <View style={[styles.fill, { backgroundColor: background, paddingBottom: immersive ? 0 : insets.bottom }]}>
+    <View style={[styles.fill, { backgroundColor: background, }]}>
+      {/* 底部不垫安全区：内容铺到屏幕底边，应用按 safe_area 自己留白 */}
       {/* 只留边缘侧滑：全屏侧滑会和应用里的横向滑动抢手势 */}
       <Stack.Screen options={{ gestureEnabled: systemSwipe, fullScreenGestureEnabled: false }} />
       {!immersive && <PageHeader title={win.info.title} colors={colors} right={<Capsule name={name} colors={colors} />} onBack={() => nativeBackMicroApp(name)} />}

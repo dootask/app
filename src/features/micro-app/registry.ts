@@ -139,7 +139,7 @@ async function connectWebPage(id: string, name: string, path: string): Promise<S
   const connection = connectSharedBridge(webView, { pageName: id, pageType: 'app', url, params: {} }, {
     extraScript: `window.__dootaskAppWindow=${JSON.stringify({ name })};`,
   });
-  // 默认 WebView 在导航栏下、底部安全区上，网页不用再让出安全区；沉浸式整页由应用页改（setMicroAppSafeArea）
+  // 应用页打开前先当没有安全区；打开后由应用页按沉浸式与否填上（setMicroAppSafeArea）
   connection.page.state.set(SAFE_AREA_KEY, NO_SAFE_AREA);
   void connection.load(url);
   return { webView, connection };
