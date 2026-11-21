@@ -1,4 +1,4 @@
-import { Stack, useFocusEffect, useNavigation } from 'expo-router';
+import { Stack, useFocusEffect, useNavigation, useRoute } from 'expo-router';
 import { useCallback, useEffect, useEffectEvent } from 'react';
 import { ActivityIndicator, BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
@@ -18,6 +18,7 @@ import {
   attachMicroAppPage,
   floatingFull,
   getMicroAppWindow,
+  microAppPageGone,
   nativeBackMicroApp,
   overlayHostId,
   setMicroAppSafeArea,
@@ -54,10 +55,27 @@ function AppContent({ win, colors, background, top = 0 }: { win: MicroAppWindow;
   );
 }
 
-/** 应用页登记到 registry：WebView 挂上来，卸载时收成浮窗或关闭 */
+// expo-router 的 useNavigation 类型不含原生栈事件
+interface StackEvents {
+  addListener(type: 'transitionEnd', listener: (event: { data: { closing: boolean } }) => void): () => void;
+}
+
+/**
+ * 应用页登记到 registry：WebView 挂上来，卸载时收成浮窗或关闭
+ * 退场动画一结束就先收成浮窗（iOS 侧滑返回要等出栈才卸载，悬浮球会晚一截）；
+ * 被新页面盖住也会有退场事件，这时上面已压了新路由，本页不在栈顶，跳过
+ */
 function useAttach(name: string, dismiss: () => void) {
   const onDismiss = useEffectEvent(dismiss);
+  const navigation = useNavigation();
+  const route = useRoute();
   useEffect(() => attachMicroAppPage(name, () => onDismiss()), [name]);
+  useEffect(() => (navigation as unknown as StackEvents).addListener('transitionEnd', ({ data }) => {
+    if (!data.closing) return;
+    const routes = navigation.getState()?.routes ?? [];
+    const index = routes.findIndex((item) => item.key === route.key);
+    if (index < 0 || index === routes.length - 1) microAppPageGone(name);
+  }), [navigation, route.key, name]);
 }
 
 function useBackground(win: MicroAppWindow | undefined, colors: Colors) {
@@ -100,11 +118,11 @@ export function MicroAppPage({ name }: { name: string }) {
   if (!win) return null;
   const systemSwipe = !win.nativeBack && !floatingFull();
   return (
-    <View style={[styles.fill, { backgroundColor: background, }]}>
+    <View style={[styles.fill, { backgroundColor: background }]}>
       {/* 底部不垫安全区：内容铺到屏幕底边，应用按 safe_area 自己留白 */}
       {/* 只留边缘侧滑：全屏侧滑会和应用里的横向滑动抢手势 */}
       <Stack.Screen options={{ gestureEnabled: systemSwipe, fullScreenGestureEnabled: false }} />
-      {!immersive && <PageHeader title={win.info.title} colors={colors} right={<Capsule name={name} colors={colors} />} onBack={() => nativeBackMicroApp(name)} />}
+      {!immersive && <PageHeader title={win.info.title} divider={false} colors={colors} right={<Capsule name={name} colors={colors} />} onBack={() => nativeBackMicroApp(name)} />}
       <KeyboardInset style={styles.fill}>
         <AppContent win={win} colors={colors} background={background} top={immersive ? insets.top : 0} />
         {/* 在导航栏下面，不挡返回键 */}

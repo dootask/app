@@ -297,18 +297,33 @@ export function attachMicroAppPage(name: string, dismiss: () => void): () => voi
   void win.host?.webView.setActiveHost(overlayHostId(name));
   return () => {
     if (win.dismiss === dismiss) win.dismiss = null;
-    win.shown = false;
     if (win.closing) {
+      win.shown = false;
       destroyWindow(win);
       return;
     }
-    parkWindow(win);
-    win.floating = true;
-    win.floatedAt = Date.now();
-    // 离开前已挤过；不经 leaveMicroApp 出栈的（如页面栈被整个换掉）超出时直接关最早的
-    floatingMicroApps().slice(MAX_FLOATING).forEach((old) => closeMicroApp(old.name));
-    notify();
+    floatWindow(win);
   };
+}
+
+/**
+ * 应用页退场动画一结束就收成浮窗，悬浮球马上出来：iOS 侧滑返回要等出栈再卸载，晚一截
+ * 卸载时再走一次（已收起的跳过）
+ */
+export function microAppPageGone(name: string): void {
+  const win = windows.get(name);
+  if (win && !win.closing) floatWindow(win);
+}
+
+function floatWindow(win: WindowState) {
+  if (!win.shown) return;
+  win.shown = false;
+  parkWindow(win);
+  win.floating = true;
+  win.floatedAt = Date.now();
+  // 离开前已挤过；不经 leaveMicroApp 出栈的（如页面栈被整个换掉）超出时直接关最早的
+  floatingMicroApps().slice(MAX_FLOATING).forEach((old) => closeMicroApp(old.name));
+  notify();
 }
 
 function parkWindow(win: WindowState) {
