@@ -1,7 +1,8 @@
 import { Stack, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
 import { ActivityIndicator, BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { FadeOut } from 'react-native-reanimated';
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import Animated, { FadeOut, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SharedWebViewHost as Host } from '../../../modules/shared-webview';
@@ -28,6 +29,8 @@ import { useMicroApps } from './useMicroApps';
 
 /** 半屏面板的高度（占屏幕的比例，同网页移动端底部弹层） */
 const SHEET_RATIO = 0.75;
+/** 键盘弹起时半屏面板里应用区域的最小高度 */
+const SHEET_MIN_HEIGHT = 160;
 /** 外部应用宿主层只有轻提示时占顶部的高度 */
 const TOAST_HEIGHT = 120;
 
@@ -124,8 +127,15 @@ export function MicroAppSheet({ name }: { name: string }) {
   const colors = useColors();
   const navigation = useNavigation();
   const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const keyboard = useReanimatedKeyboardAnimation();
   const win = getMicroAppWindow(name);
   const background = useBackground(win, colors);
+  // 底部弹层给键盘垫了高度，应用区域同样变矮，面板总高不变（否则顶到上限后 WebView 盖住标题栏和胶囊）
+  const sheetHeight = Math.round(height * SHEET_RATIO);
+  const contentStyle = useAnimatedStyle(() => ({
+    height: Math.max(SHEET_MIN_HEIGHT, sheetHeight - Math.max(0, -keyboard.height.get() - insets.bottom)),
+  }));
   const control = useRef<SheetControl | null>(null);
   const onControl = useCallback((next: SheetControl) => {
     control.current = next;
@@ -165,10 +175,10 @@ export function MicroAppSheet({ name }: { name: string }) {
       onClose={() => navigation.goBack()}
     >
       {(sheet) => (
-        <View style={[styles.sheet, { height: Math.round(height * SHEET_RATIO), backgroundColor: background }]}>
+        <Animated.View style={[styles.sheet, { backgroundColor: background }, contentStyle]}>
           <SheetControlBridge control={sheet} onControl={onControl} />
           <AppContent win={win} colors={colors} background={background} />
-        </View>
+        </Animated.View>
       )}
     </BottomSheet>
   );
