@@ -10,7 +10,7 @@ import { useAppTheme } from '../../bridge/messages/theme';
 import { KeyboardInset } from '../../native';
 import { useTranslations } from '../../ui/i18n';
 import { PageHeader } from '../../ui/PageHeader';
-import { useColors, type Colors } from '../../ui/tokens';
+import { spacing, useColors, type Colors } from '../../ui/tokens';
 import { useCoverTopLayer } from '../shared-webview/useCoverTopLayer';
 import { Capsule, CAPSULE_LAYOUT, CAPSULE_TEXTS } from './Capsule';
 import {
@@ -104,7 +104,7 @@ export function MicroAppPage({ name }: { name: string }) {
       {/* 底部不垫安全区：内容铺到屏幕底边，应用按 safe_area 自己留白 */}
       {/* 只留边缘侧滑：全屏侧滑会和应用里的横向滑动抢手势 */}
       <Stack.Screen options={{ gestureEnabled: systemSwipe, fullScreenGestureEnabled: false }} />
-      {!immersive && <PageHeader title={win.info.title} height={CAPSULE_LAYOUT.titleBar} edge={CAPSULE_LAYOUT.right} divider={false} background={background} colors={colors} right={<Capsule name={name} colors={colors} />} onBack={() => nativeBackMicroApp(name)} />}
+      {!immersive && <PageHeader title={win.info.title} height={CAPSULE_LAYOUT.titleBar} divider={false} background={background} colors={colors} right={<Capsule name={name} colors={colors} style={styles.headerCapsule} />} onBack={() => nativeBackMicroApp(name)} />}
       <KeyboardInset style={styles.fill}>
         <AppContent win={win} colors={colors} background={background} top={immersive ? insets.top : 0} />
         {/* 在导航栏下面，不挡返回键 */}
@@ -137,5 +137,7 @@ const styles = StyleSheet.create({
   overlay: { position: 'absolute', top: 0, left: 0, right: 0 },
   loading: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   immersiveCapsule: { position: 'absolute', right: CAPSULE_LAYOUT.right },
+  // 导航栏自带左右内边距 spacing.xs，补足到胶囊离右 16
+  headerCapsule: { marginRight: CAPSULE_LAYOUT.right - spacing.xs },
   edge: { position: 'absolute', top: 0, bottom: 0, left: 0, width: EDGE_WIDTH },
 });
