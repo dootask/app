@@ -122,7 +122,7 @@ export function MicroAppPage({ name }: { name: string }) {
       {/* 底部不垫安全区：内容铺到屏幕底边，应用按 safe_area 自己留白 */}
       {/* 只留边缘侧滑：全屏侧滑会和应用里的横向滑动抢手势 */}
       <Stack.Screen options={{ gestureEnabled: systemSwipe, fullScreenGestureEnabled: false }} />
-      {!immersive && <PageHeader title={win.info.title} divider={false} colors={colors} right={<Capsule name={name} colors={colors} />} onBack={() => nativeBackMicroApp(name)} />}
+      {!immersive && <PageHeader title={win.info.title} divider={false} background={background} colors={colors} right={<Capsule name={name} colors={colors} />} onBack={() => nativeBackMicroApp(name)} />}
       <KeyboardInset style={styles.fill}>
         <AppContent win={win} colors={colors} background={background} top={immersive ? insets.top : 0} />
         {/* 在导航栏下面，不挡返回键 */}

@@ -12,10 +12,11 @@ import { pressed, size, spacing, typography, type Colors } from './tokens';
  * children 放在标题下方、同属导航栏（如分类页签），分割线在它们下面
  * titleHidden：标题先隐藏，变为 false 时淡入（如资料页的大名字滚到导航栏下面后）
  * subtitle：标题下面的一行小字（如新建任务的「项目 / 列表」，可点）
+ * background：导航栏底色，默认 surface（应用页跟随应用设的底色）
  * divider：底部分割线，默认有；内容顶部本身就是分组底色带或大块资料区的页面（会话信息、举报）和应用页（同网页应用标题栏）不画
  */
-export function PageHeader({ title, titleHidden = false, subtitle, right, divider = true, colors, onBack, children }: {
-  title: string; titleHidden?: boolean; subtitle?: ReactNode; right?: ReactNode; divider?: boolean; colors: Colors; onBack: () => void; children?: ReactNode;
+export function PageHeader({ title, titleHidden = false, subtitle, right, divider = true, background, colors, onBack, children }: {
+  title: string; titleHidden?: boolean; subtitle?: ReactNode; right?: ReactNode; divider?: boolean; background?: string; colors: Colors; onBack: () => void; children?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   const titleOpacity = useSharedValue(titleHidden ? 0 : 1);
@@ -27,7 +28,7 @@ export function PageHeader({ title, titleHidden = false, subtitle, right, divide
   // 两侧取同样宽，标题才居中
   const sideWidth = Math.max(size.touch, rightWidth);
   return (
-    <View style={[divider && styles.header, { paddingTop: insets.top, backgroundColor: colors.surface, borderBottomColor: colors.separator }]}>
+    <View style={[divider && styles.header, { paddingTop: insets.top, backgroundColor: background ?? colors.surface, borderBottomColor: colors.separator }]}>
       <View style={styles.bar}>
         <View style={[styles.side, { minWidth: sideWidth }]}>
           {/* 图标外层不拍平：按下时 opacity 变化会让图标换父节点，与键盘收起的动画同帧时 Android 会崩溃 */}
