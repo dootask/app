@@ -2,7 +2,7 @@ import { Stack, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
 import { ActivityIndicator, BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
-import Animated, { FadeOut, useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SharedWebViewHost as Host } from '../../../modules/shared-webview';
@@ -55,9 +55,9 @@ function AppContent({ win, colors, background, top = 0 }: { win: MicroAppWindow;
       )}
       {/* 加载圈盖住应用 WebView（网页启动、应用页面加载都在这一个圈里），胶囊在上面照常可点 */}
       {win.loading && (
-        <Animated.View exiting={FadeOut.duration(150)} style={[styles.loading, { backgroundColor: background }]} pointerEvents="none">
+        <View style={[styles.loading, { backgroundColor: background }]} pointerEvents="none">
           <ActivityIndicator color={colors.text3} />
-        </Animated.View>
+        </View>
       )}
       {win.info.immersive && <Capsule name={win.name} colors={colors} style={[styles.immersiveCapsule, { top: top + CAPSULE_SIZE.offset }]} />}
     </View>
@@ -92,7 +92,11 @@ export function MicroAppPage({ name }: { name: string }) {
   useAttach(name, () => navigation.goBack());
   const immersive = !!win?.info.immersive;
 
-  useEffect(() => setMicroAppSafeArea(name, immersive ? insets : null), [name, immersive, insets]);
+  // 沉浸式整页铺满屏幕，网页按安全区让位；离开整页（切成面板、关闭）时清掉
+  useEffect(() => {
+    setMicroAppSafeArea(name, immersive ? insets : null);
+    return () => setMicroAppSafeArea(name, null);
+  }, [name, immersive, insets]);
 
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => back(name));
@@ -141,8 +145,6 @@ export function MicroAppSheet({ name }: { name: string }) {
     control.current = next;
   }, []);
   useAttach(name, () => control.current?.close());
-  // 面板在状态栏下面，网页不用让安全区（从沉浸式整页切过来时要清掉）
-  useEffect(() => setMicroAppSafeArea(name, null), [name]);
 
   // 底部弹层自己的返回键处理是常驻的（不看页面焦点），这里后登记、先响应：
   // 上面压着别的页（如应用里打开的任务）时退回那一页，在本页时先交网页
