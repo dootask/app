@@ -16,8 +16,8 @@ import { useColors } from '../../ui/tokens';
 import { closeFloatingMicroApps, floatingMicroApps, restoreMicroApp, type MicroAppWindow } from './registry';
 import { useMicroApps } from './useMicroApps';
 
-// 浮窗超过上限的提示在 registry 里，悬浮球常驻，顺带取译文
-const TEXTS = ['浮窗', '全部关闭', '浮窗最多(*)个，已关闭「(*)」'] as const;
+// 全部关闭时没关掉的提示在 registry 里，顺带取译文
+const TEXTS = ['浮窗', '全部关闭', '(*)个应用有未保存的内容，没有关闭'] as const;
 
 const SIZE = 52;
 const ICON = 32;
@@ -60,14 +60,14 @@ function showFloatingList() {
     title: t('浮窗'),
     groups: [
       apps.map((win) => ({ key: win.name, label: win.info.title, icon: AppWindow, onPress: () => restoreMicroApp(win.name) })),
-      [{ key: 'close-all', label: t('全部关闭'), icon: X, danger: true, onPress: closeFloatingMicroApps }],
+      [{ key: 'close-all', label: t('全部关闭'), icon: X, danger: true, onPress: () => void closeFloatingMicroApps() }],
     ],
   });
 }
 
 /**
- * 应用浮窗的悬浮球（docs/microapp-window/plan.md「浮窗」）：显示最近浮起的应用图标，多个时角标数字
- * - 点按：只有一个直接恢复，多个弹列表选，列表底部可全部关闭
+ * 应用浮窗的悬浮球（docs/microapp-window/plan.md「浮窗」）：显示最近收起的应用图标，多个时角标数字
+ * - 点按：只有一个直接恢复，多个弹列表选，列表底部可全部关闭（逐个问应用，拦住的留下）
  * - 拖动跟手，松手吸到左右边，位置记在本地；键盘弹出、会议 / 预览 / 扫码页不显示
  */
 export function MicroAppFloatBall() {
