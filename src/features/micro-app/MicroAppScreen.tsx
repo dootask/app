@@ -137,7 +137,7 @@ const styles = StyleSheet.create({
   overlay: { position: 'absolute', top: 0, left: 0, right: 0 },
   loading: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   immersiveCapsule: { position: 'absolute', right: CAPSULE_LAYOUT.right },
-  // 导航栏自带左右内边距 spacing.xs，补足到胶囊离右 16
+  // 导航栏自带左右内边距 spacing.xs，补足到胶囊离右 12
   headerCapsule: { marginRight: CAPSULE_LAYOUT.right - spacing.xs },
   edge: { position: 'absolute', top: 0, bottom: 0, left: 0, width: EDGE_WIDTH },
 });

@@ -10,9 +10,9 @@ import { getMicroAppWindow, leaveMicroApp, reloadMicroApp, requestCloseMicroApp,
 // 后台满了的提示在 registry 里，顺带取译文
 export const CAPSULE_TEXTS = ['更多', '关闭', '重新加载', '关闭应用', '已打开的应用已满，请先关闭不用的应用'] as const;
 
-/** 和网页 SDK getCapsuleRect 报的一致（网页 microapp/host.ts 的 CAPSULE_SIZE、capsuleLayout 移动端）：标题栏 44，胶囊离上 7、右 16，沉浸式同位置 */
+/** 和网页 SDK getCapsuleRect 报的一致（网页 microapp/host.ts 的 CAPSULE_SIZE、capsuleLayout 移动端）：标题栏 44，胶囊离上 7、右 12，沉浸式同位置 */
 export const CAPSULE_SIZE = { width: 85, height: 30 };
-export const CAPSULE_LAYOUT = { titleBar: 44, top: 7, right: 16 };
+export const CAPSULE_LAYOUT = { titleBar: 44, top: 7, right: 12 };
 const ICON_SIZE = 20;
 
 function showMenu(name: string) {
