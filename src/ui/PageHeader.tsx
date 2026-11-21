@@ -13,10 +13,11 @@ import { pressed, size, spacing, typography, type Colors } from './tokens';
  * titleHidden：标题先隐藏，变为 false 时淡入（如资料页的大名字滚到导航栏下面后）
  * subtitle：标题下面的一行小字（如新建任务的「项目 / 列表」，可点）
  * background：导航栏底色，默认 surface（应用页跟随应用设的底色）
+ * height：导航栏高度，默认 size.navBar（应用页用 44，和网页应用标题栏、胶囊位置一致）
  * divider：底部分割线，默认有；内容顶部本身就是分组底色带或大块资料区的页面（会话信息、举报）和应用页（同网页应用标题栏）不画
  */
-export function PageHeader({ title, titleHidden = false, subtitle, right, divider = true, background, colors, onBack, children }: {
-  title: string; titleHidden?: boolean; subtitle?: ReactNode; right?: ReactNode; divider?: boolean; background?: string; colors: Colors; onBack: () => void; children?: ReactNode;
+export function PageHeader({ title, titleHidden = false, subtitle, right, height = size.navBar, divider = true, background, colors, onBack, children }: {
+  title: string; titleHidden?: boolean; subtitle?: ReactNode; right?: ReactNode; height?: number; divider?: boolean; background?: string; colors: Colors; onBack: () => void; children?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   const titleOpacity = useSharedValue(titleHidden ? 0 : 1);
@@ -29,7 +30,7 @@ export function PageHeader({ title, titleHidden = false, subtitle, right, divide
   const sideWidth = Math.max(size.touch, rightWidth);
   return (
     <View style={[divider && styles.header, { paddingTop: insets.top, backgroundColor: background ?? colors.surface, borderBottomColor: colors.separator }]}>
-      <View style={styles.bar}>
+      <View style={[styles.bar, { height }]}>
         <View style={[styles.side, { minWidth: sideWidth }]}>
           {/* 图标外层不拍平：按下时 opacity 变化会让图标换父节点，与键盘收起的动画同帧时 Android 会崩溃 */}
           <Pressable style={styles.back} hitSlop={8} onPress={onBack}>
@@ -57,7 +58,7 @@ const TITLE_FADE = 150;
 
 const styles = StyleSheet.create({
   header: { borderBottomWidth: StyleSheet.hairlineWidth },
-  bar: { height: size.navBar, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.xs },
+  bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.xs },
   side: { height: size.touch, flexDirection: 'row', alignItems: 'center' },
   right: { justifyContent: 'flex-end' },
   rightContent: { flexDirection: 'row', alignItems: 'center' },
