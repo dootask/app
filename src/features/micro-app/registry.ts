@@ -14,8 +14,9 @@ import { t } from '../../ui/i18n';
  * 应用窗口（docs/microapp-window/plan.md）：每个打开的应用一个独立 WebView，挂在整页的 /micro-app 上
  * - 普通应用：WebView 加载内置网页 #/single/apps/:name，接 eeui 桥，网页经 SharedWebView 通道和这里说话
  * - 外部应用：WebView 直接加载外部地址（登记了 SDK 的开 __dootaskHost 通道），上面叠宿主 WebView（#/single/apps-inject/:name）跑协议会话
- * - 离开（原生返回、胶囊「×」、浮窗）：页面出栈，WebView 停 park 继续跑，收成浮窗；胶囊「×」、浮窗另让网页休眠
- * - 关闭（胶囊菜单「关闭应用」问过应用、应用自己 close()、浮窗满了挤掉）：页面出栈后销毁 WebView
+ * - 离开（原生返回、胶囊「×」）：页面出栈，WebView 停 park 继续跑，转到后台（最多 MAX_BACKGROUND 个，没有悬浮球，
+ *   从应用中心等入口再打开时恢复）；胶囊「×」另让网页休眠
+ * - 关闭（胶囊菜单「关闭应用」问过应用、应用自己 close()、后台满了挤掉）：页面出栈后销毁 WebView
  * 打开的应用是应用级状态，不属于某个页面
  */
 
@@ -48,8 +49,9 @@ export interface MicroAppWindow {
   nativeBack: boolean;
   /** 外部应用宿主层的显示方式 */
   overlay: OverlayMode;
-  floating: boolean;
-  floatedAt: number;
+  /** 离开后在后台（WebView 停 park） */
+  parked: boolean;
+  parkedAt: number;
   /** 普通应用还在加载（网页启动 + 应用页面加载），原生显示加载圈；外部应用不显示 */
   loading: boolean;
 }
@@ -66,9 +68,9 @@ interface WindowState extends MicroAppWindow {
   host: Surface | null;
   /** 页面已压栈、还没出栈 */
   shown: boolean;
-  /** 页面出栈后关闭（否则收成浮窗） */
+  /** 页面出栈后关闭（否则转到后台） */
   closing: boolean;
-  /** 正在离开（等挤掉最早的浮窗），连点不重复 */
+  /** 正在离开（等挤掉后台最早的），连点不重复 */
   leaving: boolean;
   /** 网页休眠中 */
   hibernated: boolean;
@@ -77,14 +79,14 @@ interface WindowState extends MicroAppWindow {
   subs: { remove(): void }[];
 }
 
-export const MAX_FLOATING = 5;
-/** 挤掉浮窗时等应用回复的时长：网页那边问应用最多 2 秒，再留出来回的余量 */
+const MAX_BACKGROUND = 5;
+/** 挤掉后台应用时等应用回复的时长：网页那边问应用最多 2 秒，再留出来回的余量 */
 const EVICT_TIMEOUT = 3000;
 
 const windows = new Map<string, WindowState>();
 /** 正在创建的（创建要等原生），连点两次不建两个 */
 const creating = new Set<string>();
-/** 正在挤掉的浮窗：应用回 close（或关掉了）为 true，回 evictBlocked 为 false */
+/** 正在挤掉的后台应用：应用回 close（或关掉了）为 true，回 evictBlocked 为 false */
 const evictions = new Map<string, (closed: boolean) => void>();
 const listeners = new Set<() => void>();
 let version = 0;
@@ -108,14 +110,14 @@ export function getMicroAppWindow(name: string): MicroAppWindow | undefined {
   return windows.get(name);
 }
 
-/** 浮窗中的应用，最近浮起的在前 */
-export function floatingMicroApps(): MicroAppWindow[] {
-  return [...windows.values()].filter((win) => win.floating).sort((a, b) => b.floatedAt - a.floatedAt);
+/** 后台的应用，最近离开的在前 */
+function parkedWindows(): WindowState[] {
+  return [...windows.values()].filter((win) => win.parked).sort((a, b) => b.parkedAt - a.parkedAt);
 }
 
-/** 浮窗满了：iOS 系统侧滑离开没法撤回，这时改用自己的边缘手势（离开前先挤掉最早的） */
-export function floatingFull(): boolean {
-  return floatingMicroApps().length >= MAX_FLOATING;
+/** 后台满了：iOS 系统侧滑离开没法撤回，这时改用自己的边缘手势（离开前先挤掉最早的） */
+export function backgroundFull(): boolean {
+  return parkedWindows().length >= MAX_BACKGROUND;
 }
 
 /** 应用 WebView 的占位 */
@@ -160,7 +162,7 @@ async function createWindow(info: MicroAppInfo): Promise<WindowState> {
     app = await connectWebPage(id, name, 'apps');
   }
   const win: WindowState = {
-    name, info, menus: [], nativeBack: false, overlay: 'hidden', floating: false, floatedAt: 0, loading: !info.external,
+    name, info, menus: [], nativeBack: false, overlay: 'hidden', parked: false, parkedAt: 0, loading: !info.external,
     app, host, shown: false, closing: false, leaving: false, hibernated: false, dismiss: null, subs: [],
   };
   // 普通应用的网页、外部应用的宿主层经 SharedWebView 通道发来窗口消息
@@ -255,7 +257,7 @@ function pushPage(win: WindowState) {
   router.push({ pathname: '/micro-app', params: { name: win.name } });
 }
 
-/** 主页面网页打开应用（shellOpenMicroApp）：已打开的换上新配置，浮窗中的恢复，没显示的压页 */
+/** 主页面网页打开应用（shellOpenMicroApp）：已打开的换上新配置，后台的恢复，没显示的压页 */
 export async function openMicroApp(info: MicroAppInfo): Promise<void> {
   if (!info?.name) return;
   const win = windows.get(info.name);
@@ -278,8 +280,8 @@ export async function openMicroApp(info: MicroAppInfo): Promise<void> {
     void win.host?.webView.reload();
   }
   notify();
-  if (win.floating) {
-    restoreMicroApp(win.name);
+  if (win.parked) {
+    restoreWindow(win);
   } else if (win.shown) {
     // 应用页上面压了别的页（如应用里打开的任务）：回到应用页
     router.dismissTo({ pathname: '/micro-app', params: { name: win.name } });
@@ -288,7 +290,7 @@ export async function openMicroApp(info: MicroAppInfo): Promise<void> {
   }
 }
 
-/** 应用页挂载：WebView 挂到页面的占位上，登记退出方法；返回卸载时调用的函数（关闭的销毁，其他收成浮窗） */
+/** 应用页挂载：WebView 挂到页面的占位上，登记退出方法；返回卸载时调用的函数（关闭的销毁，其他转到后台） */
 export function attachMicroAppPage(name: string, dismiss: () => void): () => void {
   const win = windows.get(name);
   if (!win) return () => {};
@@ -296,39 +298,22 @@ export function attachMicroAppPage(name: string, dismiss: () => void): () => voi
   void win.app.webView.setActiveHost(appHostId(name));
   void win.host?.webView.setActiveHost(overlayHostId(name));
   return () => {
-    if (win.dismiss === dismiss) win.dismiss = null;
+    // 新的应用页已经接手
+    if (win.dismiss !== dismiss) return;
+    win.dismiss = null;
+    win.shown = false;
     if (win.closing) {
-      win.shown = false;
       destroyWindow(win);
       return;
     }
-    floatWindow(win);
+    void win.app.webView.setActiveHost(PARK_HOST_ID);
+    void win.host?.webView.setActiveHost(PARK_HOST_ID);
+    win.parked = true;
+    win.parkedAt = Date.now();
+    // 离开前已挤过；不经 leaveMicroApp 出栈的（如页面栈被整个换掉）超出时直接关最早的
+    parkedWindows().slice(MAX_BACKGROUND).forEach((old) => closeMicroApp(old.name));
+    notify();
   };
-}
-
-/**
- * 应用页退场动画一结束就收成浮窗，悬浮球马上出来：iOS 侧滑返回要等出栈再卸载，晚一截
- * 卸载时再走一次（已收起的跳过）
- */
-export function microAppPageGone(name: string): void {
-  const win = windows.get(name);
-  if (win && !win.closing) floatWindow(win);
-}
-
-function floatWindow(win: WindowState) {
-  if (!win.shown) return;
-  win.shown = false;
-  parkWindow(win);
-  win.floating = true;
-  win.floatedAt = Date.now();
-  // 离开前已挤过；不经 leaveMicroApp 出栈的（如页面栈被整个换掉）超出时直接关最早的
-  floatingMicroApps().slice(MAX_FLOATING).forEach((old) => closeMicroApp(old.name));
-  notify();
-}
-
-function parkWindow(win: WindowState) {
-  void win.app.webView.setActiveHost(PARK_HOST_ID);
-  void win.host?.webView.setActiveHost(PARK_HOST_ID);
 }
 
 function setHibernated(win: WindowState, value: boolean) {
@@ -337,7 +322,7 @@ function setHibernated(win: WindowState, value: boolean) {
   sendToWindow(win, { type: 'hibernate', value });
 }
 
-/** 问浮窗里的应用能不能挤掉（网页问 onBeforeClose，不弹确认）；没 SDK 的外部应用直接关 */
+/** 问后台的应用能不能挤掉（网页问 onBeforeClose，不弹确认）；没 SDK 的外部应用直接关 */
 function evict(win: WindowState): Promise<boolean> {
   if (!askable(win)) {
     closeMicroApp(win.name);
@@ -359,13 +344,12 @@ function evict(win: WindowState): Promise<boolean> {
   });
 }
 
-/** 再收一个浮窗前腾位置：满了从最早的开始问，拦住的跳过；都拦住返回 false */
+/** 再转一个到后台前腾位置：满了从最早的开始问，拦住的跳过；都拦住返回 false */
 async function makeRoom(win: WindowState): Promise<boolean> {
-  const others = floatingMicroApps().filter((item) => item !== win);
-  if (others.length < MAX_FLOATING) return true;
+  const others = parkedWindows().filter((item) => item !== win);
+  if (others.length < MAX_BACKGROUND) return true;
   for (const old of others.reverse()) {
-    const state = windows.get(old.name);
-    if (state && (await evict(state))) return true;
+    if (windows.get(old.name) === old && (await evict(old))) return true;
   }
   return false;
 }
@@ -408,8 +392,8 @@ export function nativeBackMicroApp(name: string): void {
 }
 
 /**
- * 离开：页面退出，WebView 停 park 收成浮窗，状态保留；hibernate 为真时网页休眠（胶囊「×」、菜单「浮窗」）
- * 浮窗满了先挤掉最早的，都挤不掉提示「浮窗已满」，留在应用里
+ * 离开：页面退出，WebView 停 park 转到后台，状态保留；hibernate 为真时网页休眠（胶囊「×」）
+ * 后台满了先挤掉最早的，都挤不掉时提示，留在应用里
  */
 export async function leaveMicroApp(name: string, hibernate: boolean): Promise<void> {
   const win = windows.get(name);
@@ -417,7 +401,7 @@ export async function leaveMicroApp(name: string, hibernate: boolean): Promise<v
   win.leaving = true;
   try {
     if (!(await makeRoom(win))) {
-      showToast(t('浮窗已满'));
+      showToast(t('已打开的应用已满，请先关闭不用的应用'));
       return;
     }
     // 等的时候应用关了或页面已经退了
@@ -429,24 +413,12 @@ export async function leaveMicroApp(name: string, hibernate: boolean): Promise<v
   }
 }
 
-/** 点悬浮球恢复，休眠的唤醒 */
-export function restoreMicroApp(name: string): void {
-  const win = windows.get(name);
-  if (!win?.floating) return;
-  win.floating = false;
+/** 从后台恢复，休眠的唤醒 */
+function restoreWindow(win: WindowState) {
+  win.parked = false;
   setHibernated(win, false);
   notify();
   pushPage(win);
-}
-
-/** 悬浮球「全部关闭」：逐个问应用（不弹确认，应用 WebView 不在屏幕上），拦住的留在浮窗里并提示 */
-export async function closeFloatingMicroApps(): Promise<void> {
-  const results = await Promise.all(floatingMicroApps().map((item) => {
-    const win = windows.get(item.name);
-    return win ? evict(win) : Promise.resolve(true);
-  }));
-  const blocked = results.filter((closed) => !closed).length;
-  if (blocked > 0) showToast(t('(*)个应用有未保存的内容，没有关闭', blocked));
 }
 
 /**

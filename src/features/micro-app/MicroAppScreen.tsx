@@ -1,4 +1,4 @@
-import { Stack, useFocusEffect, useNavigation, useRoute } from 'expo-router';
+import { Stack, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useEffectEvent } from 'react';
 import { ActivityIndicator, BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
@@ -16,9 +16,8 @@ import { Capsule, CAPSULE_SIZE, CAPSULE_TEXTS } from './Capsule';
 import {
   appHostId,
   attachMicroAppPage,
-  floatingFull,
+  backgroundFull,
   getMicroAppWindow,
-  microAppPageGone,
   nativeBackMicroApp,
   overlayHostId,
   setMicroAppSafeArea,
@@ -55,27 +54,10 @@ function AppContent({ win, colors, background, top = 0 }: { win: MicroAppWindow;
   );
 }
 
-// expo-router 的 useNavigation 类型不含原生栈事件
-interface StackEvents {
-  addListener(type: 'transitionEnd', listener: (event: { data: { closing: boolean } }) => void): () => void;
-}
-
-/**
- * 应用页登记到 registry：WebView 挂上来，卸载时收成浮窗或关闭
- * 退场动画一结束就先收成浮窗（iOS 侧滑返回要等出栈才卸载，悬浮球会晚一截）；
- * 被新页面盖住也会有退场事件，这时上面已压了新路由，本页不在栈顶，跳过
- */
+/** 应用页登记到 registry：WebView 挂上来，卸载时转到后台或关闭 */
 function useAttach(name: string, dismiss: () => void) {
   const onDismiss = useEffectEvent(dismiss);
-  const navigation = useNavigation();
-  const route = useRoute();
   useEffect(() => attachMicroAppPage(name, () => onDismiss()), [name]);
-  useEffect(() => (navigation as unknown as StackEvents).addListener('transitionEnd', ({ data }) => {
-    if (!data.closing) return;
-    const routes = navigation.getState()?.routes ?? [];
-    const index = routes.findIndex((item) => item.key === route.key);
-    if (index < 0 || index === routes.length - 1) microAppPageGone(name);
-  }), [navigation, route.key, name]);
 }
 
 function useBackground(win: MicroAppWindow | undefined, colors: Colors) {
@@ -86,8 +68,8 @@ function useBackground(win: MicroAppWindow | undefined, colors: Colors) {
 /**
  * 整页打开的应用（/micro-app）：导航栏返回、居中标题、右侧胶囊，下面是应用的 WebView
  * 沉浸式应用没有导航栏，WebView 铺满屏幕（含状态栏、底部安全区），安全区交给应用自己让（同网页移动端）
- * 原生返回（导航栏返回、Android 返回键、iOS 左边缘侧滑）都交 registry：默认离开收成浮窗，网页接管时发给网页
- * iOS 系统侧滑退出没法撤回，网页接管或浮窗满了（离开前要先挤掉最早的）时关掉，改由左边缘的手势触发
+ * 原生返回（导航栏返回、Android 返回键、iOS 左边缘侧滑）都交 registry：默认离开转到后台，网页接管时发给网页
+ * iOS 系统侧滑退出没法撤回，网页接管或后台满了（离开前要先挤掉最早的）时关掉，改由左边缘的手势触发
  */
 export function MicroAppPage({ name }: { name: string }) {
   useTranslations(CAPSULE_TEXTS);
@@ -116,7 +98,7 @@ export function MicroAppPage({ name }: { name: string }) {
   }, [name]));
 
   if (!win) return null;
-  const systemSwipe = !win.nativeBack && !floatingFull();
+  const systemSwipe = !win.nativeBack && !backgroundFull();
   return (
     <View style={[styles.fill, { backgroundColor: background }]}>
       {/* 底部不垫安全区：内容铺到屏幕底边，应用按 safe_area 自己留白 */}

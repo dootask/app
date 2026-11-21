@@ -1,4 +1,4 @@
-import { PictureInPicture2, Power, RotateCw } from 'lucide-react-native';
+import { Power, RotateCw } from 'lucide-react-native';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
@@ -7,8 +7,8 @@ import { t } from '../../ui/i18n';
 import { pressed, type Colors } from '../../ui/tokens';
 import { getMicroAppWindow, leaveMicroApp, reloadMicroApp, requestCloseMicroApp, sendMicroAppMenu } from './registry';
 
-// 浮窗满了的提示在 registry 里，顺带取译文
-export const CAPSULE_TEXTS = ['更多', '关闭', '浮窗', '重新加载', '关闭应用', '浮窗已满'] as const;
+// 后台满了的提示在 registry 里，顺带取译文
+export const CAPSULE_TEXTS = ['更多', '关闭', '重新加载', '关闭应用', '已打开的应用已满，请先关闭不用的应用'] as const;
 
 /** 和网页 SDK getCapsuleRect 报的尺寸一致（网页 microapp/host.ts 的 CAPSULE） */
 export const CAPSULE_SIZE = { width: 85, height: 30, offset: 8 };
@@ -25,7 +25,6 @@ function showMenu(name: string) {
   const groups: MenuItem[][] = [
     own,
     [
-      { key: 'float', label: t('浮窗'), icon: PictureInPicture2, onPress: () => void leaveMicroApp(name, true) },
       { key: 'reload', label: t('重新加载'), icon: RotateCw, onPress: () => reloadMicroApp(name) },
     ],
     [{ key: 'close', label: t('关闭应用'), icon: Power, danger: true, onPress: () => requestCloseMicroApp(name) }],
@@ -56,7 +55,7 @@ function CloseIcon({ color }: { color: string }) {
 
 /**
  * 应用页右上角的胶囊，样子同网页的胶囊（microapp/MicroAppSurface.vue）：
- * 「···」应用菜单、浮窗、重新加载、关闭应用（先问应用）；「×」离开收成浮窗并让网页休眠，不问应用
+ * 「···」应用菜单、重新加载、关闭应用（先问应用）；「×」离开转到后台并让网页休眠，不问应用
  */
 export function Capsule({ name, colors, style }: { name: string; colors: Colors; style?: StyleProp<ViewStyle> }) {
   return (
