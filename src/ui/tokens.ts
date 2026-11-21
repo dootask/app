@@ -15,6 +15,8 @@ const light = {
   /** 分段控件里选中的那一段（叠在 fill 上） */
   segmentActive: '#FFFFFF',
   separator: '#E5E6EB',
+  /** 应用页右上角胶囊的底色（与网页 --color-capsule 一致，用时叠 60% 透明度） */
+  capsule: '#E4E6EA',
   text: '#1F2329',
   text2: '#646A73',
   text3: '#8F959E',
@@ -54,6 +56,7 @@ const dark: Colors = {
   fillButton: '#3A3A3C',
   segmentActive: '#636366',
   separator: '#38383A',
+  capsule: '#3C3C3C',
   text: '#F2F2F2',
   text2: '#AEAEB2',
   text3: '#7C7C80',

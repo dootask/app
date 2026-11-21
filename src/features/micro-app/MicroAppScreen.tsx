@@ -1,6 +1,7 @@
 import { Stack, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
-import { BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SharedWebViewHost as Host } from '../../../modules/shared-webview';
@@ -20,6 +21,7 @@ import {
   microAppBackPage,
   overlayHostId,
   requestCloseMicroApp,
+  setMicroAppSafeArea,
   type MicroAppWindow,
 } from './registry';
 import { useMicroApps } from './useMicroApps';
@@ -36,8 +38,8 @@ function back(name: string): boolean {
   return true;
 }
 
-/** 应用的 WebView（外部应用另叠宿主层）；沉浸式应用没有导航栏，胶囊叠在右上角 */
-function AppContent({ win, colors }: { win: MicroAppWindow; colors: Colors }) {
+/** 应用的 WebView（外部应用另叠宿主层）；沉浸式应用没有导航栏，胶囊叠在右上角（top：整页时让出状态栏） */
+function AppContent({ win, colors, background, top = 0 }: { win: MicroAppWindow; colors: Colors; background: string; top?: number }) {
   if (!Host) return null;
   const overlay = win.overlay === 'full'
     ? StyleSheet.absoluteFill
@@ -48,7 +50,13 @@ function AppContent({ win, colors }: { win: MicroAppWindow; colors: Colors }) {
       {win.info.external && win.info.sdk && (
         <Host hostId={overlayHostId(win.name)} style={overlay} pointerEvents={win.overlay === 'hidden' ? 'none' : 'auto'} />
       )}
-      {win.info.immersive && <Capsule name={win.name} colors={colors} floating style={styles.immersiveCapsule} />}
+      {/* 加载圈盖住应用 WebView（网页启动、应用页面加载都在这一个圈里），胶囊在上面照常可点 */}
+      {win.loading && (
+        <Animated.View exiting={FadeOut.duration(150)} style={[styles.loading, { backgroundColor: background }]} pointerEvents="none">
+          <ActivityIndicator color={colors.text3} />
+        </Animated.View>
+      )}
+      {win.info.immersive && <Capsule name={win.name} colors={colors} style={[styles.immersiveCapsule, { top: top + CAPSULE_SIZE.offset }]} />}
     </View>
   );
 }
@@ -66,6 +74,7 @@ function useBackground(win: MicroAppWindow | undefined, colors: Colors) {
 
 /**
  * 整页打开的应用（/micro-app）：导航栏返回、居中标题、右侧胶囊，下面是应用的 WebView
+ * 沉浸式应用没有导航栏，WebView 铺满屏幕（含状态栏、底部安全区），安全区交给应用自己让（同网页移动端）
  * 应用登记了关闭询问时 iOS 关掉侧滑，返回键先问
  */
 export function MicroAppPage({ name }: { name: string }) {
@@ -78,6 +87,9 @@ export function MicroAppPage({ name }: { name: string }) {
   const win = getMicroAppWindow(name);
   const background = useBackground(win, colors);
   useAttach(name, () => navigation.goBack());
+  const immersive = !!win?.info.immersive;
+
+  useEffect(() => setMicroAppSafeArea(name, immersive ? insets : null), [name, immersive, insets]);
 
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => back(name));
@@ -86,14 +98,12 @@ export function MicroAppPage({ name }: { name: string }) {
 
   if (!win) return null;
   return (
-    <View style={[styles.fill, { backgroundColor: background, paddingBottom: insets.bottom }]}>
+    <View style={[styles.fill, { backgroundColor: background, paddingBottom: immersive ? 0 : insets.bottom }]}>
       {/* 只留边缘侧滑：全屏侧滑会和应用里的横向滑动抢手势 */}
       <Stack.Screen options={{ gestureEnabled: !win.beforeClose, fullScreenGestureEnabled: false }} />
-      {win.info.immersive
-        ? <View style={{ height: insets.top }} />
-        : <PageHeader title={win.info.title} colors={colors} right={<Capsule name={name} colors={colors} />} onBack={() => requestCloseMicroApp(name)} />}
+      {!immersive && <PageHeader title={win.info.title} colors={colors} right={<Capsule name={name} colors={colors} />} onBack={() => requestCloseMicroApp(name)} />}
       <KeyboardInset style={styles.fill}>
-        <AppContent win={win} colors={colors} />
+        <AppContent win={win} colors={colors} background={background} top={immersive ? insets.top : 0} />
       </KeyboardInset>
     </View>
   );
@@ -121,6 +131,8 @@ export function MicroAppSheet({ name }: { name: string }) {
     control.current = next;
   }, []);
   useAttach(name, () => control.current?.close());
+  // 面板在状态栏下面，网页不用让安全区（从沉浸式整页切过来时要清掉）
+  useEffect(() => setMicroAppSafeArea(name, null), [name]);
 
   // 底部弹层自己的返回键处理是常驻的（不看页面焦点），这里后登记、先响应：
   // 上面压着别的页（如应用里打开的任务）时退回那一页，在本页时先交网页
@@ -155,7 +167,7 @@ export function MicroAppSheet({ name }: { name: string }) {
       {(sheet) => (
         <View style={[styles.sheet, { height: Math.round(height * SHEET_RATIO), backgroundColor: background }]}>
           <SheetControlBridge control={sheet} onControl={onControl} />
-          <AppContent win={win} colors={colors} />
+          <AppContent win={win} colors={colors} background={background} />
         </View>
       )}
     </BottomSheet>
@@ -165,6 +177,7 @@ export function MicroAppSheet({ name }: { name: string }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   overlay: { position: 'absolute', top: 0, left: 0, right: 0 },
-  immersiveCapsule: { position: 'absolute', top: CAPSULE_SIZE.offset, right: CAPSULE_SIZE.offset },
+  loading: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  immersiveCapsule: { position: 'absolute', right: CAPSULE_SIZE.offset },
   sheet: { overflow: 'hidden' },
 });

@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import type { EdgeInsets } from 'react-native-safe-area-context';
 
 import { getSharedWebView, MAIN_WEBVIEW_ID, PARK_HOST_ID, type SharedWebView } from '../../../modules/shared-webview';
 import { userAgentSuffix } from '../../bridge/BridgeWebView';
@@ -51,6 +52,8 @@ export interface MicroAppWindow {
   overlay: OverlayMode;
   floating: boolean;
   floatedAt: number;
+  /** 普通应用还在加载（网页启动 + 应用页面加载），原生显示加载圈；外部应用不显示 */
+  loading: boolean;
 }
 
 interface Surface {
@@ -125,7 +128,7 @@ async function connectWebPage(id: string, name: string, path: string): Promise<S
   const connection = connectSharedBridge(webView, { pageName: id, pageType: 'app', url, params: {} }, {
     extraScript: `window.__dootaskAppWindow=${JSON.stringify({ name })};`,
   });
-  // WebView 在导航栏下、底部安全区上，网页不用再让出安全区
+  // 默认 WebView 在导航栏下、底部安全区上，网页不用再让出安全区；沉浸式整页由应用页改（setMicroAppSafeArea）
   connection.page.state.set(SAFE_AREA_KEY, NO_SAFE_AREA);
   void connection.load(url);
   return { webView, connection };
@@ -146,7 +149,7 @@ async function createWindow(info: MicroAppInfo): Promise<WindowState> {
     app = await connectWebPage(id, name, 'apps');
   }
   const win: WindowState = {
-    name, info, presentation: info.presentation, menus: [], beforeClose: false, overlay: 'hidden', floating: false, floatedAt: 0,
+    name, info, presentation: info.presentation, menus: [], beforeClose: false, overlay: 'hidden', floating: false, floatedAt: 0, loading: !info.external,
     app, host, shown: false, pending: null, dismiss: null, subs: [],
   };
   // 普通应用的网页、外部应用的宿主层经 SharedWebView 通道发来窗口消息
@@ -194,6 +197,12 @@ function handleWindowMessage(win: WindowState, data: string) {
     case 'beforeClose':
       win.beforeClose = !!msg.enabled;
       notify();
+      break;
+    case 'loading':
+      if (!win.info.external) {
+        win.loading = !!msg.loading;
+        notify();
+      }
       break;
     case 'close':
       closeMicroApp(win.name);
@@ -357,6 +366,17 @@ export function switchMicroAppPresentation(name: string, presentation: Presentat
   win.dismiss();
 }
 
+/**
+ * 应用网页的安全区：沉浸式整页铺满屏幕，网页和应用自己让出上下安全区（传 insets）；其他时候没有（传 null）
+ * 改完通知网页重取，网页再告诉应用（safe_area 事件）
+ */
+export function setMicroAppSafeArea(name: string, insets: EdgeInsets | null): void {
+  const win = windows.get(name);
+  if (!win) return;
+  for (const surface of [win.app, win.host]) surface?.connection?.page.state.set(SAFE_AREA_KEY, insets ?? NO_SAFE_AREA);
+  sendToWindow(win.host ?? win.app, { type: 'safeArea' });
+}
+
 /** 胶囊里点了应用自己的菜单 */
 export function sendMicroAppMenu(name: string, value: string): void {
   const win = windows.get(name);
@@ -370,6 +390,7 @@ export function reloadMicroApp(name: string): void {
   win.menus = [];
   win.beforeClose = false;
   win.overlay = 'hidden';
+  win.loading = !win.info.external;
   notify();
   void win.app.webView.reload();
   void win.host?.webView.reload();
