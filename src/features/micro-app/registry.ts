@@ -76,6 +76,8 @@ interface WindowState extends MicroAppWindow {
   hibernated: boolean;
   /** 页面登记的退出方法 */
   dismiss: (() => void) | null;
+  /** 外部页面当前所在的地址（浏览器打开、复制链接用），没跳转过时为入口地址 */
+  pageUrl: string;
   subs: { remove(): void }[];
 }
 
@@ -108,6 +110,11 @@ export function microAppsVersion(): number {
 
 export function getMicroAppWindow(name: string): MicroAppWindow | undefined {
   return windows.get(name);
+}
+
+/** 打开着的应用（后台的、页面栈里的） */
+export function openedMicroApps(): MicroAppWindow[] {
+  return [...windows.values()];
 }
 
 /** 后台的应用，最近离开的在前 */
@@ -163,7 +170,7 @@ async function createWindow(info: MicroAppInfo): Promise<WindowState> {
   }
   const win: WindowState = {
     name, info, menus: [], nativeBack: false, overlay: 'hidden', parked: false, parkedAt: 0, loading: !info.external,
-    app, host, shown: false, closing: false, leaving: false, hibernated: false, dismiss: null, subs: [],
+    app, host, shown: false, closing: false, leaving: false, hibernated: false, dismiss: null, pageUrl: info.url, subs: [],
   };
   // 普通应用的网页、外部应用的宿主层经 SharedWebView 通道发来窗口消息
   const windowPage = host ?? app;
@@ -173,6 +180,9 @@ async function createWindow(info: MicroAppInfo): Promise<WindowState> {
   if (info.external) {
     // 外部页面里点开的新窗口留在本页打开
     win.subs.push(app.webView.addListener('onOpenWindow', ({ targetUrl }) => void app.webView.load(targetUrl)));
+    win.subs.push(app.webView.addListener('onUrlChange', ({ url }) => {
+      if (url) win.pageUrl = url;
+    }));
   }
   if (host) {
     // 外部页面的协议消息（原生已只收登记范围内 origin 的主框架）交给宿主层
@@ -275,8 +285,10 @@ export async function openMicroApp(info: MicroAppInfo): Promise<void> {
   win.info = info;
   if (changed) {
     // 内置网页按 name 从缓存读最新配置，重新加载即可；外部页面换地址
-    if (win.info.external) void win.app.webView.load(info.url);
-    else void win.app.webView.reload();
+    if (win.info.external) {
+      win.pageUrl = info.url;
+      void win.app.webView.load(info.url);
+    } else void win.app.webView.reload();
     void win.host?.webView.reload();
   }
   notify();
@@ -438,7 +450,21 @@ export function sendMicroAppMenu(name: string, value: string): void {
   if (win) sendToWindow(win, { type: 'menu', value });
 }
 
-/** 重新加载应用页 */
+/** 外部应用当前所在页面的地址；普通应用为空 */
+export function microAppPageUrl(name: string): string {
+  const win = windows.get(name);
+  return win?.info.external ? win.pageUrl : '';
+}
+
+/** 重新加载当前页：普通应用交给应用页网页换新 iframe，停在当前所在的页；外部应用整页重载（外部页面本来就停在当前页） */
+export function reloadMicroAppPage(name: string): void {
+  const win = windows.get(name);
+  if (!win) return;
+  if (win.info.external) reloadMicroApp(name);
+  else sendToWindow(win, { type: 'reload' });
+}
+
+/** 整页重新加载应用页：普通应用即回到应用首页（回首页），外部应用重载当前页面 */
 export function reloadMicroApp(name: string): void {
   const win = windows.get(name);
   if (!win) return;

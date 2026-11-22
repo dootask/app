@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react-native';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInLeft, FadeInRight } from 'react-native-reanimated';
 
@@ -44,6 +44,12 @@ export interface ActionSheetOptions {
   groups: MenuItem[][];
   /** 固定深色（预览页），不跟随主题 */
   dark?: boolean;
+  /** 菜单项上方的自定义内容（如应用页胶囊的应用条），只在第一层显示；select 同菜单项：先收起，收起后执行 */
+  header?: (select: (action: () => void) => void, colors: Colors) => ReactNode;
+  /** 第一层排成宫格（50 灰底圆角图标块下面写名称，每格 71 宽从左往右排满换行，如应用页胶囊；同网页窄屏 DooDropdown 的 grid），只认图标、danger、disabled */
+  grid?: boolean;
+  /** 宫格上方的小标题（如胶囊写当前应用名称） */
+  gridTitle?: string;
 }
 
 export interface ActionSheetHandle {
@@ -136,6 +142,11 @@ function ActionSheet({ layerKey, store }: { layerKey: number; store: SheetStore 
     control.close();
   };
 
+  const selectHeader = (action: () => void, control: SheetControl) => {
+    pending.current = action;
+    control.close();
+  };
+
   const back = () => {
     setForward(false);
     setPath(path.slice(0, -1));
@@ -160,7 +171,17 @@ function ActionSheet({ layerKey, store }: { layerKey: number; store: SheetStore 
             )}
             <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
               <Animated.View key={path.length} entering={path.length || !forward ? (forward ? FadeInRight : FadeInLeft).duration(200) : undefined}>
-                {groups.flat().map((item) => <Row key={item.key} item={item} colors={colors} onPress={() => select(item, control)} />)}
+                {!parent && options.header?.((action) => selectHeader(action, control), colors)}
+                {options.grid && !parent ? (
+                  <>
+                    {!!options.gridTitle && <Text style={[styles.gridTitle, { color: colors.text3 }]} numberOfLines={1}>{options.gridTitle}</Text>}
+                    <View style={[styles.grid, { paddingTop: options.gridTitle ? spacing.md : spacing.xxl }]}>
+                      {groups.flat().map((item) => <Tile key={item.key} item={item} colors={colors} onPress={() => select(item, control)} />)}
+                    </View>
+                  </>
+                ) : (
+                  groups.flat().map((item) => <Row key={item.key} item={item} colors={colors} onPress={() => select(item, control)} />)
+                )}
               </Animated.View>
             </ScrollView>
             <Pressable
@@ -212,6 +233,22 @@ function Row({ item, colors, onPress }: { item: MenuItem; colors: Colors; onPres
   );
 }
 
+function Tile({ item, colors, onPress }: { item: MenuItem; colors: Colors; onPress: () => void }) {
+  const color = item.disabled ? colors.text4 : item.danger ? colors.danger : colors.text;
+  return (
+    <Pressable disabled={item.disabled} onPress={onPress} style={styles.tile}>
+      {({ pressed: down }) => (
+        <>
+          <View style={[styles.tileIcon, { backgroundColor: down ? colors.fillPressed : colors.fill }]}>
+            {item.icon && <Icon icon={item.icon} color={item.disabled || item.danger ? color : item.iconColor ?? colors.text2} size={24} />}
+          </View>
+          <Text style={[styles.tileLabel, { color }]} numberOfLines={1}>{item.label}</Text>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
 /** 标签淡底：#RRGGBB 加 10% 不透明度（同网页 color-mix 10%），其他写法用灰底 */
 function tint(color: string, colors: Colors): string {
   return /^#[0-9a-f]{6}$/i.test(color) ? `${color}1A` : colors.fill;
@@ -230,5 +267,10 @@ const styles = StyleSheet.create({
   tag: { height: 28, lineHeight: 28, paddingHorizontal: spacing.sm, borderRadius: 4, overflow: 'hidden' },
   dotBox: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 12, height: 12, borderRadius: 6 },
+  gridTitle: { ...typography.caption, paddingHorizontal: 18, paddingTop: spacing.lg },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 27, paddingHorizontal: 7.5, paddingBottom: spacing.xl },
+  tile: { width: 71, alignItems: 'center', gap: 10 },
+  tileIcon: { width: 50, height: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  tileLabel: { fontSize: 11, lineHeight: 14, maxWidth: '100%', paddingHorizontal: 2 },
   cancel: { height: 46, marginHorizontal: spacing.lg, marginTop: spacing.sm, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 });

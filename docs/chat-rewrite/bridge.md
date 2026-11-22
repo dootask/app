@@ -468,6 +468,15 @@
 
 `dialog.openMicroApp` `{config}` 返回 `{leave: false}`：用富文本 `run.app` 的配置打开微应用，叠一层 H5 显示；未安装时以「应用未安装」失败，由原生提示。
 
+## 应用条（microApp.*）
+
+应用页胶囊「···」顶部的应用条，列表规则同网页（网页 `microapp/switcher.ts`：正在运行的在前、再补最近打开的，不含当前应用，最多 20 个）。
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `microApp.switcher` | `{current, running: [{name, title, lastOpenAt}]}` | `[{name, id, key, title, icon, running}]`；`running` 为原生这边打开着的应用（后台的、页面栈里的） |
+| `microApp.open` | `{id, key}` | `true`；网页照常打开应用，经 `openMicroApp` 消息回到原生。正在运行的原生自己切回，不调这个 |
+
 ## 叠层打开网页内容
 
 原生页里打开网页内容时，网页在 park 上的 WebView 里把内容打开，壳在原生页上面推入一层 H5（`/web-layer`），原生页不退出；这一层返回到底时退回原生页。网页端入口 `shellOpenLayer(open, {overlay})`、`shellOpenRoute(route)`。
