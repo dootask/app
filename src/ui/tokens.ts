@@ -7,6 +7,8 @@ import { useAppTheme } from '../bridge/messages/theme';
 const light = {
   bg: '#F2F3F5',
   surface: '#FFFFFF',
+  /** 应用页没配背景色时的底色（与网页 --color-canvas 一致：浅色白、深色比 bg 亮一点） */
+  canvas: '#FFFFFF',
   surface2: '#F7F8FA',
   fill: '#F0F1F3',
   fillPressed: '#E6E7EA',
@@ -50,6 +52,7 @@ export type Colors = typeof light;
 const dark: Colors = {
   bg: '#000000',
   surface: '#1C1C1E',
+  canvas: '#0F0F11',
   surface2: '#2C2C2E',
   fill: '#2C2C2E',
   fillPressed: '#3A3A3C',

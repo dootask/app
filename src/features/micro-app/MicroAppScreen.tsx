@@ -62,7 +62,7 @@ function useAttach(name: string, dismiss: () => void) {
 
 function useBackground(win: MicroAppWindow | undefined, colors: Colors) {
   const { themeName } = useAppTheme();
-  return win?.info.background[themeName === 'dark' ? 'dark' : 'light'] || colors.surface;
+  return win?.info.background[themeName === 'dark' ? 'dark' : 'light'] || colors.canvas;
 }
 
 /**
