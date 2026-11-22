@@ -1,11 +1,12 @@
 import type { LucideIcon } from 'lucide-react-native';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInLeft, FadeInRight } from 'react-native-reanimated';
 
 import { BottomSheet, type SheetControl } from './BottomSheet';
 import { Icon } from './Icon';
+import { MenuDivider } from './List';
 import { t, useTranslations } from './i18n';
 import { pushLayer, removeLayer } from './ModalStack';
 import { colorsFor, pressed, size, spacing, typography, useColors, type Colors } from './tokens';
@@ -40,7 +41,7 @@ export interface MenuItem {
 export interface ActionSheetOptions {
   /** 顶部标题（如「选择状态」），不给时只有拖拽条 */
   title?: string;
-  /** 分组的菜单项（按组排列，组间不画分隔） */
+  /** 分组的菜单项，组间一条细分隔线（宫格模式不分组） */
   groups: MenuItem[][];
   /** 固定深色（预览页），不跟随主题 */
   dark?: boolean;
@@ -180,7 +181,12 @@ function ActionSheet({ layerKey, store }: { layerKey: number; store: SheetStore 
                     </View>
                   </>
                 ) : (
-                  groups.flat().map((item) => <Row key={item.key} item={item} colors={colors} onPress={() => select(item, control)} />)
+                  groups.filter((group) => group.length > 0).map((group, index) => (
+                    <Fragment key={group[0].key}>
+                      {index > 0 && <MenuDivider colors={colors} />}
+                      {group.map((item) => <Row key={item.key} item={item} colors={colors} onPress={() => select(item, control)} />)}
+                    </Fragment>
+                  ))
                 )}
               </Animated.View>
             </ScrollView>

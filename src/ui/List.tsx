@@ -41,11 +41,11 @@ export function ListSection({ title, footer, icons, hint, first, colors, childre
 }
 
 /**
- * 菜单式底部弹窗（操作菜单、翻译的选语言）里组与组之间的底色带：与 ListSection 顶部的带同高同色，上下各留 4（同 ListSection 的内边距）
+ * 菜单式底部弹窗（操作菜单、翻译）里组与组之间的分隔线：细线左右各留 20（与菜单行文字页边距对齐、不碰弹窗边缘），上下各留 6
  * 只放在两组之间，弹窗首尾不放；表单弹窗不用它，行组装进 SheetCard
  */
-export function GroupBand({ colors }: { colors: Colors }) {
-  return <View style={[styles.band, { backgroundColor: colors.bg }]} />;
+export function MenuDivider({ colors }: { colors: Colors }) {
+  return <View style={[styles.menuDivider, { backgroundColor: colors.separator }]} />;
 }
 
 /**
@@ -92,7 +92,7 @@ export function ListRow({ icon, label, detail, value, trailing, chevron, switchV
 const styles = StyleSheet.create({
   section: { borderTopWidth: spacing.sm, paddingVertical: spacing.xs },
   first: { borderTopWidth: 0 },
-  band: { height: spacing.sm, marginVertical: spacing.xs },
+  menuDivider: { height: StyleSheet.hairlineWidth, marginHorizontal: spacing.xl, marginVertical: 6 },
   sectionHint: { marginHorizontal: spacing.page, marginTop: spacing.sm, marginBottom: spacing.xs },
   sectionTitle: { marginHorizontal: spacing.page, marginTop: spacing.sm, marginBottom: spacing.xs, fontSize: 16, lineHeight: 22, fontWeight: '700' },
   sectionFooter: { marginHorizontal: spacing.page, marginTop: spacing.xs, marginBottom: spacing.sm },

@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { BottomSheet, SheetScrollView } from '../../ui/BottomSheet';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../ui/i18n';
-import { GroupBand } from '../../ui/List';
+import { MenuDivider } from '../../ui/List';
 import { spacing, typography, type Colors } from '../../ui/tokens';
 
 export const TRANSLATE_TEXTS = ['翻译', '重新翻译', '隐藏翻译'] as const;
@@ -55,7 +55,7 @@ export function TranslateSheet({ loadLanguages, colors, onPick, onRetranslate, o
             ) : <ActivityIndicator style={styles.loading} color={colors.text3} />}
             {(onRetranslate || onHide) && (
               <>
-                {!(data && data.languages.length === 0) && <GroupBand colors={colors} />}
+                {!(data && data.languages.length === 0) && <MenuDivider colors={colors} />}
                 <View>
                   {onRetranslate && <Row icon={RefreshCw} label={t('重新翻译')} colors={colors} onPress={run(onRetranslate)} />}
                   {onHide && <Row icon={EyeOff} label={t('隐藏翻译')} colors={colors} onPress={run(onHide)} />}
