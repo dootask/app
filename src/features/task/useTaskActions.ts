@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
-import { Archive, ArchiveRestore, Copy, FolderInput, Send, Star, StarOff, Trash2 } from 'lucide-react-native';
+import { Archive, ArchiveRestore, Copy, FolderInput, Forward, Star, Trash2 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 
 import { showActionSheet, type MenuItem } from '../../ui/ActionSheet';
 import { t } from '../../ui/i18n';
+import { useColors } from '../../ui/tokens';
 import { taskApi } from './api';
 import { confirmDialog } from '../../ui/Dialog';
 import { toastFailure } from './confirm';
@@ -27,6 +28,7 @@ export function useTaskActions(
   colorList: TaskColor[],
   statusItems: (taskId: number, menu: StatusMenu) => MenuItem[],
 ) {
+  const colors = useColors();
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<TaskActionSheet | null>(null);
   const id = task?.id ?? 0;
@@ -73,12 +75,16 @@ export function useTaskActions(
         {
           key: 'favorite',
           label: t(favorited ? '取消收藏' : '收藏'),
-          icon: favorited ? StarOff : Star,
+          // 同网页：星标始终实心，收藏后为黄色
+          icon: Star,
+          iconFilled: true,
+          iconSize: 18,
+          iconColor: favorited ? colors.warning : colors.text4,
           onPress: () => {
             taskApi.favorite(id).then(toastMsg, toastError);
           },
         },
-        { key: 'send', label: t('发送'), icon: Send, onPress: () => setSheet('send') },
+        { key: 'send', label: t('发送'), icon: Forward, onPress: () => setSheet('send') },
         { key: 'archive', label: t(archived ? '还原归档' : '归档'), icon: archived ? ArchiveRestore : Archive, onPress: toggleArchive },
         { key: 'move', label: t('移动'), icon: FolderInput, onPress: () => setSheet('move') },
         { key: 'copy', label: t('复制'), icon: Copy, onPress: () => setSheet('copy') },
@@ -107,7 +113,7 @@ export function useTaskActions(
       sheet.update({ groups: groups() });
       toastError(error);
     });
-  }, [id, archived, toggleArchive, remove, colorList, task?.color, statusItems]);
+  }, [id, archived, toggleArchive, remove, colorList, task?.color, statusItems, colors]);
 
   const closeSheet = useCallback(() => setSheet(null), []);
 

@@ -23,6 +23,10 @@ export interface MenuItem {
   icon?: LucideIcon;
   /** 图标颜色，默认次要文字色（danger 时为危险色） */
   iconColor?: string;
+  /** 图标画成实心（如收藏星标） */
+  iconFilled?: boolean;
+  /** 图标尺寸，默认 20；格子固定 20 宽、图标居中，文字起点不变（同网页：细线圆圈放大到 22、实心星标缩到 18，看起来与其他图标一样大） */
+  iconSize?: number;
   /** 左侧色点（颜色），与图标二选一 */
   dot?: string;
   /** 文字画成标签：这个颜色的字压在同色淡底上（工作流状态，同网页） */
@@ -160,7 +164,7 @@ function ActionSheet({ layerKey, store }: { layerKey: number; store: SheetStore 
         return (
           <View style={[styles.body, { maxHeight: screenHeight * MAX_HEIGHT_RATIO }]}>
             {(title !== undefined || parent) && (
-              <View style={styles.header}>
+              <View style={[styles.header, { marginTop: control.top }]}>
                 {parent && (
                   <Pressable onPress={back} hitSlop={8} style={({ pressed: down }) => [styles.back, down && { opacity: pressed.iconOpacity }]}>
                     <Icon icon={ChevronLeft} color={colors.primaryText} size={24} />
@@ -170,7 +174,12 @@ function ActionSheet({ layerKey, store }: { layerKey: number; store: SheetStore 
                 <Text style={[typography.title2, styles.title, { color: colors.text }]} numberOfLines={1}>{title}</Text>
               </View>
             )}
-            <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
+            {/* 没有标题栏时内容从拖拽条下面滚过（顶部空白放进滚动区）；有标题栏时标题栏让出拖拽条那一条 */}
+            <ScrollView
+              style={styles.scroll}
+              contentContainerStyle={title === undefined && !parent && { paddingTop: control.top }}
+              showsVerticalScrollIndicator={false}
+            >
               <Animated.View key={path.length} entering={path.length || !forward ? (forward ? FadeInRight : FadeInLeft).duration(200) : undefined}>
                 {!parent && options.header?.((action) => selectHeader(action, control), colors)}
                 {options.grid && !parent ? (
@@ -219,7 +228,9 @@ function Row({ item, colors, onPress }: { item: MenuItem; colors: Colors; onPres
       style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
     >
       {item.icon ? (
-        <Icon icon={item.icon} color={item.disabled ? colors.text4 : item.danger ? colors.danger : item.iconColor ?? colors.text2} size={20} />
+        <View style={styles.iconBox}>
+          <Icon icon={item.icon} color={item.disabled ? colors.text4 : item.danger ? colors.danger : item.iconColor ?? colors.text2} filled={item.iconFilled} size={item.iconSize ?? 20} />
+        </View>
       ) : item.dot ? (
         <View style={styles.dotBox}><View style={[styles.dot, { backgroundColor: item.dot }]} /></View>
       ) : null}
@@ -271,6 +282,7 @@ const styles = StyleSheet.create({
   label: { flex: 1 },
   tagBox: { flex: 1, alignItems: 'flex-start' },
   tag: { height: 28, lineHeight: 28, paddingHorizontal: spacing.sm, borderRadius: 4, overflow: 'hidden' },
+  iconBox: { width: 20, alignItems: 'center', justifyContent: 'center' },
   dotBox: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 12, height: 12, borderRadius: 6 },
   gridTitle: { ...typography.caption, paddingHorizontal: 18, paddingTop: spacing.lg },

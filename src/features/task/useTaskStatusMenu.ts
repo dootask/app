@@ -58,6 +58,7 @@ export function useTaskStatusMenu(colors: Colors) {
         // 同网页：左侧圆圈（当前状态为勾选圈），状态名画成标签
         icon: item.id === menu.current ? CircleCheck : Circle,
         iconColor: item.id === menu.current ? colors.primary : colors.text4,
+        iconSize: 22,
         tag: flowColor(item.color, item.status, colors),
         onPress: () => {
           if (item.id !== menu.current) setStatus(taskId, { flowItemId: item.id });

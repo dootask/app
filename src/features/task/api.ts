@@ -17,11 +17,16 @@ export interface FlowItem {
   status: string;
 }
 
-/** 工作流状态的颜色：没设颜色时按状态取（结束为品牌色、开始为蓝、其余为橙） */
+/** 工作流状态的颜色（同网页 flowTone）：自定义颜色（#RRGGBB）优先，否则按状态取；状态也不认识时为次要文字色 */
 export function flowColor(color: string, status: string, colors: Colors): string {
-  if (color) return color;
-  if (status === 'end') return colors.primaryText;
-  return status === 'start' ? colors.link : colors.warning;
+  if (/^#[0-9a-f]{6}$/i.test(color)) return color;
+  switch (status) {
+    case 'start': return colors.statusStart;
+    case 'progress': return colors.statusProgress;
+    case 'test': return colors.statusTest;
+    case 'end': return colors.statusEnd;
+    default: return colors.text2;
+  }
 }
 
 export interface Msg {

@@ -23,6 +23,8 @@ const TOP_GAP = 40;
 /** 宽屏（平板）上不铺满：限宽居中贴底 */
 const WIDE_SCREEN = 600;
 const MAX_WIDTH = 540;
+/** 没有顶栏时拖拽条那一条的高度：上 8 + 拖拽条 5 + 下 12 */
+const GRABBER_AREA = spacing.sm + 5 + spacing.md;
 
 /**
  * 开着（没在关闭）的弹窗数。换一个弹窗是卸掉这个、挂上那个：挂上时还有开着的弹窗（又不是叠上去的），说明是接替，
@@ -40,6 +42,8 @@ export interface SheetControl {
   dismiss: () => void;
   /** 列表弹窗（list）里列表要留出的底部空白：加到 contentContainerStyle 的 paddingBottom，让内容能滚过底部安全区 */
   bottom: number;
+  /** 没有顶栏时拖拽条浮在内容上，内容顶部要留出的空白（滚动区加到 contentContainerStyle 的 paddingTop，内容就能滚到拖拽条下面）；有顶栏时为 0 */
+  top: number;
 }
 
 /** 列表弹窗（list）的底部空白，给 SheetScrollView 用；不是列表弹窗为 0 */
@@ -63,7 +67,8 @@ export function SheetScrollView({ style, contentContainerStyle, children, ...pro
  * 顶栏：有确认操作（right）时左上「取消」（cancelText 可换）、右上确认；只是查看或选一下就关的弹窗右上角为圆形 ×
  * 盖在页面之上的浮层（不是新页面），由使用方按条件渲染；键盘弹出时整体抬到键盘上方
  * children 可以是函数，拿到 close 在操作完成后关闭
- * 不给 title 时没有顶栏，只留拖拽条（内容自己排，如半屏快速添加）
+ * 不给 title 时没有顶栏，只留拖拽条：拖拽条那一条浮在内容上（透明底），内容自己用 control.top 留出顶部空白，
+ *   滚动时内容从拖拽条下面穿过、到弹窗顶边才被切掉；拖拽条那一条仍可下拉关闭
  * 宽屏（≥600，平板）限宽 540 居中贴底
  * beforeClose：用户要关（点遮罩、下拉、返回键、取消）时先问，resolve 才关；close 控制不经过它
  * overlay：叠在本弹窗上的下一层弹窗（选人、选位置等），本弹窗原样留在下面，关掉上层回到本弹窗；按条件给，没有时为 false / null
@@ -185,7 +190,8 @@ export function BottomSheet({ title, left, cancelText, right, onClose, beforeClo
     // 列表弹窗的安全区由内容垫（control.bottom），键盘弹起时这里只补键盘高出安全区的部分，离键盘的距离与固定内容的弹窗一致
     paddingBottom: list ? Math.max(0, -keyboard.height.get() - insets.bottom) : Math.max(insets.bottom, -keyboard.height.get()) + spacing.sm,
   }));
-  const control = { close, dismiss: requestClose, bottom: insets.bottom + spacing.sm };
+  const floating = title === undefined;
+  const control = { close, dismiss: requestClose, bottom: insets.bottom + spacing.sm, top: floating ? GRABBER_AREA : 0 };
 
   const maxHeight = screenHeight - insets.top - TOP_GAP;
   const sideInset = screenWidth >= WIDE_SCREEN ? (screenWidth - MAX_WIDTH) / 2 : 0;
@@ -199,9 +205,12 @@ export function BottomSheet({ title, left, cancelText, right, onClose, beforeClo
         onLayout={(event) => onLayout(event.nativeEvent.layout.height)}
       >
         <GestureDetector gesture={pan}>
-          <View collapsable={false}>
-            <View style={[styles.grabber, { backgroundColor: colors.text4 }, title === undefined && styles.grabberOnly]} />
-            {title !== undefined && (
+          <View
+            collapsable={false}
+            style={floating && styles.floating}
+          >
+            <View style={[styles.grabber, { backgroundColor: colors.text4 }]} />
+            {!floating && (
               <View style={styles.bar}>
                 <View style={styles.side}>
                   {(typeof left === 'function' ? left(control) : left) ?? (!!right && (
@@ -249,8 +258,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   grabber: { alignSelf: 'center', width: 36, height: 5, borderRadius: 2.5, marginTop: spacing.sm },
-  // 没有顶栏时拖拽条下面留出可拖的空白
-  grabberOnly: { marginBottom: spacing.md },
+  // 没有顶栏时拖拽条那一条浮在内容上（盖在内容之上，仍接下拉手势）
+  floating: { position: 'absolute', top: 0, left: 0, right: 0, height: GRABBER_AREA, zIndex: 1 },
   // 标题与内容之间留出空白，不贴着
   bar: { flexDirection: 'row', alignItems: 'center', height: 48, paddingHorizontal: spacing.page, marginBottom: spacing.sm },
   side: { flex: 1, flexDirection: 'row', alignItems: 'center' },
