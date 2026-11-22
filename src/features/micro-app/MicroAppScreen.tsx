@@ -2,7 +2,7 @@ import { Stack, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useEffectEvent } from 'react';
 import { ActivityIndicator, BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import { runOnJS } from 'react-native-reanimated';
+import { runOnJS, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SharedWebViewHost as Host } from '../../../modules/shared-webview';
@@ -27,7 +27,7 @@ import { useMicroApps } from './useMicroApps';
 
 /** 外部应用宿主层只有轻提示时占顶部的高度 */
 const TOAST_HEIGHT = 120;
-/** iOS 自己接的左边缘：宽度、右滑多远算一次原生返回 */
+/** iOS 自己接的左边缘：宽度、右滑多远识别为侧滑（松手时仍超过它才算一次原生返回） */
 const EDGE_WIDTH = 20;
 const EDGE_DISTANCE = 30;
 
@@ -114,15 +114,21 @@ export function MicroAppPage({ name }: { name: string }) {
   );
 }
 
-/** iOS 左边缘右滑：系统侧滑关掉时接住，触发一次原生返回（竖着滑的放过） */
+/** iOS 左边缘右滑：系统侧滑关掉时接住，松手时触发一次原生返回；滑回去、被系统取消的不触发（竖着滑的放过） */
 function EdgeSwipe({ name }: { name: string }) {
   const fire = useCallback(() => nativeBackMicroApp(name), [name]);
+  // iOS 识别出手势时会把 translationX 清零，右滑距离要自己从按下的位置算
+  const startX = useSharedValue(0);
   const pan = usePanGesture({
     activeOffsetX: EDGE_DISTANCE,
     failOffsetY: [-EDGE_DISTANCE, EDGE_DISTANCE],
-    onActivate: () => {
+    onBegin: (event) => {
       'worklet';
-      runOnJS(fire)();
+      startX.set(event.absoluteX);
+    },
+    onDeactivate: (event) => {
+      'worklet';
+      if (!event.canceled && event.absoluteX - startX.get() > EDGE_DISTANCE) runOnJS(fire)();
     },
   });
   return (
