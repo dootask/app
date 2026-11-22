@@ -55,7 +55,7 @@ export type ComposeCard = 'vote' | 'wordChain';
 type Sheet = { kind: 'meeting'; join?: { id: number; name: string } | 'byId' } | { kind: 'todos' } | { kind: 'setTodo'; id: number } | { kind: 'todo'; id: number; counts: [number, number] } | { kind: 'read'; id: number; counts: number[] } | { kind: 'reaction'; id: number; symbol: string; count: number } | { kind: 'translate'; id: number } | { kind: 'text'; text: string } | { kind: 'forward'; ids: number[]; merge: boolean } | { kind: 'newTask' };
 
 const TEXTS = [
-  '禁言发言', '此账号已停用', '是否拨打电话给 (*)？', '拨打电话', '取消',
+  '是否拨打电话给 (*)？', '拨打电话', '取消',
   ...PARTS_TEXTS, ...BARS_TEXTS, ...ROW_TEXTS, ...COMPOSER_TEXTS, ...DIALOG_AI_TEXTS, ...FILE_ACTION_TEXTS, ...TODO_SET_TEXTS, ...TODO_DETAIL_TEXTS, ...MEETING_SHEET_TEXTS, ...TRANSLATE_TEXTS, ...TEXT_READER_TEXTS, ...FORWARD_TEXTS, ...SELECTION_TEXTS, '多选', '转发', '合并转发', '确认转发',
   '群成员 ((*)人)', '加载失败', '暂无消息', '修改备注', '回复', '回复消息', '编辑', '复制', '复制频道ID', '复制成功', '打开失败', '操作失败', '定位失败', '转文字', '翻译', '隐藏翻译', '标注', '取消标注', '(*) 标注了这条消息', '标注人员不存在',
   '收藏', '取消收藏', '撤回', '确定撤回此信息吗？', '取消', '确定', '在线预览', '置顶', '取消置顶', '设待办', '待办详情', '取消待办', '你确定取消待办吗？', '新任务', '重新发送', '删除', '消息没有发出，可以重新发送或删除', '完整对话',
@@ -789,7 +789,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt, compose }: { d
                 {/* 多选时只藏不卸，输入框里没发的内容还在 */}
                 <View style={selected ? { display: 'none' } : undefined}>
                   {dialog?.inputBlock
-                    ? <InputBlockBar text={t(dialog.inputBlock === 'mute' ? '禁言发言' : '此账号已停用')} colors={colors} styles={styles} />
+                    ? <InputBlockBar text={dialog.inputBlock} colors={colors} styles={styles} />
                     : (
                       <>
                         {!thread && !quoting && !!dialog?.quicks.length && <QuickBar quicks={dialog.quicks} colors={colors} onPress={pressQuick} />}

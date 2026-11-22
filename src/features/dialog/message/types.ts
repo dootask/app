@@ -246,8 +246,8 @@ export interface WebDialog {
   ai: WebDialogAi | null;
   /** 输入区可用 AI 生成消息 */
   aiCompose: boolean;
-  /** 不能发言的原因：被禁言、对方账号已停用 */
-  inputBlock: 'mute' | 'disabled' | null;
+  /** 不能发言时代替输入栏的提示（已是译文），空为可以发言 */
+  inputBlock: string;
   /** 键盘回车发送，否则换行 */
   enterSend: boolean;
   /** 输入 / 时可用的机器人命令：机器人管理员会话（多出列表、新建）、自己创建的机器人单聊 */

@@ -422,7 +422,7 @@ export function ScrollToBottom({ info, colors, styles }: { info: ScrollToBottomI
 export function InputBlockBar({ text, colors, styles }: { text: string; colors: Colors; styles: ChatStyles }) {
   return (
     <View style={[styles.composer, styles.inputBlock]}>
-      <Text style={[typography.subhead, { color: colors.text3 }]}>{text}</Text>
+      <Text style={[typography.subhead, styles.inputBlockText, { color: colors.text3 }]}>{text}</Text>
     </View>
   );
 }
@@ -647,7 +647,8 @@ export function createChatStyles(c: Colors) {
     /** 输入区整体（快捷胶囊、输入栏或多选操作栏）：只在最上方有一条分割线 */
     composerArea: { backgroundColor: c.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator },
     composer: { backgroundColor: c.surface },
-    inputBlock: { minHeight: size.touch + COMPOSER_PADDING_Y * 2, alignItems: 'center', justifyContent: 'center' },
+    inputBlock: { minHeight: size.touch + COMPOSER_PADDING_Y * 2, paddingHorizontal: spacing.lg, alignItems: 'center', justifyContent: 'center' },
+    inputBlockText: { textAlign: 'center' },
     composerRow: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: spacing.sm, paddingVertical: COMPOSER_PADDING_Y },
     /** 表情与右侧的更多 / 发送之间多留 2 */
     emojiButton: { marginRight: 2 },

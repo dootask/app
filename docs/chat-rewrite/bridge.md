@@ -150,7 +150,7 @@
 - `Dialog`：`{id, name, type: 'user' | 'group', groupType, avatar, people}`
   - `avatar`：群头像，单聊为对方头像（以用户缓存为准）
   - `canCall`：单聊真人（非机器人、非自己）显示电话按钮；`peerId`：单聊对方 userid，群聊为 0；`mentionIds`：@我 的消息 id
-  - `inputBlock`：不能发言的原因，`'mute'` 全员禁言（管理员不受限）、`'disabled'` 会话已停用，`null` 可发言；输入栏换成提示条
+  - `inputBlock`：不能发言时代替输入栏的提示（已是译文，原生原样显示），`''` 为可发言；与网页会话窗口同一套规则，依次为 AI 员工只读、全员禁言（管理员不受限）、账号已停用
   - `enterSend`：键盘回车发送（网页设置项），否则换行
   - `botCommands`：行首输入 `/` 时可用的机器人命令，`'manager'` 机器人管理员会话（多出「我的机器人」「新建机器人」）、`'own'` 自己创建的机器人单聊、`null` 没有
   - `top`：置顶消息 `{id, userid, text, byUserid}` 或 `null`（`byUserid` 为置顶人）
