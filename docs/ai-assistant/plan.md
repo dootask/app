@@ -6,8 +6,9 @@
 ## 架构
 
 - **状态在网页**：沿用网页的 `useAiAgent` store（会话、消息、事件流订阅、Socket 对账、历史），新增 `shared-webview/assistant.ts` 做桥接；原生只渲染与发起操作，不自己调接口
-- **消息体复用会话的 AI 时间线**：parts → 原生块（过程组、确认、计划、正文、卡片）同 `dialog-ai.ts` 的 `timeline` / `hydrateCard`，原生用 `AiBodyView` 渲染；卡片动作带 `message_id`（会话里是 `dialog_msg_id`）
-- **入口**：网页 `ai.open`（浮动按钮、搜索里「继续问」、微应用 `openAIAssistantGlobal`）在 App 竖屏时经 `shellOpenNative('aiAssistant', {conversationId?})` 打开原生页，横屏 / 不在壳里仍走网页浮窗
+- **对话就是和 AI 助手的私聊**（AI 员工第 2 期起）：一个历史会话 = 私聊里的一个分段，消息、未读、推送与私聊共用；模型按私聊记住（`assistant.selectModel`），send / regenerate 不再带模型
+- **消息体复用会话的 AI 时间线**：parts → 原生块（过程组、确认、计划、正文、卡片）同 `dialog-ai.ts` 的 `timeline` / `hydrateCard`，原生用 `AiBodyView` 渲染；卡片动作带 `dialog_msg_id`
+- **入口**：网页 `ai.open`（浮动按钮、搜索里「继续问」、微应用 `openAIAssistantGlobal`）在 App 竖屏时经 `shellOpenNative('aiAssistant', {sessionId?})` 打开原生页，横屏 / 不在壳里仍走网页浮窗
 - 生成类弹窗（`ai.assistant`：新建项目、汇报整理等，应用回网页表单）保持网页，不在本期
 - 推送：store 变化合并 100ms 推一次 `assistant.update`（原生页盖着时 WebView 不绘制，不能按帧）
 
@@ -23,7 +24,7 @@
 | # | 功能 | 状态 | 说明 |
 |---|------|------|------|
 | A1 | 原生页：标题「AI 助手」，右上角历史、新会话 | 🟡 | 新会话只在有消息且不在生成时可点 |
-| A2 | 打开即进入 2 小时内的当前会话（`assistant/conversation/open`），带 conversationId 时打开该历史会话 | 🟡 | 加载中显示骨架 |
+| A2 | 打开即进入和 AI 助手私聊里 2 小时内的当前分段（`assistant/chat/open`），带 sessionId 时打开该历史分段 | 🟡 | 加载中显示骨架 |
 | A3 | 消息列表倒序，往上翻加载更早的消息 | 🟡 | |
 | A4 | 欢迎页：图标、「欢迎使用 AI 助手」、按场景随机的建议（按文字宽度的胶囊，换行居中），点建议填入输入框不弹键盘；整体在可用区域垂直居中，弹出键盘时跟着重新居中，放不下就从上往下排可滚动 | ✅ | 场景取打开时的页面 |
 | A5 | 输入区：浮起白卡片（阴影），上方一排胶囊（模型、页面上下文），左「+」（拍摄 / 相册），右 32px 发送 / 停止；有消息时上沿渐隐代替分隔线；键盘跟随 | ✅ | 与 AI 生成弹窗共用 `AiComposer`（弹窗为 inset 样式：灰底无阴影、胶囊描边，首轮前不渐隐） |

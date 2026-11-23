@@ -11,7 +11,7 @@ import { type Colors, radius, spacing, typography } from '../../ui/tokens';
 import type { AssistantApi, AssistantHistoryItem } from './assistantApi';
 
 export const ASSISTANT_HISTORY_TEXTS = [
-  '历史会话', '当前', '暂无历史会话', '加载失败', '重试', '删除', '确认删除', '清空历史记录', '确定要清空所有历史会话吗？', '操作失败',
+  '历史会话', '当前', '暂无历史会话', '加载失败', '重试', '删除', '确认删除', '清空历史记录', '确定要清空所有历史会话吗？和 AI 助手私聊里的这些消息也会一起删除。', '操作失败',
 ] as const;
 
 function failed(error: unknown) {
@@ -19,7 +19,7 @@ function failed(error: unknown) {
 }
 
 /**
- * AI 助手的历史会话（最近 50 个，同网页）：点一项切换过去，长按删除；列表底部「清空历史记录」（二次确认）
+ * AI 助手的历史会话（和 AI 助手私聊里最近 50 个分段，同网页）：有未读的标红点；点一项切换过去，长按删除（连私聊里的消息）；列表底部「清空历史记录」（二次确认）
  */
 export function AssistantHistorySheet({ api, colors, onClose }: { api: AssistantApi; colors: Colors; onClose: () => void }) {
   const [list, setList] = useState<AssistantHistoryItem[] | null>(null);
@@ -55,7 +55,7 @@ export function AssistantHistorySheet({ api, colors, onClose }: { api: Assistant
   };
 
   const clear = (close: () => void) => {
-    confirmDialog({ title: t('清空历史记录'), message: t('确定要清空所有历史会话吗？'), okText: t('确认删除'), okStyle: 'destructive' }).then(() => {
+    confirmDialog({ title: t('清空历史记录'), message: t('确定要清空所有历史会话吗？和 AI 助手私聊里的这些消息也会一起删除。'), okText: t('确认删除'), okStyle: 'destructive' }).then(() => {
       api.clear().then(close, failed);
     }, () => {});
   };
@@ -103,6 +103,7 @@ export function AssistantHistorySheet({ api, colors, onClose }: { api: Assistant
                 <Text style={[typography.callout, { color: colors.text }]} numberOfLines={1}>{item.title}</Text>
                 <Text style={[typography.caption, { color: colors.text3 }]}>{item.time}</Text>
               </View>
+              {item.unread > 0 && !item.current && <View style={[styles.unread, { backgroundColor: colors.danger }]} />}
               {opening === item.id && <ActivityIndicator size="small" color={colors.text3} />}
               {item.current && (
                 <View style={[styles.current, { backgroundColor: colors.primarySoft }]}>
@@ -123,6 +124,7 @@ const styles = StyleSheet.create({
   center: { textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, borderRadius: radius.card, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   rowText: { flex: 1, gap: 2 },
+  unread: { width: 8, height: 8, borderRadius: 4 },
   current: { borderRadius: radius.pill, paddingHorizontal: spacing.sm, paddingVertical: 2 },
   clear: { alignItems: 'center', borderRadius: radius.card, paddingVertical: spacing.md, marginTop: spacing.sm },
 });

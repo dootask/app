@@ -31,7 +31,8 @@ export interface AssistantTurn {
 }
 
 export interface AssistantState {
-  conversationId: number;
+  /** 当前分段（和 AI 助手私聊里的分段），新会话还没发问时为 0 */
+  sessionId: number;
   /** 正在打开会话（显示骨架） */
   loading: boolean;
   hasMore: boolean;
@@ -63,12 +64,14 @@ export interface AssistantHistoryItem {
   id: number;
   title: string;
   time: string;
+  /** 未读的回复数 */
+  unread: number;
   current: boolean;
 }
 
-/** 打开时的目标：要打开的历史会话；从原生会话页、任务页打开时带当前会话 / 任务，从二级网页页面打开时带它的当前地址（页面标签与欢迎页建议按它） */
+/** 打开时的目标：要打开的历史分段；从原生会话页、任务页打开时带当前会话 / 任务，从二级网页页面打开时带它的当前地址（页面标签与欢迎页建议按它） */
 export interface AssistantTarget {
-  conversationId?: number;
+  sessionId?: number;
   dialogId?: number;
   taskId?: number;
   url?: string;
@@ -87,11 +90,13 @@ export function assistantApi(session: string) {
   return {
     open: (target: AssistantTarget) => shellRequest<AssistantOpened>('assistant.open', { session, ...target }),
     close: () => shellRequest('assistant.close', { session }),
+    /** 模型就是和 AI 助手私聊的模型：切换即保存，发送时服务端按保存的模型回复 */
     models: () => shellRequest<AiModels>('assistant.models', { session }),
+    selectModel: (model: string) => shellRequest('assistant.selectModel', { session, model }),
     /** context：带上打开时的页面信息 */
-    send: (params: { text: string; images: string[]; model: string; context: boolean }) => shellRequest('assistant.send', { session, ...params }),
+    send: (params: { text: string; images: string[]; context: boolean }) => shellRequest('assistant.send', { session, ...params }),
     /** 重新生成最后一轮；text 有值时为改了问题 */
-    regenerate: (messageId: number, model: string, text?: string) => shellRequest('assistant.regenerate', { session, messageId, model, text }),
+    regenerate: (messageId: number, text?: string) => shellRequest('assistant.regenerate', { session, messageId, text }),
     stop: () => shellRequest('assistant.stop', { session }),
     resume: (messageId: number, confirmId: string, approved: boolean) => shellRequest('assistant.resume', { session, messageId, confirmId, approved }),
     cardAction: (messageId: number, cardId: string, action: string) => shellRequest('assistant.cardAction', { session, messageId, cardId, action }),
@@ -103,8 +108,9 @@ export function assistantApi(session: string) {
     loadMore: () => shellRequest('assistant.loadMore', { session }),
     newSession: () => shellRequest('assistant.newSession', { session }),
     history: () => shellRequest<AssistantHistoryItem[]>('assistant.history', { session }),
-    load: (conversationId: number) => shellRequest('assistant.load', { session, conversationId }),
-    remove: (conversationId: number) => shellRequest('assistant.delete', { session, conversationId }),
+    load: (sessionId: number) => shellRequest('assistant.load', { session, sessionId }),
+    /** 删除分段会连私聊里的消息一起删 */
+    remove: (sessionId: number) => shellRequest('assistant.delete', { session, sessionId }),
     clear: () => shellRequest('assistant.delete', { session, all: true }),
     onUpdate: (listener: (update: AssistantUpdate) => void) => onShellEvent<AssistantUpdate & { session: string }>('assistant.update', (event) => {
       if (event.session === session) listener(event);

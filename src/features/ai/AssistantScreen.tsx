@@ -68,13 +68,13 @@ function bodyImages(body: AiBody): string[] {
 
 /**
  * AI 助手（整页，同网页全局 AI 助手的对话，方案见 docs/ai-assistant/plan.md）：状态都在网页的 useAiAgent，这里渲染与发起操作
- * - 打开即进入 2 小时内的当前会话，带 conversationId 时打开那个历史会话；从会话页、任务页的浮动按钮打开时带当前会话 / 任务，从二级网页页面打开时带它的地址
+ * - 对话就是和 AI 助手私聊里的分段：打开即进入 2 小时内的当前分段，带 sessionId 时打开那个历史分段；从会话页、任务页的浮动按钮打开时带当前会话 / 任务，从二级网页页面打开时带它的地址
  * - 右上角历史、新会话；没有消息时是欢迎页，点建议只填入输入框（不弹键盘）
  * - 倒序列表（新的在下），往上翻加载更早的；回复同会话里的 AI 回复（过程、确认、计划、卡片、正文）
  * - 回复下方模型、时间、复制、有帮助 / 没帮助、最后一轮重新生成；长按问题复制，最后一轮可编辑后重新生成
  * - 输入框上方是模型与打开时所在页面的标签（发送时附带，可移除）
  */
-export function AssistantScreen({ conversationId, dialogId, taskId, url }: AssistantTarget) {
+export function AssistantScreen({ sessionId, dialogId, taskId, url }: AssistantTarget) {
   useTranslations(TEXTS);
   useCoverTopLayer();
   const colors = useColors();
@@ -85,7 +85,7 @@ export function AssistantScreen({ conversationId, dialogId, taskId, url }: Assis
   const [opened, setOpened] = useState<Opened | null>(null);
   const [keys, setKeys] = useState<string[]>([]);
   const [turnMap, setTurnMap] = useState<Record<string, AssistantTurn>>({});
-  const [state, setState] = useState({ conversationId: 0, loading: true, hasMore: false, loadingMore: false, busy: false });
+  const [state, setState] = useState({ sessionId: 0, loading: true, hasMore: false, loadingMore: false, busy: false });
   const [models, setModels] = useState<AiModels | null>(null);
   const [model, setModel] = useState('');
   const [text, setText] = useState('');
@@ -96,7 +96,7 @@ export function AssistantScreen({ conversationId, dialogId, taskId, url }: Assis
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const listRef = useRef<FlatList<AssistantTurn>>(null);
 
-  const apply = useCallback(({ keys: next, upsert, conversationId: id, loading, hasMore, loadingMore, busy }: AssistantUpdate) => {
+  const apply = useCallback(({ keys: next, upsert, sessionId: id, loading, hasMore, loadingMore, busy }: AssistantUpdate) => {
     setKeys(next);
     setTurnMap((current) => {
       const map: Record<string, AssistantTurn> = {};
@@ -104,12 +104,12 @@ export function AssistantScreen({ conversationId, dialogId, taskId, url }: Assis
       for (const turn of upsert) map[turn.key] = turn;
       return map;
     });
-    setState({ conversationId: id, loading, hasMore, loadingMore, busy });
+    setState({ sessionId: id, loading, hasMore, loadingMore, busy });
   }, []);
 
   useEffect(() => {
     const off = api.onUpdate(apply);
-    api.open({ conversationId, dialogId, taskId, url }).then((res) => {
+    api.open({ sessionId, dialogId, taskId, url }).then((res) => {
       setOpened({ language: res.language, context: res.context, prompts: res.prompts });
       apply(res);
     }, (error: unknown) => {
@@ -118,13 +118,13 @@ export function AssistantScreen({ conversationId, dialogId, taskId, url }: Assis
     });
     api.models().then((res) => {
       setModels(res);
-      setModel((value) => value || res.current);
+      setModel(res.current);
     }).catch(() => setModels({ groups: [], current: '' })); // 取不到时当作没有模型，撤掉占位
     return () => {
       off();
       api.close().catch(() => {});
     };
-  }, [api, apply, conversationId, dialogId, taskId, url]);
+  }, [api, apply, sessionId, dialogId, taskId, url]);
 
   const turns = useMemo(() => keys.flatMap((key) => (turnMap[key] ? [turnMap[key]] : [])), [keys, turnMap]);
   const reversed = useMemo(() => [...turns].reverse(), [turns]);
@@ -162,12 +162,21 @@ export function AssistantScreen({ conversationId, dialogId, taskId, url }: Assis
   }), [onPressRun, turns, opened?.language]);
 
   const hasInput = !!text.trim() || (!editing && attach.attachments.length > 0);
-  const canSend = hasInput && !!model && !busy && !state.loading && !attach.uploading;
+  const canSend = hasInput && !busy && !state.loading && !attach.uploading;
 
   const regenerate = useCallback((messageId: number, edited?: string) => {
-    if (!model) return;
-    api.regenerate(messageId, model, edited).catch(failed);
-  }, [api, model]);
+    api.regenerate(messageId, edited).catch(failed);
+  }, [api]);
+
+  /** 换模型：先显示新选择，保存失败时改回 */
+  const selectModel = (id: string) => {
+    const prev = model;
+    setModel(id);
+    api.selectModel(id).catch((error: unknown) => {
+      setModel((current) => (current === id ? prev : current));
+      failed(error);
+    });
+  };
 
   const send = () => {
     if (!canSend) return;
@@ -182,7 +191,7 @@ export function AssistantScreen({ conversationId, dialogId, taskId, url }: Assis
     }
     const images = attach.attachments.map((item) => item.path!);
     attach.clear();
-    api.send({ text: value, images, model, context: withContext && !!opened?.context }).catch((error: unknown) => {
+    api.send({ text: value, images, context: withContext && !!opened?.context }).catch((error: unknown) => {
       failed(error);
       setText((current) => current || value);
     });
@@ -308,7 +317,7 @@ export function AssistantScreen({ conversationId, dialogId, taskId, url }: Assis
           attachments={attach}
           models={models}
           model={model}
-          onModel={setModel}
+          onModel={selectModel}
           running={busy}
           canSend={canSend}
           onSend={send}
