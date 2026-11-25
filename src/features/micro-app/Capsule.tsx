@@ -9,6 +9,7 @@ import { t } from '../../ui/i18n';
 import { pressed, type Colors } from '../../ui/tokens';
 import { AppStrip, loadStripApps } from './AppStrip';
 import {
+  CAPSULE_SIZE,
   getMicroAppWindow,
   leaveMicroApp,
   microAppPageUrl,
@@ -18,14 +19,11 @@ import {
   sendMicroAppMenu,
 } from './registry';
 
-// 后台满了的提示在 registry 里、「最近应用」在 AppStrip 里，顺带取译文
+// 「最近应用」在 AppStrip 里，顺带取译文
 export const CAPSULE_TEXTS = [
-  '更多', '关闭', '最近应用', '回首页', '重新加载', '浏览器打开', '复制链接', '复制成功', '关闭应用', '已打开的应用已满，请先关闭不用的应用',
+  '更多', '离开', '最近应用', '回首页', '重新加载', '浏览器打开', '复制链接', '复制成功', '关闭应用',
 ] as const;
 
-/** 和网页 SDK getCapsuleRect 报的一致（网页 microapp/host.ts 的 CAPSULE_SIZE、capsuleLayout 移动端）：标题栏 44，胶囊离上 7、右 12，沉浸式同位置 */
-export const CAPSULE_SIZE = { width: 85, height: 30 };
-export const CAPSULE_LAYOUT = { titleBar: 44, top: 7, right: 12 };
 const ICON_SIZE = 20;
 
 /** 应用条要等网页回列表，等的时候再点不重复打开 */
@@ -89,7 +87,7 @@ function CloseIcon({ color }: { color: string }) {
 /**
  * 应用页右上角的胶囊，样子同网页的胶囊（microapp/MicroAppSurface.vue）：
  * 「···」面板（同网页窄屏胶囊）：顶部应用条（切到别的应用，见 AppStrip），下面宫格（上方小标题为应用名称）：回首页（普通应用）、重新加载当前页、
- * 应用菜单、浏览器打开 / 复制链接（外部应用，当前所在的页）、关闭应用（先问应用）；「×」离开转到后台并让网页休眠，不问应用
+ * 应用菜单、浏览器打开 / 复制链接（外部应用，当前所在的页）、关闭应用（先问应用）；「×」离开（转到后台、网页休眠），不问应用
  */
 export function Capsule({ name, colors, style }: { name: string; colors: Colors; style?: StyleProp<ViewStyle> }) {
   return (
@@ -98,7 +96,7 @@ export function Capsule({ name, colors, style }: { name: string; colors: Colors;
         {({ pressed: down }) => <View style={{ opacity: down ? pressed.iconOpacity : 1 }}><MoreIcon color={colors.text} /></View>}
       </Pressable>
       <View style={[styles.divider, { backgroundColor: colors.separator }]} />
-      <Pressable style={styles.half} hitSlop={{ top: 8, bottom: 8, right: 8 }} accessibilityLabel={t('关闭')} onPress={() => void leaveMicroApp(name, true)}>
+      <Pressable style={styles.half} hitSlop={{ top: 8, bottom: 8, right: 8 }} accessibilityLabel={t('离开')} onPress={() => leaveMicroApp(name)}>
         {({ pressed: down }) => <View style={{ opacity: down ? pressed.iconOpacity : 1 }}><CloseIcon color={colors.text} /></View>}
       </Pressable>
     </View>

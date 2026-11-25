@@ -4,19 +4,19 @@ import type { EdgeInsets } from 'react-native-safe-area-context';
 import { getSharedWebView, MAIN_WEBVIEW_ID, PARK_HOST_ID, type SharedWebView } from '../../../modules/shared-webview';
 import { userAgentSuffix } from '../../bridge/BridgeWebView';
 import { SAFE_AREA_KEY } from '../../bridge/modules/eeui/device';
-import { showToast } from '../../bridge/modules/eeui/ToastHost';
 import { connectSharedBridge, type SharedBridgeConnection } from '../../bridge/sharedBridge';
 import { bridgeStore } from '../../bridge/store';
 import { MAIN_WEB_URL } from '../../config';
-import { t } from '../../ui/i18n';
 
 /**
  * 应用窗口（docs/microapp-window/plan.md）：每个打开的应用一个独立 WebView，挂在整页的 /micro-app 上
  * - 普通应用：WebView 加载内置网页 #/single/apps/:name，接 eeui 桥，网页经 SharedWebView 通道和这里说话
  * - 外部应用：WebView 直接加载外部地址（登记了 SDK 的开 __dootaskHost 通道），上面叠宿主 WebView（#/single/apps-inject/:name）跑协议会话
- * - 离开（原生返回、胶囊「×」）：页面出栈，WebView 停 park 继续跑，转到后台（最多 MAX_BACKGROUND 个，没有悬浮球，
- *   从应用中心等入口再打开时恢复）；胶囊「×」另让网页休眠
- * - 关闭（胶囊菜单「关闭应用」问过应用、应用自己 close()、后台满了挤掉）：页面出栈后销毁 WebView
+ * - 返回（导航栏返回、Android 返回键、iOS 侧滑）：应用登记了 onNativeBack 时发给网页，否则离开
+ * - 离开（返回、胶囊「×」、系统把页面栈换掉）：页面出栈，WebView 停 park、网页休眠，转到后台（没有悬浮球，
+ *   从应用中心等入口再打开时恢复）；不问应用，一定走得了
+ * - 关闭（胶囊菜单「关闭应用」问过应用、应用自己 close()）：页面出栈后销毁 WebView
+ * - 后台最多 MAX_BACKGROUND 个：离开后超出时从最早的开始问（不弹确认），拦住的留下
  * 打开的应用是应用级状态，不属于某个页面
  */
 
@@ -32,7 +32,19 @@ export interface MicroAppInfo {
   sdk: boolean;
   origins: string[];
   immersive: boolean;
+  /** 沉浸式胶囊一出现的位置（menu_items 的 capsule.position.mobile，top 从安全区下沿算），缺的一边用默认值 */
+  capsule?: { top?: number; right?: number };
   background: { light: string; dark: string };
+}
+
+/** 和网页 SDK getCapsuleRect 报的一致（网页 microapp/host.ts 的 CAPSULE_SIZE、capsuleLayout 移动端）：标题栏 44，胶囊离上 7、右 12，沉浸式默认同位置 */
+export const CAPSULE_SIZE = { width: 85, height: 30 };
+export const CAPSULE_LAYOUT = { titleBar: 44, top: 7, right: 12 };
+
+/** 沉浸式胶囊离安全区下沿、右边的距离 */
+export interface CapsuleOffset {
+  top: number;
+  right: number;
 }
 
 export interface CapsuleMenu {
@@ -45,8 +57,12 @@ export interface MicroAppWindow {
   info: MicroAppInfo;
   /** 应用自己的胶囊菜单 */
   menus: CapsuleMenu[];
+  /** 沉浸式胶囊的位置：先用配置的，网页起来后按网页算的（应用 setCapsulePosition 会改） */
+  capsule: CapsuleOffset;
   /** 原生返回交给网页（应用登记了 onNativeBack，或网页里开着弹层）；iOS 这时关掉系统侧滑 */
   nativeBack: boolean;
+  /** 交给网页时，iOS 侧滑画返回指示器 */
+  indicator: boolean;
   /** 外部应用宿主层的显示方式 */
   overlay: OverlayMode;
   /** 离开后在后台（WebView 停 park） */
@@ -70,8 +86,6 @@ interface WindowState extends MicroAppWindow {
   shown: boolean;
   /** 页面出栈后关闭（否则转到后台） */
   closing: boolean;
-  /** 正在离开（等挤掉后台最早的），连点不重复 */
-  leaving: boolean;
   /** 网页休眠中 */
   hibernated: boolean;
   /** 页面登记的退出方法 */
@@ -122,11 +136,6 @@ function parkedWindows(): WindowState[] {
   return [...windows.values()].filter((win) => win.parked).sort((a, b) => b.parkedAt - a.parkedAt);
 }
 
-/** 后台满了：iOS 系统侧滑离开没法撤回，这时改用自己的边缘手势（离开前先挤掉最早的） */
-export function backgroundFull(): boolean {
-  return parkedWindows().length >= MAX_BACKGROUND;
-}
-
 /** 应用 WebView 的占位 */
 export function appHostId(name: string): string {
   return `micro-app:${name}`;
@@ -154,6 +163,12 @@ async function connectWebPage(id: string, name: string, path: string): Promise<S
   return { webView, connection };
 }
 
+/** 配置的胶囊位置，缺的一边用默认值（同网页 microapp/host.ts 的 capsuleRect） */
+function defaultCapsule(info: MicroAppInfo): CapsuleOffset {
+  const finite = (value: unknown, fallback: number) => (typeof value === 'number' && Number.isFinite(value) ? value : fallback);
+  return { top: finite(info.capsule?.top, CAPSULE_LAYOUT.top), right: finite(info.capsule?.right, CAPSULE_LAYOUT.right) };
+}
+
 async function createWindow(info: MicroAppInfo): Promise<WindowState> {
   const { name } = info;
   const id = `app:${name}`;
@@ -169,8 +184,8 @@ async function createWindow(info: MicroAppInfo): Promise<WindowState> {
     app = await connectWebPage(id, name, 'apps');
   }
   const win: WindowState = {
-    name, info, menus: [], nativeBack: false, overlay: 'hidden', parked: false, parkedAt: 0, loading: !info.external,
-    app, host, shown: false, closing: false, leaving: false, hibernated: false, dismiss: null, pageUrl: info.url, subs: [],
+    name, info, menus: [], capsule: defaultCapsule(info), nativeBack: false, indicator: true, overlay: 'hidden', parked: false, parkedAt: 0, loading: !info.external,
+    app, host, shown: false, closing: false, hibernated: false, dismiss: null, pageUrl: info.url, subs: [],
   };
   // 普通应用的网页、外部应用的宿主层经 SharedWebView 通道发来窗口消息
   const windowPage = host ?? app;
@@ -224,12 +239,19 @@ function handleWindowMessage(win: WindowState, data: string) {
         : [];
       notify();
       break;
+    case 'capsule':
+      if (typeof msg.top === 'number' && typeof msg.right === 'number') {
+        win.capsule = { top: msg.top, right: msg.right };
+        notify();
+      }
+      break;
     case 'nativeBack':
       win.nativeBack = !!msg.enabled;
+      win.indicator = msg.indicator !== false;
       notify();
       break;
     case 'leave':
-      void leaveMicroApp(win.name, false);
+      leaveMicroApp(win.name);
       break;
     case 'loading':
       if (!win.info.external) {
@@ -284,6 +306,7 @@ export async function openMicroApp(info: MicroAppInfo): Promise<void> {
   const changed = win.info.url !== info.url;
   win.info = info;
   if (changed) {
+    win.capsule = defaultCapsule(info);
     // 内置网页按 name 从缓存读最新配置，重新加载即可；外部页面换地址
     if (win.info.external) {
       win.pageUrl = info.url;
@@ -322,9 +345,9 @@ export function attachMicroAppPage(name: string, dismiss: () => void): () => voi
     void win.host?.webView.setActiveHost(PARK_HOST_ID);
     win.parked = true;
     win.parkedAt = Date.now();
-    // 离开前已挤过；不经 leaveMicroApp 出栈的（如页面栈被整个换掉）超出时直接关最早的
-    parkedWindows().slice(MAX_BACKGROUND).forEach((old) => closeMicroApp(old.name));
+    if (askable(win)) setHibernated(win, true);
     notify();
+    void trimBackground();
   };
 }
 
@@ -342,9 +365,9 @@ function evict(win: WindowState): Promise<boolean> {
   }
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
-      // 网页那边没回（卡住、没加载完）：照样关
+      // 网页那边没回（卡住、没加载完）：还在后台就照样关
       settle(true);
-      closeMicroApp(win.name);
+      if (win.parked) closeMicroApp(win.name);
     }, EVICT_TIMEOUT);
     const settle = (closed: boolean) => {
       clearTimeout(timer);
@@ -356,14 +379,19 @@ function evict(win: WindowState): Promise<boolean> {
   });
 }
 
-/** 再转一个到后台前腾位置：满了从最早的开始问，拦住的跳过；都拦住返回 false */
-async function makeRoom(win: WindowState): Promise<boolean> {
-  const others = parkedWindows().filter((item) => item !== win);
-  if (others.length < MAX_BACKGROUND) return true;
-  for (const old of others.reverse()) {
-    if (windows.get(old.name) === old && (await evict(old))) return true;
+/** 后台超过上限：从最早的开始问，拦住的留下；等的时候恢复了、关了的跳过 */
+let trimming = false;
+async function trimBackground() {
+  if (trimming) return;
+  trimming = true;
+  try {
+    for (const old of parkedWindows().reverse()) {
+      if (parkedWindows().length <= MAX_BACKGROUND) break;
+      if (windows.get(old.name) === old && old.parked) await evict(old);
+    }
+  } finally {
+    trimming = false;
   }
-  return false;
 }
 
 function destroyWindow(win: WindowState) {
@@ -395,34 +423,17 @@ export function requestCloseMicroApp(name: string): void {
   else sendToWindow(win, { type: 'requestClose' });
 }
 
-/** 原生返回（导航栏返回、Android 返回键、iOS 左边缘右滑）：交给网页时发 nativeBack，否则离开（不休眠） */
+/** 返回（导航栏返回、Android 返回键、iOS 左边缘右滑）：交给网页时发 nativeBack，否则离开 */
 export function nativeBackMicroApp(name: string): void {
   const win = windows.get(name);
   if (!win?.shown) return;
   if (win.nativeBack && askable(win)) sendToWindow(win, { type: 'nativeBack' });
-  else void leaveMicroApp(name, false);
+  else leaveMicroApp(name);
 }
 
-/**
- * 离开：页面退出，WebView 停 park 转到后台，状态保留；hibernate 为真时网页休眠（胶囊「×」）
- * 后台满了先挤掉最早的，都挤不掉时提示，留在应用里
- */
-export async function leaveMicroApp(name: string, hibernate: boolean): Promise<void> {
-  const win = windows.get(name);
-  if (!win?.shown || !win.dismiss || win.leaving) return;
-  win.leaving = true;
-  try {
-    if (!(await makeRoom(win))) {
-      showToast(t('已打开的应用已满，请先关闭不用的应用'));
-      return;
-    }
-    // 等的时候应用关了或页面已经退了
-    if (windows.get(name) !== win || !win.shown || !win.dismiss) return;
-    if (hibernate && askable(win)) setHibernated(win, true);
-    win.dismiss();
-  } finally {
-    win.leaving = false;
-  }
+/** 离开（胶囊「×」、返回）：页面退出，卸载时转到后台（attachMicroAppPage） */
+export function leaveMicroApp(name: string): void {
+  windows.get(name)?.dismiss?.();
 }
 
 /** 从后台恢复，休眠的唤醒 */
@@ -469,7 +480,9 @@ export function reloadMicroApp(name: string): void {
   const win = windows.get(name);
   if (!win) return;
   win.menus = [];
+  win.capsule = defaultCapsule(win.info);
   win.nativeBack = false;
+  win.indicator = true;
   win.overlay = 'hidden';
   win.loading = !win.info.external;
   notify();
