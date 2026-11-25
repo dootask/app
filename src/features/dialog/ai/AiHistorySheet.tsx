@@ -133,6 +133,7 @@ function SessionRow({ item, colors, editing, opening, onEdit, onRename, onPress 
           {formatDay(item.createdAt)} {formatTime(item.createdAt)}
         </Text>
       </View>
+      {item.unread > 0 && !item.current && <View style={[styles.unread, { backgroundColor: colors.danger }]} />}
       {opening && <ActivityIndicator size="small" color={colors.text3} />}
       {item.current && (
         <View style={[styles.current, { backgroundColor: colors.primarySoft }]}>
@@ -182,5 +183,6 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: 2 },
   input: { minHeight: 20, paddingVertical: 0, paddingHorizontal: 0, borderBottomWidth: 1 },
   current: { borderRadius: radius.pill, paddingHorizontal: spacing.sm, paddingVertical: 2 },
+  unread: { width: 8, height: 8, borderRadius: 4 },
   pressed: { opacity: pressed.iconOpacity },
 });

@@ -15,11 +15,15 @@ import { t, useTranslations } from '../../ui/i18n';
 import { useColors } from '../../ui/tokens';
 import { openNativePage } from '../shared-webview/coordinator';
 import { onShellBoot } from '../shared-webview/shellRpc';
-import { floatVisibility } from './assistantApi';
+import { floatState, type FloatState } from './assistantApi';
 
 const TEXTS = ['AI 助手'] as const;
 
 const SIZE = 44;
+/** 红点直径（含 2 的描边） */
+const DOT = 12;
+/** 竖条时红点探出竖条的距离 */
+const DOT_OUT = 4;
 const BAR_WIDTH = 12;
 const BAR_HEIGHT = 48;
 const MARGIN = 12;
@@ -50,22 +54,22 @@ function loadPosition(height: number): FloatPosition {
   return { right: true, bottom: Math.max(Math.round(height / 4), 100), collapsed: false };
 }
 
-/** 该不该显示（网页推送；网页重新加载后再取一次） */
-function useFloatVisible(): boolean {
-  const [visible, setVisible] = useState(false);
+/** 该不该显示、有没有红点（网页推送；网页重新加载后再取一次） */
+function useFloatState(): FloatState {
+  const [state, setState] = useState<FloatState>({ visible: false, unread: false });
   useEffect(() => {
     const refresh = () => {
-      floatVisibility.get().then(setVisible, () => {});
+      floatState.get().then(setState, () => {});
     };
     refresh();
     const offBoot = onShellBoot(refresh);
-    const off = floatVisibility.subscribe(setVisible);
+    const off = floatState.subscribe(setState);
     return () => {
       offBoot();
       off();
     };
   }, []);
-  return visible;
+  return state;
 }
 
 /**
@@ -82,7 +86,7 @@ export function AiFloatButton() {
   const { width, height } = useWindowDimensions();
   const pathname = usePathname();
   const params = useGlobalSearchParams<{ dialogId?: string; taskId?: string; pageName?: string }>();
-  const enabled = useFloatVisible();
+  const { visible: enabled, unread } = useFloatState();
   const keyboard = useKeyboardState((state) => state.isVisible);
 
   const [initial] = useState(() => loadPosition(height));
@@ -205,6 +209,13 @@ export function AiFloatButton() {
     };
   });
   const iconStyle = useAnimatedStyle(() => ({ opacity: interpolate(bar.get(), [0.5, 0.9], [1, 0], Extrapolation.CLAMP) }));
+  // 红点：圆的右上角；收成竖条时挪到露出来那条的顶上，跟着收起进度一起移过去
+  const dotStyle = useAnimatedStyle(() => {
+    const progress = bar.get();
+    // 竖条露出的是按钮朝内的 BAR_WIDTH 宽，红点往上、往屏幕内侧各探出 DOT_OUT
+    const left = cx.get() > width / 2 ? BAR_WIDTH - DOT - DOT_OUT : SIZE - BAR_WIDTH + DOT_OUT;
+    return { top: interpolate(progress, [0, 1], [0, -DOT_OUT]), left: interpolate(progress, [0, 1], [SIZE - DOT, left]) };
+  });
 
   // 竖屏判断与网页 windowState.portrait 一致（宽比高多不过 50），网页按同一规则让出自己的按钮，两边不会同时画或都不画
   const portrait = width - height <= 50;
@@ -225,6 +236,12 @@ export function AiFloatButton() {
           </Animated.View>
         </View>
       </GestureDetector>
+      {/* 描边用底色圆垫在下面：borderWidth 画圆时背景色会从描边外缘漏出一圈细边 */}
+      {unread && (
+        <Animated.View pointerEvents="none" style={[styles.dot, { backgroundColor: colors.surface }, dotStyle]}>
+          <View style={[styles.dotInner, { backgroundColor: colors.danger }]} />
+        </Animated.View>
+      )}
     </Animated.View>
   );
 }
@@ -232,4 +249,6 @@ export function AiFloatButton() {
 const styles = StyleSheet.create({
   button: { position: 'absolute', left: 0, top: 0, width: SIZE },
   touch: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  dot: { position: 'absolute', width: DOT, height: DOT, borderRadius: DOT / 2, padding: 2 },
+  dotInner: { flex: 1, borderRadius: DOT / 2 },
 });

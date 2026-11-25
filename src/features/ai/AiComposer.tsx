@@ -119,6 +119,7 @@ export function AiComposer({
   const pickModel = () => {
     if (!models || running) return;
     showActionSheet({
+      groupTitles: models.groups.map((group) => group.label),
       groups: models.groups.map((group) => group.options.map((option) => ({
         key: option.id,
         label: option.label,

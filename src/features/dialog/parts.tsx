@@ -86,8 +86,14 @@ function SwapLayer({ leaving, animate, onLeft, children }: { leaving?: boolean; 
 }
 
 /** compact：输入栏里的按钮（窄一些，换图标时交叉缩放） */
-export function IconButton({ icon, color, size: iconSize = 26, compact, onPress, onLongPress, disabled }: {
-  icon: LucideIcon; color: string; size?: number; compact?: boolean; onPress: () => void; onLongPress?: () => void; disabled?: boolean;
+/** 图标按钮右上角的红点 */
+export const iconDot = { position: 'absolute', top: -4, right: -4, width: 8, height: 8, borderRadius: 4 } as const;
+
+export function IconButton({ icon, color, size: iconSize = 26, compact, dot, onPress, onLongPress, disabled }: {
+  icon: LucideIcon; color: string; size?: number; compact?: boolean;
+  /** 图标右上角的红点颜色，不传不显示 */
+  dot?: string;
+  onPress: () => void; onLongPress?: () => void; disabled?: boolean;
 }) {
   return (
     <Pressable
@@ -102,6 +108,7 @@ export function IconButton({ icon, color, size: iconSize = 26, compact, onPress,
           {compact
             ? <Swap swapKey={icon.displayName ?? ''}><Icon icon={icon} color={color} size={iconSize} /></Swap>
             : <Icon icon={icon} color={color} size={iconSize} />}
+          {dot && <View style={[iconDot, { backgroundColor: dot }]} />}
         </View>
       )}
     </Pressable>

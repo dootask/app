@@ -47,6 +47,8 @@ export interface ActionSheetOptions {
   title?: string;
   /** 分组的菜单项，组间一条细分隔线（宫格模式不分组） */
   groups: MenuItem[][];
+  /** 第一层各组上方的小标题，按下标对应 groups（如选模型时写来源名） */
+  groupTitles?: string[];
   /** 固定深色（预览页），不跟随主题 */
   dark?: boolean;
   /** 菜单项上方的自定义内容（如应用页胶囊的应用条），只在第一层显示；select 同菜单项：先收起，收起后执行 */
@@ -190,12 +192,16 @@ function ActionSheet({ layerKey, store }: { layerKey: number; store: SheetStore 
                     </View>
                   </>
                 ) : (
-                  groups.filter((group) => group.length > 0).map((group, index) => (
-                    <Fragment key={group[0].key}>
-                      {index > 0 && <MenuDivider colors={colors} />}
-                      {group.map((item) => <Row key={item.key} item={item} colors={colors} onPress={() => select(item, control)} />)}
-                    </Fragment>
-                  ))
+                  groups
+                    .map((group, index) => ({ group, heading: parent ? undefined : options.groupTitles?.[index] }))
+                    .filter(({ group }) => group.length > 0)
+                    .map(({ group, heading }, index) => (
+                      <Fragment key={group[0].key}>
+                        {index > 0 && <MenuDivider colors={colors} />}
+                        {!!heading && <Text style={[styles.groupTitle, { color: colors.text3 }]} numberOfLines={1}>{heading}</Text>}
+                        {group.map((item) => <Row key={item.key} item={item} colors={colors} onPress={() => select(item, control)} />)}
+                      </Fragment>
+                    ))
                 )}
               </Animated.View>
             </ScrollView>
@@ -285,6 +291,7 @@ const styles = StyleSheet.create({
   iconBox: { width: 20, alignItems: 'center', justifyContent: 'center' },
   dotBox: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 12, height: 12, borderRadius: 6 },
+  groupTitle: { ...typography.caption, paddingHorizontal: spacing.xl, paddingTop: spacing.md, paddingBottom: spacing.xs },
   gridTitle: { ...typography.caption, paddingHorizontal: 18, paddingTop: spacing.lg },
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 27, paddingHorizontal: 7.5, paddingBottom: spacing.xl },
   tile: { width: 71, alignItems: 'center', gap: 10 },

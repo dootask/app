@@ -23,6 +23,7 @@ import { type Colors, pressed, radius, size, spacing, typography, useColors } fr
 import { AI_TEXTS, AiBodyView, type AiActions } from '../dialog/ai/AiBody';
 import { RICH_TEXTS, type RichHandlers } from '../dialog/message/RichText';
 import { imageUrls } from '../dialog/message/gallery';
+import { iconDot } from '../dialog/parts';
 import type { AiBody } from '../dialog/message/types';
 import { useRunPress } from '../dialog/message/useRunPress';
 import { openMediaPreview } from '../media';
@@ -85,7 +86,7 @@ export function AssistantScreen({ sessionId, dialogId, taskId, url }: AssistantT
   const [opened, setOpened] = useState<Opened | null>(null);
   const [keys, setKeys] = useState<string[]>([]);
   const [turnMap, setTurnMap] = useState<Record<string, AssistantTurn>>({});
-  const [state, setState] = useState({ sessionId: 0, loading: true, hasMore: false, loadingMore: false, busy: false });
+  const [state, setState] = useState({ sessionId: 0, loading: true, hasMore: false, loadingMore: false, busy: false, historyUnread: false });
   const [models, setModels] = useState<AiModels | null>(null);
   const [model, setModel] = useState('');
   const [text, setText] = useState('');
@@ -96,7 +97,7 @@ export function AssistantScreen({ sessionId, dialogId, taskId, url }: AssistantT
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const listRef = useRef<FlatList<AssistantTurn>>(null);
 
-  const apply = useCallback(({ keys: next, upsert, sessionId: id, loading, hasMore, loadingMore, busy }: AssistantUpdate) => {
+  const apply = useCallback(({ keys: next, upsert, sessionId: id, loading, hasMore, loadingMore, busy, historyUnread }: AssistantUpdate) => {
     setKeys(next);
     setTurnMap((current) => {
       const map: Record<string, AssistantTurn> = {};
@@ -104,7 +105,7 @@ export function AssistantScreen({ sessionId, dialogId, taskId, url }: AssistantT
       for (const turn of upsert) map[turn.key] = turn;
       return map;
     });
-    setState({ sessionId: id, loading, hasMore, loadingMore, busy });
+    setState({ sessionId: id, loading, hasMore, loadingMore, busy, historyUnread });
   }, []);
 
   useEffect(() => {
@@ -263,7 +264,10 @@ export function AssistantScreen({ sessionId, dialogId, taskId, url }: AssistantT
         right={(
           <>
             <Pressable hitSlop={6} accessibilityLabel={t('历史会话')} onPress={() => setSheet('history')} style={({ pressed: down }) => [styles.headerAction, down && styles.pressed]}>
-              <Icon icon={ClockFading} color={colors.text} size={22} />
+              <View>
+                <Icon icon={ClockFading} color={colors.text} size={22} />
+                {state.historyUnread && <View style={[iconDot, { backgroundColor: colors.danger }]} />}
+              </View>
             </Pressable>
             <Pressable
               hitSlop={6}

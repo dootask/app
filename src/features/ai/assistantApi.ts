@@ -39,6 +39,8 @@ export interface AssistantState {
   loadingMore: boolean;
   /** 有回复在生成 */
   busy: boolean;
+  /** 历史里还有未读的分段 */
+  historyUnread: boolean;
 }
 
 /** 推送：keys 为全部轮次（从早到晚），upsert 为变了的 */
@@ -80,10 +82,16 @@ export interface AssistantTarget {
 /** 批量建任务逐条请求，给足时间 */
 const BATCH_TIMEOUT = 120000;
 
-/** 浮动按钮该不该显示（已登录、AI 应用可见、没在 ai 插件里关掉）：取当前值、订阅变化 */
-export const floatVisibility = {
-  get: () => shellRequest<{ visible: boolean }>('assistant.floatVisible').then((res) => res.visible),
-  subscribe: (listener: (visible: boolean) => void) => onShellEvent<{ visible: boolean }>('assistant.floatVisible', (data) => listener(data.visible)),
+/** 浮动按钮的状态：visible 该不该显示（已登录、AI 应用可见、没在 ai 插件里关掉），unread 红点（和 AI 助手的私聊有未读） */
+export interface FloatState {
+  visible: boolean;
+  unread: boolean;
+}
+
+/** 浮动按钮的状态：取当前值、订阅变化 */
+export const floatState = {
+  get: () => shellRequest<FloatState>('assistant.floatVisible'),
+  subscribe: (listener: (state: FloatState) => void) => onShellEvent<FloatState>('assistant.floatVisible', listener),
 };
 
 export function assistantApi(session: string) {

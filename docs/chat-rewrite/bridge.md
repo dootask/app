@@ -241,7 +241,7 @@
 | `ai.batchCreate` | `{session, id, cardId, rows}` | `{created, errors}`：勾选的行逐条建任务，`errors` 为各行失败原因 |
 | `ai.setModel` | `{session, model}` | — |
 | `ai.sessionCreate` | `{session}` | —：完成后网页已换成新会话的消息 |
-| `ai.sessionList` | `{session, page}` | `{list, hasMore}` |
+| `ai.sessionList` | `{session, page}` | `{list, hasMore}`：`list` 为 `{id, title, current, unread, createdAt}`，`unread` 为该分段的未读数 |
 | `ai.sessionOpen` | `{session, id}` | —：同 `ai.sessionCreate` |
 | `ai.sessionRename` | `{session, id, title}` | `{title}` |
 | `ai.composeModels` | `{session}` | `{groups, current}` |
@@ -273,9 +273,9 @@
 | `assistant.history` | `{session}` | `[{id, title, time, unread, current}]`：最近 50 个分段，`time` 为最后一条消息的时间，`unread` 为分段里的未读数 |
 | `assistant.load` | `{session, sessionId}` | —：切换到历史分段 |
 | `assistant.delete` | `{session, sessionId?, all?}` | —：删除一个分段（私聊里的这段消息一起删），`all` 为清空全部 |
-| `assistant.floatVisible` | — | `{visible}`：全局浮动图标该显示（已登录、装了 AI 应用、用户没在 ai 插件「个人偏好」里关掉）；变化经事件 `assistant.floatVisible` `{visible}` 推送 |
+| `assistant.floatVisible` | — | `{visible, unread}`：`visible` 为全局浮动图标该显示（已登录、装了 AI 应用、用户没在 ai 插件「个人偏好」里关掉），`unread` 为显示红点（和 AI 助手的私聊有未读）；变化经事件 `assistant.floatVisible` `{visible, unread}` 推送 |
 
-事件 `assistant.update`：`{session, sessionId, loading, hasMore, loadingMore, busy, keys, upsert}`，变化合并 100ms 推一次。`loading` 为正在打开会话（显示骨架）；`busy` 为有回复在生成；`keys` 为全部轮次的 key（从早到晚），`upsert` 为变了的轮次 `{key, last, user, assistant}`：`user` 为 `{id, text, images}`，`assistant` 为 `{id, status, body, text, model, time, feedback}`，`body` 同 AI 回复消息体（`mine` 为 true），`text` 为复制用的纯文本，`model` 为模型名。
+事件 `assistant.update`：`{session, sessionId, loading, hasMore, loadingMore, busy, historyUnread, keys, upsert}`，变化合并 100ms 推一次。`loading` 为正在打开会话（显示骨架）；`busy` 为有回复在生成；`historyUnread` 为历史里还有未读的分段（历史按钮的红点）；`keys` 为全部轮次的 key（从早到晚），`upsert` 为变了的轮次 `{key, last, user, assistant}`：`user` 为 `{id, text, images}`，`assistant` 为 `{id, status, body, text, model, time, feedback}`，`body` 同 AI 回复消息体（`mine` 为 true），`text` 为复制用的纯文本，`model` 为模型名。
 
 ## AI 生成弹窗（aiGenerate）
 

@@ -73,15 +73,19 @@ export function useDialogAi({ session, dialog, colors, onReset }: {
   const modelLabel = models?.list.find((item) => item.value === models.current)?.label ?? models?.current;
   const onPressModel = useMemo(() => {
     if (!models || models.list.length === 0) return undefined;
+    // 同一来源排在一起，来源名作组标题，选项只写模型名
+    const groups = new Map<string, typeof models.list>();
+    for (const item of models.list) groups.set(item.group, [...(groups.get(item.group) ?? []), item]);
     return () => showActionSheet({
-      groups: [models.list.map((item) => ({
+      groupTitles: [...groups.keys()],
+      groups: [...groups.values()].map((list) => list.map((item) => ({
         key: item.value,
         label: item.label,
         checked: item.value === models.current,
         onPress: () => {
           if (item.value !== models.current) api.setModel(item.value).catch(failed);
         },
-      }))],
+      }))),
     });
   }, [models, api]);
 
@@ -97,7 +101,7 @@ export function useDialogAi({ session, dialog, colors, onReset }: {
   const headerRight: ReactNode = dialog?.ai?.sessions ? (
     <>
       {/* 历史：时钟；新会话：气泡加号 */}
-      <IconButton icon={ClockFading} color={colors.text} size={22} onPress={() => setSheet('history')} />
+      <IconButton icon={ClockFading} color={colors.text} size={22} dot={dialog.ai.historyUnread ? colors.danger : undefined} onPress={() => setSheet('history')} />
       <IconButton icon={MessageCirclePlus} color={colors.text} size={22} onPress={createSession} />
     </>
   ) : undefined;

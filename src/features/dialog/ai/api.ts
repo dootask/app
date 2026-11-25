@@ -11,6 +11,7 @@ export interface AiSessionItem {
   id: number;
   title: string;
   current: boolean;
+  unread: number;
   /** 毫秒时间戳 */
   createdAt: number;
 }

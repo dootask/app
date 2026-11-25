@@ -298,9 +298,12 @@ export interface WebDialogTag {
 
 export interface WebDialogAi {
   /** 可选模型与当前模型 */
-  models?: { list: { value: string; label: string }[]; current: string };
+  /** group：来源名，菜单按它分组作组标题 */
+  models?: { list: { value: string; label: string; group: string }[]; current: string };
   /** 支持新会话 / 历史会话 */
   sessions: boolean;
+  /** 打开的分段以外还有未读（历史会话按钮的红点） */
+  historyUnread: boolean;
 }
 
 export interface WebUser {
