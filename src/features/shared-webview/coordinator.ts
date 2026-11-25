@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 
 import { getSharedWebView, MAIN_WEBVIEW_ID, PARK_HOST_ID } from '../../../modules/shared-webview';
 import { getPage } from '../../bridge/pages';
-import { openMicroApp, type MicroAppInfo } from '../micro-app/registry';
+import { openMicroApp, sendMicroAppWindow, type MicroAppInfo } from '../micro-app/registry';
 import { handleShellRpcMessage, notifyShellBoot } from './shellRpc';
 
 /**
@@ -214,7 +214,7 @@ function ensureListener() {
   requireModule().addListener('onMessage', ({ data, channel }) => {
     // bridge 通道是 eeui 桥接调用，由 SharedBridgeWebView 处理
     if (channel !== 'shell') return;
-    let msg: Partial<LayerState> & { type?: string; token?: string; name?: string; params?: Record<string, string>; preload?: unknown; app?: MicroAppInfo };
+    let msg: Partial<LayerState> & { type?: string; token?: string; name?: string; params?: Record<string, string>; preload?: unknown; app?: MicroAppInfo; message?: unknown };
     try {
       msg = JSON.parse(data);
     } catch {
@@ -243,6 +243,8 @@ function ensureListener() {
       openNativePage(msg.name ?? 'test', msg.params ?? {}, msg.preload);
     } else if (msg.type === 'openMicroApp' && msg.app) {
       void openMicroApp(msg.app);
+    } else if (msg.type === 'appWindow' && msg.name) {
+      sendMicroAppWindow(msg.name, msg.message);
     }
   });
 }

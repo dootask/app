@@ -215,6 +215,12 @@ function sendToWindow(win: WindowState, message: Record<string, unknown>) {
   void surface.webView.evaluate(`window.__appWindowReceive&&window.__appWindowReceive(${JSON.stringify(message)});true;`);
 }
 
+/** 主页面网页发给应用窗口的消息（shellSendAppWindow，如原生选择会员页的确定、关闭） */
+export function sendMicroAppWindow(name: string, message: unknown): void {
+  const win = windows.get(name);
+  if (win && message && typeof message === 'object') sendToWindow(win, message as Record<string, unknown>);
+}
+
 /** 外部应用没有 SDK：没有网页可问、可休眠 */
 function askable(win: WindowState): boolean {
   return !win.info.external || !!win.host;
@@ -265,8 +271,9 @@ function handleWindowMessage(win: WindowState, data: string) {
     case 'evictBlocked':
       evictions.get(win.name)?.(false);
       break;
-    case 'command':
-      if (typeof msg.name === 'string') sendToMain({ type: 'command', name: msg.name, arg: msg.arg });
+    case 'main':
+      // 交给主页面的事（全局命令、打开原生页等，原生页只有主页面能开），带上是哪个应用窗口，主页面回消息时用
+      if (msg.event && typeof msg.event === 'object') sendToMain({ ...(msg.event as Record<string, unknown>), window: win.name });
       break;
     case 'overlay':
       if (msg.mode === 'full' || msg.mode === 'toast' || msg.mode === 'hidden') {

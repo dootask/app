@@ -85,7 +85,7 @@ export function AiFloatButton() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const pathname = usePathname();
-  const params = useGlobalSearchParams<{ dialogId?: string; taskId?: string; pageName?: string }>();
+  const params = useGlobalSearchParams<{ dialogId?: string; taskId?: string; pageName?: string; name?: string }>();
   const { visible: enabled, unread } = useFloatState();
   const keyboard = useKeyboardState((state) => state.isVisible);
 
@@ -146,10 +146,11 @@ export function AiFloatButton() {
     const target: Record<string, string> = {};
     if (pathname === '/dialog' && params.dialogId) target.dialogId = String(params.dialogId);
     if (pathname === '/task' && params.taskId) target.taskId = String(params.taskId);
+    if (pathname === '/micro-app' && params.name) target.appWindow = String(params.name);
     const page = pathname === '/web' && params.pageName ? getPage(String(params.pageName)) : undefined;
     if (page) target.url = getPageWebViewState(page).currentUrl;
     openNativePage('aiAssistant', target);
-  }, [pathname, params.dialogId, params.taskId, params.pageName]);
+  }, [pathname, params.dialogId, params.taskId, params.pageName, params.name]);
 
   const tapped = useCallback(() => {
     const pos = position.current;

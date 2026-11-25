@@ -71,12 +71,13 @@ export interface AssistantHistoryItem {
   current: boolean;
 }
 
-/** 打开时的目标：要打开的历史分段；从原生会话页、任务页打开时带当前会话 / 任务，从二级网页页面打开时带它的当前地址（页面标签与欢迎页建议按它） */
+/** 打开时的目标：要打开的历史分段；从原生会话页、任务页打开时带当前会话 / 任务，从二级网页页面打开时带它的当前地址，从应用页打开时带应用入口（页面标签与欢迎页建议按它） */
 export interface AssistantTarget {
   sessionId?: number;
   dialogId?: number;
   taskId?: number;
   url?: string;
+  appWindow?: string;
 }
 
 /** 批量建任务逐条请求，给足时间 */

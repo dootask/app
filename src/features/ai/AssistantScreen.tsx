@@ -75,7 +75,7 @@ function bodyImages(body: AiBody): string[] {
  * - 回复下方模型、时间、复制、有帮助 / 没帮助、最后一轮重新生成；长按问题复制，最后一轮可编辑后重新生成
  * - 输入框上方是模型与打开时所在页面的标签（发送时附带，可移除）
  */
-export function AssistantScreen({ sessionId, dialogId, taskId, url }: AssistantTarget) {
+export function AssistantScreen({ sessionId, dialogId, taskId, url, appWindow }: AssistantTarget) {
   useTranslations(TEXTS);
   useCoverTopLayer();
   const colors = useColors();
@@ -110,7 +110,7 @@ export function AssistantScreen({ sessionId, dialogId, taskId, url }: AssistantT
 
   useEffect(() => {
     const off = api.onUpdate(apply);
-    api.open({ sessionId, dialogId, taskId, url }).then((res) => {
+    api.open({ sessionId, dialogId, taskId, url, appWindow }).then((res) => {
       setOpened({ language: res.language, context: res.context, prompts: res.prompts });
       apply(res);
     }, (error: unknown) => {
@@ -125,7 +125,7 @@ export function AssistantScreen({ sessionId, dialogId, taskId, url }: AssistantT
       off();
       api.close().catch(() => {});
     };
-  }, [api, apply, sessionId, dialogId, taskId, url]);
+  }, [api, apply, sessionId, dialogId, taskId, url, appWindow]);
 
   const turns = useMemo(() => keys.flatMap((key) => (turnMap[key] ? [turnMap[key]] : [])), [keys, turnMap]);
   const reversed = useMemo(() => [...turns].reverse(), [turns]);
