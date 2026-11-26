@@ -169,6 +169,7 @@
 - `Msg.translation`：译文 `{label, text}`，`label` 为目标语言名称，`text` 为纯文本（Markdown 先渲染再去 HTML）；没有译文时不带
 - `Msg.editable`：自己发的文本消息能编辑（与网页一致）；带格式的放进输入栏为富文本草稿，在全屏编辑器里改
 - `Msg.reEdit`：自己刚撤回的文本消息占位（`type: withdraw`，系统消息样式），可以"重新编辑"，原文经 `msg.withdrawnContent` 取
+- `Msg.regenerate` / `Msg.question`：AI 员工私聊当前分段的最后一轮（我发起、已结束；不含筛选、线程）。回复带 `regenerate`，长按菜单有「重新生成」；文本提问带 `question`（问题原文，不含图片），长按菜单有「编辑问题」。两者都调 `ai.regenerate`
 
 ### 消息体 `body`
 
@@ -231,14 +232,17 @@
 
 ## AI 会话（ai）
 
-`dialog.update` 的 `dialog` 带 `ai`（模型列表、当前模型、是否支持多会话）和 `aiCompose`（输入区 AI 生成是否可用）。AI 回复的时间线由网页算好，放在消息体里给原生显示。
+`dialog.update` 的 `dialog` 带 `ai`（模型列表、当前模型、是否支持多会话）和 `aiCompose`（输入区 AI 生成是否可用）。AI 回复的时间线由网页算好，放在消息体里给原生显示。结束后的回复体还可带：`proactive {source, key, project, answer}`（主动消息来自哪一项；`project` 为项目职责发到项目群的，只显示来源，`answer` 时前面加「AI 回答，仅供参考」；个人的可「不再提醒这类」，用 `key` 调 `ai.proactiveToggle`，关掉后可撤销）、`quota`（今天还能找 TA 几次的说明，有上限且快用完时才有）。
 
 | method | params | 返回 |
 |---|---|---|
 | `ai.cancel` | `{session, id}` | —：停止生成 |
 | `ai.resume` | `{session, id, confirmId, approved}` | —：确认或拒绝 |
 | `ai.cardAction` | `{session, id, cardId, action}` | —：卡片动作（如 `dismiss`） |
+| `ai.proactiveToggle` | `{session, key, enabled}` | —：关掉 / 重新打开这类主动消息（`key` 为回复体 `proactive.key`） |
+| `ai.regenerate` | `{session, id, text?}` | —：最后一轮重新生成（`id` 为回复）或改问题再问（`id` 为提问，带 `text`，图片保留）；不是最后一轮时报 Invalid params |
 | `ai.batchCreate` | `{session, id, cardId, rows}` | `{created, errors}`：勾选的行逐条建任务，`errors` 为各行失败原因 |
+| `ai.cardRun` | `{session, id, cardId, action, text?, confirmed?}` | `{msg?, confirm?}`：带操作的卡片（`report` 汇报草稿 submit / edit / view、`routine` 定时事项 create、`followup` 跟进 remind / delay / ignore / locate、`risk` 项目风险 remind / delay / claim / locate、`memory` 已记住 forget）；网页做完再写回卡片，新状态随消息推送；`remind` 带改过的 `text`；`delay` 返回 `confirm {title, content}` 时原生确认后带 `confirmed` 再调；`msg` 为成功提示 |
 | `ai.setModel` | `{session, model}` | — |
 | `ai.sessionCreate` | `{session}` | —：完成后网页已换成新会话的消息 |
 | `ai.sessionList` | `{session, page}` | `{list, hasMore}`：`list` 为 `{id, title, current, unread, createdAt}`，`unread` 为该分段的未读数 |
@@ -267,6 +271,7 @@
 | `assistant.resume` | `{session, messageId, confirmId, approved}` | —：确认或拒绝 |
 | `assistant.cardAction` | `{session, messageId, cardId, action}` | —：卡片动作（如 `dismiss`） |
 | `assistant.batchCreate` | `{session, messageId, cardId, rows}` | `{created, errors}`：同 `ai.batchCreate` |
+| `assistant.cardRun` | `{session, messageId, cardId, action, text?, confirmed?}` | `{msg?, confirm?}`：同 `ai.cardRun` |
 | `assistant.feedback` | `{session, messageId, value, reason?}` | —：`value` 为 `like` / `dislike` / `''`（取消），`reason` 为没帮助的原因 |
 | `assistant.loadMore` | `{session}` | —：加载更早的消息 |
 | `assistant.newSession` | `{session}` | —：新会话 |
@@ -339,6 +344,9 @@
 | `task.members` | `{id?, projectId?}` | `[{userid, nickname, userimg, bot, online, key}]`：任务所在项目（传 `projectId` 时为该项目，移动、复制选人用；新建任务只传 `projectId`）的成员（选负责人、协助人员、可见成员用），`key` 为搜索用的昵称、邮箱、拼音 |
 | `task.setOwners` | `{id, owners}` | `{msg}`：空数组为清空负责人 |
 | `task.setAssists` | `{id, assists}` | `{msg}`：空数组为清空协助人员 |
+| `task.assignEmployee` | `{id, employee}` | `{msg}`：把任务交给 AI 员工（`employee` 为 `task.employee.options` 里的 userid）；任务页须在订阅中，结果随 `task.update` 推送 |
+| `task.reviewEmployee` | `{id, action, feedback?}` | `{msg}`：审阅交给员工的任务，`action` 为 `approve` 通过 / `revise` 再改改（`feedback` 必填，员工按意见重做）/ `retry` 重试（没做成时） |
+| `task.recallEmployee` | `{id}` | `{msg}`：收回交给员工的任务，员工停止干活并退出讨论区 |
 | `task.setVisibility` | `{id, visibility, users?}` | `{msg}`：1 项目人员 / 2 任务人员 / 3 指定成员（`users` 为指定的人） |
 | `task.setLoop` | `{id, loop}` | `{msg}`：`never` / `day` / `weekdays` / `week` / `twoweeks` / `month` / `year`，或每几天（数字字符串） |
 | `task.conflicts` | `{id, start, end}` | `{list: [{userid, projects: [{name, tasks: [{id, name, startAt, endAt}]}]}], users}`：负责人在这段时间里已有的其他任务，`list` 为空即没有冲突 |
@@ -373,7 +381,7 @@
 
 网页端 `utils/sharedWebViewTaskSession.js`（订阅）、`utils/sharedWebViewTaskOps.js`（操作）、`utils/sharedWebViewTaskProps.js`（属性）、`utils/sharedWebViewTaskContent.js`（描述）、`utils/sharedWebViewTaskItems.js`（附件、子任务、关联任务）、`utils/sharedWebViewTaskMove.js`（发送、移动、复制）、`utils/sharedWebViewTaskLogs.js`（动态、流转、指派）与 `utils/sharedWebViewTaskAdd.js`（新建任务 `taskAdd.*`）。事件 `taskAdd.ai`：`{id, status, process, title, blocks, subtasks, content?, error?}`，`status`、`process` 同 `ai.compose`；生成中推送已写出的标题、描述（`blocks` 块结构，预览用）与写完的子任务名称，完成或停止时另带 `content`（描述 HTML，应用时填进描述）；结果不是约定的 JSON 时 `status` 为 `error`。事件 `task.receive`：`{session}`，已打开的原生页里网页点了「领取任务」，要弹出领取。事件 `task.update`：`{session, task?, content?, users?, error?}`，只带变化的部分；`task` 每次整份推送（为 null 表示被删除），`users` 为任务里用到的成员（负责人、协助人、可见成员、附件上传人、子任务负责人）中变化或新取回的；`error` 为打开后刷新失败。
 
-`task` 字段（时间均为毫秒时间戳，0 为未设置）：`id`、`name`、`projectId`、`projectName`、`columnId`、`columnName`、`color`、`completeAt`、`archivedAt`、`startAt`、`endAt`、`flow {id, name, color, status}|null`、`priority {name, color, level}|null`、`tags [{name, color}]`、`owners`、`assists`（userid 数组）、`visibility`（1 项目人员 / 2 任务人员 / 3 指定成员）、`visibilityUsers`、`loop`（空为不重复）、`loopAt`、`msgNum`、`dialogId`、`fileNum`、`readonly`（部门只读）、`projectInvalid`（`deleted` / `archived` / 空）、`files [{id, name, ext, size, path, thumb, userid, createdAt}]`（新的在前）、`subtasks [{id, name, completeAt, startAt, endAt, flow, owners}]`、`related [{id, name, projectId, projectName, columnName, completeAt, archivedAt, flow, mention, mentionedBy}]`。
+`task` 字段（时间均为毫秒时间戳，0 为未设置）：`id`、`name`、`projectId`、`projectName`、`columnId`、`columnName`、`color`、`completeAt`、`archivedAt`、`startAt`、`endAt`、`flow {id, name, color, status}|null`、`priority {name, color, level}|null`、`tags [{name, color}]`、`owners`、`assists`（userid 数组）、`visibility`（1 项目人员 / 2 任务人员 / 3 指定成员）、`visibilityUsers`、`loop`（空为不重复）、`loopAt`、`msgNum`、`dialogId`、`fileNum`、`readonly`（部门只读）、`projectInvalid`（`deleted` / `archived` / 空）、`files [{id, name, ext, size, path, thumb, userid, createdAt}]`（新的在前）、`subtasks [{id, name, completeAt, startAt, endAt, flow, owners}]`、`related [{id, name, projectId, projectName, columnName, completeAt, archivedAt, flow, mention, mentionedBy}]`、`employee {assignment, options}`（交给 AI 员工：`assignment` 为 `{userid, name, avatar, assigner, status, error}`，没交时为 null，`assigner` 为指派人，`status` 为 `working` 干活中 / `review` 待审阅 / `help` 需要帮助 / `failed` 没做成，`error` 为没做成的原因；`options` 为能交给的员工 `[{userid, name, avatar}]`，已有指派、不能交（子任务、已完成、没有修改权限、没装 AI 应用）时为空；网页收到 `aiTask` 推送就地更新）。
 
 ## 会话信息与成员（dialog.info / group.*）
 

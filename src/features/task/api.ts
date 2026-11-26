@@ -306,6 +306,13 @@ export const taskApi = {
   members: (id: number, projectId?: number) => shellRequest<WebMember[]>('task.members', { id, projectId }),
   setOwners: (id: number, owners: number[]) => shellRequest<Msg>('task.setOwners', { id, owners }),
   setAssists: (id: number, assists: number[]) => shellRequest<Msg>('task.setAssists', { id, assists }),
+  /** 交给 AI 员工（employee 为 task.employee.options 里的 userid），结果随 task.update 推送 */
+  assignEmployee: (id: number, employee: number) => shellRequest<Msg>('task.assignEmployee', { id, employee }),
+  /** 审阅交给员工的任务：通过、再改改（feedback 必填）、重试（没做成时） */
+  reviewEmployee: (id: number, action: 'approve' | 'revise' | 'retry', feedback = '') =>
+    shellRequest<Msg>('task.reviewEmployee', { id, action, feedback }),
+  /** 收回交给员工的任务 */
+  recallEmployee: (id: number) => shellRequest<Msg>('task.recallEmployee', { id }),
   /** 1 项目人员 / 2 任务人员 / 3 指定成员（users 不能为空） */
   setVisibility: (id: number, visibility: number, users: number[] = []) => shellRequest<Msg>('task.setVisibility', { id, visibility, users }),
   /** never / day / weekdays / week / twoweeks / month / year，或每几天 */

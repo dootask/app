@@ -1,14 +1,15 @@
 import * as Haptics from 'expo-haptics';
-import { ClockFading, MessageCirclePlus } from 'lucide-react-native';
+import { ClockFading, MessageCirclePlus, PencilLine, RotateCw } from 'lucide-react-native';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
-import { showActionSheet } from '../../../ui/ActionSheet';
+import { showActionSheet, type MenuItem } from '../../../ui/ActionSheet';
 import { t } from '../../../ui/i18n';
 import { showDialog } from '../../../ui/Dialog';
+import { showInputSheet } from '../../../ui/InputSheet';
 import type { Colors } from '../../../ui/tokens';
 import { IconButton } from '../parts';
-import type { WebDialog } from '../message/types';
+import type { WebDialog, WebMsg } from '../message/types';
 import { STATUS_MENU_TEXTS, toastError as failed, useTaskStatusMenu } from '../../task/useTaskStatusMenu';
 import { taskApi } from '../../task/api';
 import { AI_TEXTS, type AiActions } from './AiBody';
@@ -18,7 +19,7 @@ import { dialogAi } from './api';
 
 export const DIALOG_AI_TEXTS = [
   ...AI_TEXTS, ...HISTORY_TEXTS, ...COMPOSE_TEXTS, ...STATUS_MENU_TEXTS, '确定要停止生成吗？', '停止', '取消', '创建成功',
-  '部分任务创建失败，失败原因见各条提示', '任务创建失败，失败原因见各条提示',
+  '部分任务创建失败，失败原因见各条提示', '任务创建失败，失败原因见各条提示', '重新生成', '编辑问题', '请输入内容',
 ] as const;
 
 /** 输入区 AI 生成要用的输入栏内容，生成结果替换输入栏 */
@@ -63,11 +64,36 @@ export function useDialogAi({ session, dialog, colors, onReset }: {
       failed(error);
       throw error;
     }),
+    cardRun: (msgId, cardId, action, params) => api.cardRun(msgId, cardId, action, params),
+    toggleProactive: (key, enabled) => api.proactiveToggle(key, enabled),
     openTask: (taskId) => {
       taskApi.open(taskId).catch(failed);
     },
     taskStatus: openStatusMenu,
   }), [api, openStatusMenu]);
+
+  /** 长按菜单里最后一轮的操作：回复上「重新生成」，文本提问上「编辑问题」（改完重新回答，图片保留） */
+  const turnItems = useCallback((msg: WebMsg): MenuItem[] => {
+    if (msg.regenerate) {
+      return [{ key: 'regenerate', label: t('重新生成'), icon: RotateCw, onPress: () => api.regenerate(msg.id).catch(failed) }];
+    }
+    if (msg.question === undefined) return [];
+    return [{
+      key: 'editQuestion',
+      label: t('编辑问题'),
+      icon: PencilLine,
+      onPress: () => showInputSheet({
+        title: t('编辑问题'),
+        value: msg.question,
+        multiline: true,
+        onOk: (value) => {
+          const text = value.trim();
+          if (!text) return Promise.reject(new Error(t('请输入内容')));
+          return api.regenerate(msg.id, text);
+        },
+      }),
+    }];
+  }, [api]);
 
   const models = dialog?.ai?.models;
   const modelLabel = models?.list.find((item) => item.value === models.current)?.label ?? models?.current;
@@ -118,6 +144,7 @@ export function useDialogAi({ session, dialog, colors, onReset }: {
 
   return {
     actions,
+    turnItems,
     /** 顶栏副标题：当前模型（点开切换） */
     modelLabel,
     onPressModel,

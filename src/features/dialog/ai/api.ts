@@ -1,5 +1,5 @@
 import type { GenerateModels, GenerateStarted } from '../../ai/AiGenerateSheet';
-import type { AiProcessBlock } from './AiBody';
+import type { AiProcessBlock, CardRunResult } from './AiBody';
 import { onShellEvent, shellRequest } from '../../shared-webview/shellRpc';
 
 /**
@@ -38,6 +38,13 @@ export function dialogAi(session: string) {
     batchCreate: (id: number, cardId: string, rows: { index: number; name: string }[]) => shellRequest<{ created: number; errors: Record<number, string> }>(
       'ai.batchCreate', { session, id, cardId, rows }, BATCH_TIMEOUT,
     ),
+    /** 带操作的卡片上的操作（见 AiActions.cardRun） */
+    cardRun: (id: number, cardId: string, action: string, params?: Record<string, unknown>) => shellRequest<CardRunResult>(
+      'ai.cardRun', { session, id, cardId, action, ...params }, BATCH_TIMEOUT,
+    ),
+    proactiveToggle: (key: string, enabled: boolean) => shellRequest('ai.proactiveToggle', { session, key, enabled }),
+    /** 最后一轮重新生成（id 为回复）或改问题再问（id 为提问，带 text） */
+    regenerate: (id: number, text?: string) => shellRequest('ai.regenerate', { session, id, ...(text === undefined ? {} : { text }) }),
     setModel: (model: string) => shellRequest('ai.setModel', { session, model }),
     /** 新会话、切换历史会话：完成后网页已换成新会话的消息 */
     sessionCreate: () => shellRequest('ai.sessionCreate', { session }),

@@ -146,6 +146,7 @@ export function AssistantScreen({ sessionId, dialogId, taskId, url, appWindow }:
       failed(error);
       throw error;
     }),
+    cardRun: (msgId, cardId, action, params) => api.cardRun(msgId, cardId, action, params),
     openTask: (taskId) => {
       taskApi.open(taskId).catch(failed);
     },

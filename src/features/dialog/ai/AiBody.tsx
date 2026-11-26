@@ -8,6 +8,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type ComponentRef }
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
+import { showToast } from '../../../bridge/modules/eeui/ToastHost';
 import { UserAvatar } from '../../../ui/Avatar';
 import { Icon } from '../../../ui/Icon';
 import { MatrixLoader } from '../../../ui/MatrixLoader';
@@ -18,6 +19,7 @@ import { flowColor } from '../../task/api';
 import { descriptionTone } from '../../task/TaskDescription';
 import { RichBlocks, type BubbleTone, type RichHandlers } from '../message/RichText';
 import type { AiBlock, AiBody, AiCard, AiConfirm, AiRow, AiTaskRow, WebUser } from '../message/types';
+import { ACTION_CARD_TEXTS, ActionCard, isActionCard } from './ActionCards';
 
 /** 进行中轮换的状态提示 */
 const TIPS = ['执行中...', '正在分析...', '深入思考中...', '梳理思路中...', '正在整理...', '正在查阅资料...', '组织语言中...', '推敲细节中...', '反复斟酌中...', '正在核对信息...'];
@@ -25,8 +27,15 @@ const TIPS = ['执行中...', '正在分析...', '深入思考中...', '梳理�
 export const AI_TEXTS = [
   ...TIPS, '正在执行中', '执行工具 (*) 次', '执行工具 (*) 次，其中 (*) 次失败', '已处理', '思考中', '已思考', '参数', '结果', '高风险',
   '已确认执行', '已取消', '确认已过期', '需要你确认', '取消', '确认执行', '等待发起人确认', '执行计划', '等待确认', '正在处理...', '已停止', '停止',
-  '无法查看', '项目', '已创建(*)个任务', '全部创建 ((*))',
+  '无法查看', '项目', '已创建(*)个任务', '全部创建 ((*))', ...ACTION_CARD_TEXTS,
+  'AI 回答，仅供参考', '来自「(*)」', '已关闭「(*)」', '不再提醒这类', '撤销', '操作失败',
 ] as const;
+
+/** 卡片操作的结果：msg 为成功提示，confirm 为改时间前要确认（确认后带 confirmed 再做一次） */
+export interface CardRunResult {
+  msg?: string;
+  confirm?: { title: string; content: string };
+}
 
 /** AI 回复里的操作，由会话页实现（含确认与提示） */
 export interface AiActions {
@@ -35,6 +44,10 @@ export interface AiActions {
   dismissCard: (msgId: number, cardId: string) => Promise<unknown>;
   /** resolve 各行失败原因 */
   batchCreate: (msgId: number, cardId: string, rows: { index: number; name: string }[]) => Promise<Record<number, string>>;
+  /** 带操作的卡片（汇报草稿、定时事项、跟进、风险、已记住）上的操作；失败 reject 原因，由卡片提示 */
+  cardRun: (msgId: number, cardId: string, action: string, params?: Record<string, unknown>) => Promise<CardRunResult>;
+  /** 关掉 / 重新打开这类主动消息；失败 reject 原因（只有会话页有主动消息） */
+  toggleProactive?: (key: string, enabled: boolean) => Promise<unknown>;
   openTask: (taskId: number) => void;
   /** 点任务的状态圈：在它旁边弹出状态菜单 */
   taskStatus: (taskId: number) => void;
@@ -78,9 +91,45 @@ export const AiBodyView = memo(function AiBodyView({ msgId, body, tone, colors, 
       {active && <StatusLine status={body.status} showTips={body.blocks.length > 0} ctx={ctx} />}
       {body.status === 'error' && !!body.error && <Text style={[typography.footnote, { color: colors.danger }]}>{body.error}</Text>}
       {body.status === 'cancelled' && <Text style={[typography.footnote, { color: tone.muted }]}>{t('已停止')}</Text>}
+      {!!body.proactive && <ProactiveFooter proactive={body.proactive} tone={tone} colors={colors} actions={actions} />}
+      {!!body.quota && <Text style={[typography.caption, { color: tone.muted }]}>{body.quota}</Text>}
     </View>
   );
 });
+
+/**
+ * 主动消息底部：来自哪一项；个人的可「不再提醒这类」，关掉后可撤销（只记在这条消息上，之后在 AI 应用「主动消息」里改）
+ * 项目群里项目职责发的只显示来源（在项目设置里改），有问必答前面加「AI 回答，仅供参考」
+ */
+function ProactiveFooter({ proactive, tone, colors, actions }: {
+  proactive: NonNullable<AiBody['proactive']>; tone: BubbleTone; colors: Colors; actions?: AiActions;
+}) {
+  const [off, setOff] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const toggle = actions?.toggleProactive;
+  const press = () => {
+    if (!toggle || busy) return;
+    setBusy(true);
+    toggle(proactive.key, off)
+      .then(() => setOff(!off))
+      .catch((error: unknown) => showToast({ message: (error instanceof Error && error.message) || t('操作失败'), type: 'error' }))
+      .finally(() => setBusy(false));
+  };
+  const source = off ? t('已关闭「(*)」', proactive.source) : t('来自「(*)」', proactive.source);
+  return (
+    <View style={styles.proactive}>
+      <Text style={[typography.caption, styles.flex, { color: tone.muted }]}>
+        {proactive.project && proactive.answer ? `${t('AI 回答，仅供参考')} · ` : ''}
+        {source}
+      </Text>
+      {!proactive.project && !!toggle && (
+        <Pressable hitSlop={8} disabled={busy} onPress={press} style={({ pressed: down }) => [down && styles.pressed, busy && styles.disabled]}>
+          <Text style={[typography.caption, { color: colors.link }]}>{off ? t('撤销') : t('不再提醒这类')}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
 
 export type AiProcessBlock = Extract<AiBlock, { t: 'process' }>;
 
@@ -406,7 +455,11 @@ function CardView({ card, ctx }: { card: AiCard; ctx: Ctx }) {
   return (
     <View style={[styles.card, { borderColor: tone.separator }]}>
       {!!card.title && <Text style={[typography.subhead, styles.bold, styles.cardTitle, { color: tone.text }]}>{card.title}</Text>}
-      {card.card === 'tasks' ? <TaskRows rows={card.rows} ctx={ctx} /> : <BatchCard card={card} ctx={ctx} />}
+      {card.card === 'tasks'
+        ? <TaskRows rows={card.rows} ctx={ctx} />
+        : isActionCard(card)
+          ? <ActionCard card={card} msgId={ctx.msgId} tone={tone} colors={ctx.colors} actions={ctx.actions} />
+          : <BatchCard card={card} ctx={ctx} />}
     </View>
   );
 }
@@ -635,4 +688,5 @@ const styles = StyleSheet.create({
   batchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 40 },
   batchInput: { minHeight: 27, paddingVertical: 4, paddingHorizontal: 0, borderBottomWidth: StyleSheet.hairlineWidth },
   batchFoot: { marginTop: spacing.sm },
+  proactive: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
 });

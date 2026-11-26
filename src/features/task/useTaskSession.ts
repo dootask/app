@@ -88,6 +88,24 @@ export interface WebTask {
   files: TaskFile[];
   subtasks: Subtask[];
   related: RelatedTask[];
+  employee: TaskEmployee;
+}
+
+export type TaskEmployeeStatus = 'working' | 'review' | 'help' | 'failed';
+
+/** 交给 AI 员工：当前指派（没交为 null）与能交给的员工（已有指派、不能交时为空） */
+export interface TaskEmployee {
+  assignment: {
+    userid: number;
+    name: string;
+    avatar: string;
+    /** 指派人 */
+    assigner: number;
+    status: TaskEmployeeStatus;
+    /** 没做成的原因 */
+    error: string;
+  } | null;
+  options: { userid: number; name: string; avatar: string }[];
 }
 
 /** 可选的任务颜色：value 存进任务的 color（空为默认），swatch 为菜单里的色点 */

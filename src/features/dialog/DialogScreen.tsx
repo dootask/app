@@ -156,6 +156,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt, compose }: { d
     chatRef.current?.scrollToBottom();
   }, [jumpToLatest]);
   const ai = useDialogAi({ session: session.session, dialog, colors, onReset: onAiReset });
+  const { turnItems } = ai;
   const onQuote = useCallback((id: number) => {
     jumpTo(id).then((found) => {
       if (found) chatRef.current?.scrollToMessage(String(id));
@@ -511,6 +512,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt, compose }: { d
       // ② 处理这条消息
       const manage: MenuItem[] = [];
       if (info.isOwn && msg.editable) manage.push({ key: 'edit', label: t('编辑'), icon: Pencil, onPress: () => startEdit(msg) });
+      manage.push(...turnItems(msg));
       if (info.isOwn) {
         manage.push({
           key: 'withdraw',
@@ -588,7 +590,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt, compose }: { d
     });
   }, [
     thread, setFilter, onQuote, inputBlocked, enterSelection, dialog?.top?.id, emojis, startReply, startEdit, openFile, fileUrl, toggleTop, setTodo, openTodoList, openNewTask,
-    voice2text, translate, hideTranslation, tag, favorited, favorite, favoriteRemark, withdraw, onReact, openMenu, onPendingLongPress,
+    voice2text, translate, hideTranslation, tag, favorited, favorite, favoriteRemark, withdraw, onReact, openMenu, onPendingLongPress, turnItems,
   ]);
 
   // 打开时定位一次（最新一页同步完才做，否则同步回来的数据会把位置冲掉）：

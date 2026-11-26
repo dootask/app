@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type React
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInLeft, FadeInRight } from 'react-native-reanimated';
 
+import { UserAvatar } from './Avatar';
 import { BottomSheet, type SheetControl } from './BottomSheet';
 import { Icon } from './Icon';
 import { MenuDivider } from './List';
@@ -29,6 +30,8 @@ export interface MenuItem {
   iconSize?: number;
   /** 左侧色点（颜色），与图标二选一 */
   dot?: string;
+  /** 左侧头像（选人，如交给哪个 AI 员工），与图标二选一 */
+  avatar?: { uri: string; name: string };
   /** 文字画成标签：这个颜色的字压在同色淡底上（工作流状态，同网页） */
   tag?: string;
   /** 当前项：右侧打勾 */
@@ -239,6 +242,8 @@ function Row({ item, colors, onPress }: { item: MenuItem; colors: Colors; onPres
         </View>
       ) : item.dot ? (
         <View style={styles.dotBox}><View style={[styles.dot, { backgroundColor: item.dot }]} /></View>
+      ) : item.avatar ? (
+        <UserAvatar uri={item.avatar.uri} name={item.avatar.name} size={32} />
       ) : null}
       {item.tag ? (
         <View style={styles.tagBox}>

@@ -1,4 +1,4 @@
-import { CalendarClock, CalendarPlus, ChevronDown, CircleDot, Eye, Flag, PencilLine, Plus, Repeat, Tag, Trash2, UserRound, UsersRound, type LucideIcon } from 'lucide-react-native';
+import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, CircleDot, Eye, Flag, PencilLine, Plus, Repeat, RotateCcw, Tag, Trash2, Undo2, UserRound, UsersRound, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type TextStyle } from 'react-native';
 
@@ -20,7 +20,7 @@ import { TAG_TEXTS, TagPill, TagSheet } from './TagSheet';
 import { TaskTimeSheet, TIME_SHEET_TEXTS } from './TaskTimeSheet';
 import { formatCountdown, formatRange } from './times';
 import { toastError, toastMsg } from './useTaskStatusMenu';
-import type { WebTask } from './useTaskSession';
+import type { TaskEmployeeStatus, WebTask } from './useTaskSession';
 import { TIMES_CHANGE_TEXTS, useTimesChange } from './useTimesChange';
 
 const LOOPS = [
@@ -38,7 +38,17 @@ export const PROPS_TEXTS = [
   '属性', '状态', '负责人', '协助人员', '计划时间', '优先级', '标签', '可见性', '重复周期', '未设置', '项目人员', '任务人员', '指定成员', '项目人员可见',
   '任务人员可见', '任务延期', '修改时间', '清除时间', '超期未完成', '下个周期', '自定义', '每(*)天', '重复周期（天）', '请输入1-999之间的整数', '修改负责人', '修改协助人员',
   '选择指定人员', '最多只能选择(*)个', '你当前是负责人，确定要转为协助人员吗？', '周期任务的子任务时间将被重置，是否继续？', '确定', '加载失败', '暂无',
+  'AI 员工', '交给 AI 员工', 'AI 干活中', 'AI 已完成，待审阅', 'AI 需要帮助', '没做成', '通过', '再改改', '重试', '收回',
+  '写下要改的地方，(*)会按意见重做一版', '请写下要改的地方', '收回后(*)会停止干活并退出讨论区，确定收回吗？',
 ] as const;
+
+/** 交给 AI 员工的状态标记（同网页 TaskEmployeeChip） */
+const EMPLOYEE_STATUS: Record<TaskEmployeeStatus, { label: string; color: (colors: Colors) => string }> = {
+  working: { label: 'AI 干活中', color: (colors) => colors.link },
+  review: { label: 'AI 已完成，待审阅', color: (colors) => colors.primaryText },
+  help: { label: 'AI 需要帮助', color: (colors) => colors.warning },
+  failed: { label: '没做成', color: (colors) => colors.danger },
+};
 
 /** 属性行的「首行」高度：图标、标签与内容第一行（文字、头像、胶囊）都在这个高度里居中 */
 const LINE = 26;
@@ -151,6 +161,54 @@ export function useTaskProps(task: WebTask, userId: number, defaultTime: [string
     ]] });
   };
 
+  // —— 交给 AI 员工 ——
+  const { assignment } = task.employee;
+  /** 负责人或指派人可以审阅、收回 */
+  const reviewer = !!assignment && (assignment.assigner === userId || task.owners.includes(userId));
+
+  const pickEmployee = () => showActionSheet({
+    title: t('交给 AI 员工'),
+    groups: [task.employee.options.map((item) => ({
+      key: String(item.userid),
+      label: item.name,
+      avatar: { uri: item.avatar, name: item.name },
+      onPress: () => save(taskApi.assignEmployee(id, item.userid)).catch(() => {}),
+    }))],
+  });
+
+  const pressEmployee = () => {
+    if (!assignment) return;
+    const { name, status } = assignment;
+    const revise = () => showInputSheet({
+      title: t('再改改'),
+      placeholder: t('写下要改的地方，(*)会按意见重做一版', name),
+      multiline: true,
+      maxLength: 2000,
+      onOk: (value) => value.trim()
+        ? save(taskApi.reviewEmployee(id, 'revise', value))
+        : Promise.reject(new Error(t('请写下要改的地方'))),
+    });
+    const recall = () => {
+      confirmDialog({ title: t('收回'), message: t('收回后(*)会停止干活并退出讨论区，确定收回吗？', name), okText: t('收回'), okStyle: 'destructive' })
+        .then(() => save(taskApi.recallEmployee(id)))
+        .catch(() => {});
+    };
+    const review: MenuItem[] = [];
+    if (status === 'review') {
+      review.push(
+        { key: 'approve', label: t('通过'), icon: Check, onPress: () => save(taskApi.reviewEmployee(id, 'approve')).catch(() => {}) },
+        { key: 'revise', label: t('再改改'), icon: PencilLine, onPress: revise },
+      );
+    }
+    if (status === 'failed') {
+      review.push({ key: 'retry', label: t('重试'), icon: RotateCcw, onPress: () => save(taskApi.reviewEmployee(id, 'retry')).catch(() => {}) });
+    }
+    showActionSheet({
+      title: name,
+      groups: [review, [{ key: 'recall', label: t('收回'), icon: Undo2, danger: true, onPress: recall }]].filter((group) => group.length > 0),
+    });
+  };
+
   const close = () => setSheet(null);
 
   const sheets: ReactNode = (
@@ -227,6 +285,9 @@ export function useTaskProps(task: WebTask, userId: number, defaultTime: [string
     pressTags: () => setSheet('tags'),
     pressOwners: () => setSheet('owners'),
     pressAssists: () => setSheet('assists'),
+    reviewer,
+    pressEmployee,
+    pickEmployee,
   };
 }
 
@@ -313,13 +374,19 @@ export function TaskProps({ task, users, editable, colors, actions, sections, on
       ),
     },
   ];
+  const { assignment, options } = task.employee;
+  // 交给 AI 员工：排在协助人员后面；有指派时显示员工和状态，没有时能交就进加号行
+  rows.splice(2, 0, {
+    key: 'employee', icon: Bot, label: t('AI 员工'), set: !!assignment, onPress: actions.pickEmployee,
+    content: assignment && <EmployeeChip assignment={assignment} colors={colors} />,
+  });
   const shown = rows.filter((row) => row.set);
-  const rest = editable ? rows.filter((row) => !row.set) : [];
+  const rest = editable ? rows.filter((row) => !row.set && (row.key !== 'employee' || options.length > 0)) : [];
   const addable = editable ? sections : [];
 
   const pressPlus = () => showActionSheet({
     groups: [
-      rest.map((row) => ({ key: row.key, label: row.label, icon: row.icon, onPress: row.onPress })),
+      rest.map((row) => ({ key: row.key, label: row.key === 'employee' ? t('交给 AI 员工') : row.label, icon: row.icon, onPress: row.onPress })),
       addable.map((item) => ({ key: item.key, label: item.label, icon: item.icon, onPress: item.onAdd })),
     ].filter((group) => group.length > 0),
   });
@@ -335,7 +402,12 @@ export function TaskProps({ task, users, editable, colors, actions, sections, on
           </View>
         </PropRow>
       )}
-      {shown.map((row) => (
+      {shown.map((row) => row.key === 'employee' ? (
+        // 审阅、收回只给负责人和指派人，部门只读不影响
+        <PropRow key={row.key} icon={row.icon} label={row.label} editable={actions.reviewer} colors={colors} onPress={actions.pressEmployee}>
+          {row.content}
+        </PropRow>
+      ) : (
         <PropRow key={row.key} icon={row.icon} label={row.label} editable={editable} colors={colors} onPress={row.onPress}>
           {row.content}
         </PropRow>
@@ -366,7 +438,8 @@ export function PropRow({ icon, label, editable, colors, onPress, children }: {
       style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
     >
       <View style={styles.line}><Icon icon={icon} color={colors.text3} size={ICON_SIZE} /></View>
-      <Text style={[typography.subhead, styles.labelText, styles.label, { color: colors.text3 }]} numberOfLines={1}>{label}</Text>
+      {/* 标签列定宽对齐；英文等较长的标签（如 AI employee）折成两行，不截断 */}
+      <Text style={[typography.subhead, styles.labelText, styles.label, { color: colors.text3 }]} numberOfLines={2}>{label}</Text>
       <View style={styles.content}>{children}</View>
     </Pressable>
   );
@@ -375,6 +448,26 @@ export function PropRow({ icon, label, editable, colors, onPress, children }: {
 /** 属性的文字值，muted 为未设置之类的占位 */
 export function PropText({ muted, colors, children }: { muted?: boolean; colors: Colors; children: ReactNode }) {
   return <Text style={[typography.callout, styles.valueText, { color: muted ? colors.text4 : colors.text }]}>{children}</Text>;
+}
+
+/** 交给的 AI 员工：头像、名字、状态标记；没做成时下面写原因 */
+function EmployeeChip({ assignment, colors }: { assignment: NonNullable<WebTask['employee']['assignment']>; colors: Colors }) {
+  const status = EMPLOYEE_STATUS[assignment.status];
+  const color = status.color(colors);
+  return (
+    <>
+      <View style={styles.inline}>
+        <UserAvatar uri={assignment.avatar} name={assignment.name} size={24} />
+        <Text style={[typography.callout, styles.name, { color: colors.text }]} numberOfLines={1}>{assignment.name}</Text>
+        <View style={[styles.statusTag, { backgroundColor: `${color}1A` }]}>
+          <Text style={[typography.caption, { color }]} numberOfLines={1}>{t(status.label)}</Text>
+        </View>
+      </View>
+      {assignment.status === 'failed' && !!assignment.error && (
+        <Text style={[typography.footnote, { color: colors.text3 }]}>{assignment.error}</Text>
+      )}
+    </>
+  );
 }
 
 /** 优先级：色点加名称的胶囊 */
@@ -516,5 +609,6 @@ const styles = StyleSheet.create({
   // 标签高 20，上下补到首行高度
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, paddingVertical: (LINE - 20) / 2 },
   badge: { paddingHorizontal: spacing.sm, borderRadius: radius.pill, borderWidth: 1 },
+  statusTag: { flexShrink: 0, marginLeft: spacing.xs, paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.pill },
   badgeText: { fontVariant: ['tabular-nums'] },
 });

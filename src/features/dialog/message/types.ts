@@ -92,6 +92,10 @@ export interface AiBody {
   mine: boolean;
   error?: string;
   blocks: AiBlock[];
+  /** 主动消息来自哪一项（结束后才有）：project 为项目群里项目职责发的（不能在这里关），answer 为有问必答；key 为关掉这类时用的 */
+  proactive?: { source: string; key: string; project: boolean; answer: boolean };
+  /** 今天还能找 TA 几次（有上限且快用完时才有） */
+  quota?: string;
 }
 
 export type AiRowState = 'running' | 'done' | 'error' | 'confirming' | 'skipped';
@@ -158,7 +162,32 @@ export type AiCard =
     created: { taskId: number; name: string }[];
     canAct: boolean;
   })
+  | (AiCardBase & AiActionCard)
   | (AiCardBase & { card: 'fallback'; blocks: Block[] });
+
+/** 跟进卡、风险卡共有的任务信息；remind 为「提醒」的默认文字 */
+interface AiCardTask {
+  taskId: number;
+  name: string;
+  end: string;
+  /** 负责人昵称，逗号分隔 */
+  owners: string;
+  lastActive: string;
+  remind: string;
+}
+
+/** 带操作的卡片；status 为空是待处理，canAct 为当前用户能操作 */
+export type AiActionCard =
+  /** 日报 / 周报草稿：receivers 为汇报对象昵称（空时只能打开修改）；status '' / submitted */
+  | { card: 'report'; name: string; done: number; unfinished: number; receivers: string; status: string; canAct: boolean }
+  /** 定时事项提议：ready 为周期有效能创建；status '' / created / dismissed */
+  | { card: 'routine'; name: string; when: string; prompt: string; ready: boolean; status: string; canAct: boolean }
+  /** 跟进我派出的事：status '' / reminded / delayed / ignored */
+  | (AiCardTask & { card: 'followup'; project: string; overdue: boolean; status: string; delayedTo: string; canAct: boolean })
+  /** 项目风险：kind overdue / unowned / idle；status '' / reminded / delayed / claimed，by 为处理人昵称 */
+  | (AiCardTask & { card: 'risk'; kind: string; status: string; by: string; delayedTo: string; canAct: boolean })
+  /** 已记住 */
+  | { card: 'memory'; content: string; forgotten: boolean; canAct: boolean };
 
 export type AiBlock =
   | { t: 'process'; key: string; live: boolean; toolCount: number; failedCount: number; startedAt: number; items: AiRow[] }
@@ -218,9 +247,13 @@ export interface WebMsg {
   unplayed?: boolean;
   /** 自己发的文本消息能否在原生输入栏编辑 */
   editable?: boolean;
-  /** 自己刚撤回的消息占位，可以重新编辑 */
   forwardable?: boolean;
+  /** 自己刚撤回的消息占位，可以重新编辑 */
   reEdit?: boolean;
+  /** AI 员工私聊最后一轮（我发起、已结束）的回复：长按可重新生成 */
+  regenerate?: boolean;
+  /** 同一轮的文本提问：长按可编辑问题，值为问题原文（不含图片） */
+  question?: string;
   /** 译文：label 为目标语言名称 */
   translation?: { label: string; text: string };
 }

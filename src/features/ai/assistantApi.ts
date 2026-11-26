@@ -1,4 +1,5 @@
 import type { AiBody } from '../dialog/message/types';
+import type { CardRunResult } from '../dialog/ai/AiBody';
 import { onShellEvent, shellRequest } from '../shared-webview/shellRpc';
 import type { AiModels } from './AiComposer';
 
@@ -112,6 +113,10 @@ export function assistantApi(session: string) {
     /** 勾选的行逐条建任务；errors 为各行失败原因 */
     batchCreate: (messageId: number, cardId: string, rows: { index: number; name: string }[]) => shellRequest<{ created: number; errors: Record<number, string> }>(
       'assistant.batchCreate', { session, messageId, cardId, rows }, BATCH_TIMEOUT,
+    ),
+    /** 带操作的卡片上的操作（见 AiActions.cardRun） */
+    cardRun: (messageId: number, cardId: string, action: string, params?: Record<string, unknown>) => shellRequest<CardRunResult>(
+      'assistant.cardRun', { session, messageId, cardId, action, ...params }, BATCH_TIMEOUT,
     ),
     feedback: (messageId: number, value: Feedback, reason?: string) => shellRequest('assistant.feedback', { session, messageId, value, reason }),
     loadMore: () => shellRequest('assistant.loadMore', { session }),
