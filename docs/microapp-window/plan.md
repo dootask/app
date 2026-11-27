@@ -55,7 +55,7 @@
 ## 通信
 
 - 应用 WebView 里的网页 → 原生：`SharedWebView` 通道（每个 WebView 都有），消息带 `type`；原生 → 网页：`window.__appWindowReceive(message)`。网页由启动脚本里的 `window.__dootaskAppWindow` 知道自己在 App 应用窗口里。
-- 主页面网页 → 原生：沿用共享 WebView 的壳通道，打开应用发 `openMicroApp`，给某个应用窗口发消息发 `appWindow`（{name, message}）；原生 → 主页面：`window.__shellAppWindow(event)`（应用窗口发 `main` 交来的事：全局命令、打开原生页、原生选择会员页，原生加上 `window` 为应用入口）。
+- 主页面网页 → 原生：沿用共享 WebView 的壳通道，打开应用发 `openMicroApp`（带 `transient`：入口不在任何菜单里的临时页面，退出应用页就销毁，不转后台、应用条不列），给某个应用窗口发消息发 `appWindow`（{name, message}）；原生 → 主页面：`window.__shellAppWindow(event)`（应用窗口发 `main` 交来的事：全局命令、打开原生页、原生选择会员页，原生加上 `window` 为应用入口）。
 
 ## 验收
 

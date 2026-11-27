@@ -16,6 +16,7 @@ import { MAIN_WEB_URL } from '../../config';
  * - 离开（返回、胶囊「×」、系统把页面栈换掉）：页面出栈，WebView 停 park、网页休眠，转到后台（没有悬浮球，
  *   从应用中心等入口再打开时恢复）；不问应用，一定走得了
  * - 关闭（胶囊菜单「关闭应用」问过应用、应用自己 close()）：页面出栈后销毁 WebView
+ * - 临时页面（transient，入口不在任何菜单里，如 OKR 详情）：离开也是出栈后销毁，不转后台，应用条不列
  * - 后台最多 MAX_BACKGROUND 个：离开后超出时从最早的开始问（不弹确认），拦住的留下
  * 打开的应用是应用级状态，不属于某个页面
  */
@@ -32,6 +33,8 @@ export interface MicroAppInfo {
   sdk: boolean;
   origins: string[];
   immersive: boolean;
+  /** 临时页面：离开就销毁，不转后台，应用条不列 */
+  transient: boolean;
   /** 沉浸式胶囊一出现的位置（menu_items 的 capsule.position.mobile，top 从安全区下沿算），缺的一边用默认值 */
   capsule?: { top?: number; right?: number };
   background: { light: string; dark: string };
@@ -126,9 +129,9 @@ export function getMicroAppWindow(name: string): MicroAppWindow | undefined {
   return windows.get(name);
 }
 
-/** 打开着的应用（后台的、页面栈里的） */
+/** 打开着的应用（后台的、页面栈里的），不含临时页面 */
 export function openedMicroApps(): MicroAppWindow[] {
-  return [...windows.values()];
+  return [...windows.values()].filter((win) => !win.info.transient);
 }
 
 /** 后台的应用，最近离开的在前 */
@@ -332,7 +335,7 @@ export async function openMicroApp(info: MicroAppInfo): Promise<void> {
   }
 }
 
-/** 应用页挂载：WebView 挂到页面的占位上，登记退出方法；返回卸载时调用的函数（关闭的销毁，其他转到后台） */
+/** 应用页挂载：WebView 挂到页面的占位上，登记退出方法；返回卸载时调用的函数（关闭的、临时页面销毁，其他转到后台） */
 export function attachMicroAppPage(name: string, dismiss: () => void): () => void {
   const win = windows.get(name);
   if (!win) return () => {};
@@ -344,7 +347,7 @@ export function attachMicroAppPage(name: string, dismiss: () => void): () => voi
     if (win.dismiss !== dismiss) return;
     win.dismiss = null;
     win.shown = false;
-    if (win.closing) {
+    if (win.closing || win.info.transient) {
       destroyWindow(win);
       return;
     }
