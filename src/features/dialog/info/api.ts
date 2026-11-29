@@ -14,7 +14,7 @@ export interface DialogInfo {
   name: string;
   avatar: string;
   /** 单聊对方；tags 为网页缓存里的个性标签（没缓存过为空），先显示再取最新 */
-  peer: { userid: number; bot: boolean; tags: UserTag[] } | null;
+  peer: { userid: number; bot: boolean; /** AI 员工 */ ai: boolean; tags: UserTag[] } | null;
   people: number;
   ownerId: number;
   deputyIds: number[];
@@ -55,6 +55,8 @@ export interface Member {
   nickname: string;
   userimg: string;
   bot: boolean;
+  /** AI 员工 */
+  ai: boolean;
   online: boolean;
   role: 'owner' | 'deputy' | '';
   /** 搜索用：昵称、邮箱、拼音（小写） */

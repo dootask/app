@@ -19,7 +19,7 @@ import { AddMembersSheet, ADD_MEMBERS_TEXTS } from './AddMembersSheet';
 import { dialogInfoApi as api, type DialogInfo, type Member } from './api';
 
 const TEXTS = [
-  ...ADD_MEMBERS_TEXTS, '群成员 ((*)人)', '转让群主', '转让群主身份', '确定转让', '搜索', '群主', '群管理员', '机器人', '暂无', '加载失败', '操作失败', '取消',
+  ...ADD_MEMBERS_TEXTS, '群成员 ((*)人)', '转让群主', '转让群主身份', '确定转让', '搜索', '群主', '群管理员', '机器人', 'AI 员工', '暂无', '加载失败', '操作失败', '取消',
   '查看资料', '发送消息', '任命群管理员', '罢免群管理员', '移出群组', '你确定要将【(*)】移出群组吗？',
 ] as const;
 
@@ -131,7 +131,7 @@ function MemberList({ dialogId, transfer, info, members, error, colors, onChange
               </View>
               <Text style={[typography.body, styles.name, { color: colors.text }]} numberOfLines={1}>{item.nickname}</Text>
               {!!item.role && <Tag text={t(item.role === 'owner' ? '群主' : '群管理员')} strong colors={colors} />}
-              {item.bot && <Tag text={t('机器人')} colors={colors} />}
+              {item.bot && <Tag text={item.ai ? t('AI 员工') : t('机器人')} colors={colors} />}
             </Pressable>
           )}
         />

@@ -34,7 +34,7 @@ const TEXTS = [
   ...CREATE_GROUP_TEXTS,
   ...ADD_MEMBERS_TEXTS,
   ...AVATAR_TEXTS,
-  '搜索消息', '聊天内容', '匿名消息', '发送匿名消息', '匿名发送', '匿名消息将通过匿名消息（机器人）发送给对方，不会记录你的任何身份信息', '举报投诉', ...Object.values(GROUP_TYPE_TEXTS), '聊天资料', '群组设置', '共(*)人', '机器人', '群成员', '查看全部', '添加', '置顶该聊天', '消息免打扰', '标记未读', '标记已读',
+  '搜索消息', '聊天内容', '匿名消息', '发送匿名消息', '匿名发送', '匿名消息将通过匿名消息（机器人）发送给对方，不会记录你的任何身份信息', '举报投诉', ...Object.values(GROUP_TYPE_TEXTS), '聊天资料', '群组设置', '共(*)人', '机器人', 'AI 员工', '群成员', '查看全部', '添加', '置顶该聊天', '消息免打扰', '标记未读', '标记已读',
   '颜色', '默认', '不显示该会话', '创建群组', '机器人设置', '转让群主', '退出群组', '解散群组', '群名称', '群头像', '完成', '取消', '操作失败', '加载失败',
   '你确定要退出群组吗？', '你确定要解散【(*)】群组吗？', '打开项目', '打开任务', '打开OKR', '查看头像',
 ] as const;
@@ -193,7 +193,7 @@ export function DialogInfoScreen({ dialogId }: { dialogId: number }) {
             {peer ? <UserAvatar uri={info.avatar} name={info.name} size={64} /> : <DialogAvatar person size={64} />}
             <View style={styles.profileTexts}>
               <Text style={[typography.title2, { color: colors.text }]} numberOfLines={2}>{info.name}</Text>
-              {peer?.bot && <Text style={[typography.footnote, { color: colors.text3 }]}>{t('机器人')}</Text>}
+              {peer?.bot && <Text style={[typography.footnote, { color: colors.text3 }]}>{peer.ai ? t('AI 员工') : t('机器人')}</Text>}
               {peerTags.length > 0 && (
                 <View style={styles.tags}>
                   {peerTags.map((tag) => (

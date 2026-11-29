@@ -21,7 +21,7 @@ import { CREATE_GROUP_TEXTS, CreateGroupSheet } from './CreateGroupSheet';
 const TEXTS = [
   ...CREATE_GROUP_TEXTS,
   '个人信息', '职位/职称', '部门', '邮箱', '电话', '生日', '个性标签', '管理', '添加标签', '我的群组', '共同群组', '项目与任务', '(*)个',
-  '开始聊天', '创建群组', '打电话', '发邮件', '机器人', '操作失败', '加载失败',
+  '开始聊天', '创建群组', '打电话', '发邮件', '机器人', 'AI 员工', '操作失败', '加载失败',
 ] as const;
 
 function failed(error: unknown) {
@@ -114,7 +114,8 @@ export function UserProfileScreen({ userid }: { userid: number }) {
           ) : <Blank width={120} lineHeight={typography.title1.lineHeight} colors={colors} />}
           <View style={styles.status}>
             {head?.bot
-              ? <Text style={[typography.footnote, { color: colors.text3 }]}>{t('机器人')}</Text>
+              // 带来的头像名字里分不出 AI 员工，资料到了再显示，免得「机器人」闪成「AI 员工」
+              ? profile && <Text style={[typography.footnote, { color: colors.text3 }]}>{profile.ai ? t('AI 员工') : t('机器人')}</Text>
               : profile ? (
                 <>
                   <View style={[styles.dot, { backgroundColor: profile.online.online ? colors.online : colors.text4 }]} />

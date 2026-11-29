@@ -23,6 +23,8 @@ export interface UserProfile {
   nickname: string;
   userimg: string;
   bot: boolean;
+  /** AI 员工 */
+  ai: boolean;
   online: { online: boolean; text: string };
   profession: string;
   department: string;

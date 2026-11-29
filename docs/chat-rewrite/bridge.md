@@ -341,7 +341,7 @@
 | `task.setTags` | `{id, tags}` | `{msg}`：`tags` 为 `[{name, color}]`，按名称识别 |
 | `task.priorities` | — | `[{level, name, color, days, isDefault}]`：系统设置的优先级；`days` 为新建任务选它时自动设的计划天数（0 为不限时），`isDefault` 为新建任务的默认项 |
 | `task.setPriority` | `{id, level}` | `{msg}` |
-| `task.members` | `{id?, projectId?}` | `[{userid, nickname, userimg, bot, online, key}]`：任务所在项目（传 `projectId` 时为该项目，移动、复制选人用；新建任务只传 `projectId`）的成员（选负责人、协助人员、可见成员用），`key` 为搜索用的昵称、邮箱、拼音 |
+| `task.members` | `{id?, projectId?}` | `[{userid, nickname, userimg, bot, ai, online, key}]`：任务所在项目（传 `projectId` 时为该项目，移动、复制选人用；新建任务只传 `projectId`）的成员（选负责人、协助人员、可见成员用），`ai` 为 AI 员工，`key` 为搜索用的昵称、邮箱、拼音 |
 | `task.setOwners` | `{id, owners}` | `{msg}`：空数组为清空负责人 |
 | `task.setAssists` | `{id, assists}` | `{msg}`：空数组为清空协助人员 |
 | `task.assignEmployee` | `{id, employee}` | `{msg}`：把任务交给 AI 员工（`employee` 为 `task.employee.options` 里的 userid）；任务页须在订阅中，结果随 `task.update` 推送 |
@@ -388,7 +388,7 @@
 网页端 `utils/sharedWebViewDialogInfo.js`。改设置的方法统一返回 `{info, msg?}`：`info` 为改完后的 `dialog.info`，`msg` 为后端提示。
 
 `dialog.info` `{dialogId}` 返回：
-- `id`、`me`（当前用户）、`type`、`groupType`、`name`、`avatar`（单聊为对方头像）、`peer {userid, bot, tags}`（仅单聊；`tags` 为网页资料缓存里的个性标签，格式同 `user.tags` 的列表项，没缓存过为空，原生页先显示再经 `user.tags` 刷新）
+- `id`、`me`（当前用户）、`type`、`groupType`、`name`、`avatar`（单聊为对方头像）、`peer {userid, bot, ai, tags}`（仅单聊；`ai` 为 AI 员工；`tags` 为网页资料缓存里的个性标签，格式同 `user.tags` 的列表项，没缓存过为空，原生页先显示再经 `user.tags` 刷新）
 - `people`、`ownerId`、`deputyIds`
 - `mediaTypes`（有内容的媒体分类，见 `dialog.media`）、`linked`（项目群 / 任务群 / OKR 群关联的对象：`project / task / okr`，没有为空）、`language`（图片预览的界面语言）
 - `top`、`silence`、`silenceLocked`（系统群不能免打扰）、`unread`、`color`、`colors`（可选颜色 `{value, name, primary?}`）
@@ -412,7 +412,7 @@
 | `dialog.hide` | `{dialogId}` | `true`：不显示该会话（置顶的不能隐藏，原生不给入口） |
 | `group.rename` | `{dialogId, name}` | `{info, msg}` |
 | `group.setAvatar` | `{dialogId, image64}` | `{info, msg}`：网页上传后设为群头像，超时放宽到 60 秒 |
-| `group.members` | `{dialogId}` | `[{userid, nickname, userimg, bot, online, role, key}]`：群主、副群主在前；`role` 为 `owner` / `deputy` / 空；`key` 为搜索用的昵称、邮箱、拼音 |
+| `group.members` | `{dialogId}` | `[{userid, nickname, userimg, bot, ai, online, role, key}]`：群主、副群主在前；`ai` 为 AI 员工（标签显示「AI 员工」）；`role` 为 `owner` / `deputy` / 空；`key` 为搜索用的昵称、邮箱、拼音 |
 | `group.addMembers` | `{dialogId, userids}` | `{msg}` |
 | `group.removeMember` | `{dialogId, userid}` | `{msg}` |
 | `group.setDeputy` | `{dialogId, userid, deputy}` | `{info, msg}` |
@@ -424,7 +424,7 @@
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
-| `user.profile` | `{userid}` | 基本资料（网页缓存里有就不请求）：`nickname`、`userimg`、`bot`、`online`、`profession`、`department`、`email`、`tel`、`self`、`chat`（能否与其聊天）、`language` |
+| `user.profile` | `{userid}` | 基本资料（网页缓存里有就不请求）：`nickname`、`userimg`、`bot`、`ai`（AI 员工）、`online`、`profession`、`department`、`email`、`tel`、`self`、`chat`（能否与其聊天）、`language` |
 | `user.profileMore` | `{userid}` | 要另外请求的部分：`birthday`、`introduction`、`tags`、`tagTotal`、`groups`（共同群组数）、`works`（能否看其项目与任务）；资料页先显示基本资料，这部分到了再补上 |
 | `user.tags` / `user.tagAdd` / `user.tagUpdate` / `user.tagDelete` / `user.tagRecognize` | `{userid, name?, tagId?}` | `{list, total, msg}`：都回完整列表，同时更新网页资料缓存 |
 | `user.groups` | `{userid, page}` | `{list, hasMore}` |
