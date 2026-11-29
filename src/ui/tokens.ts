@@ -32,7 +32,13 @@ const light = {
   rowHighlight: 'rgba(132,197,106,0.14)',
   danger: '#F04A4A',
   warning: '#F5A524',
+  /** 警示色文字 / 图标（白底上 warning 对比度不足） */
+  warningText: '#B86E00',
+  /** 警示色浅底（如权限「完全允许」的图标块） */
+  warningSoft: '#FEF3E2',
   link: '#2F7AE5',
+  /** 蓝色浅底（如权限「只读」的图标块） */
+  linkSoft: '#EAF2FD',
   /** 工作流状态没设颜色时按状态取（未开始、进行中、待测试、已完成，与网页 --color-status-* 一致） */
   statusStart: '#FF7070',
   statusProgress: '#FC984B',
@@ -77,7 +83,10 @@ const dark: Colors = {
   rowHighlight: 'rgba(132,197,106,0.22)',
   danger: '#FF6961',
   warning: '#FFB340',
+  warningText: '#FFB340',
+  warningSoft: '#3A2C14',
   link: '#5B9CF0',
+  linkSoft: '#17283F',
   statusStart: '#FF7B72',
   statusProgress: '#F5A05E',
   statusTest: '#4DA8F0',

@@ -32,6 +32,7 @@ import { descriptionTone } from '../task/TaskDescription';
 import { taskApi } from '../task/api';
 import { STATUS_MENU_TEXTS, toastError as failed, useTaskStatusMenu } from '../task/useTaskStatusMenu';
 import { AiComposer, COMPOSER_TEXTS, QuestionImages, useAttachments, type AiModels } from './AiComposer';
+import type { AiMode } from './ModelModeSheet';
 import { ASSISTANT_HISTORY_TEXTS, AssistantHistorySheet } from './AssistantHistorySheet';
 import { assistantApi, type AssistantContext, type AssistantTarget, type AssistantTurn, type AssistantUpdate, type Feedback } from './assistantApi';
 
@@ -169,6 +170,17 @@ export function AssistantScreen({ sessionId, dialogId, taskId, url, appWindow }:
   const regenerate = useCallback((messageId: number, edited?: string) => {
     api.regenerate(messageId, edited).catch(failed);
   }, [api]);
+
+  /** 换权限模式：先显示新选择，保存失败时改回 */
+  const selectMode = (value: AiMode) => {
+    const prev = models?.mode?.current;
+    const set = (next: AiMode) => setModels((current) => (current?.mode ? { ...current, mode: { ...current.mode, current: next } } : current));
+    set(value);
+    api.selectMode(value).catch((error: unknown) => {
+      if (prev) set(prev);
+      failed(error);
+    });
+  };
 
   /** 换模型：先显示新选择，保存失败时改回 */
   const selectModel = (id: string) => {
@@ -323,6 +335,7 @@ export function AssistantScreen({ sessionId, dialogId, taskId, url, appWindow }:
           models={models}
           model={model}
           onModel={selectModel}
+          onMode={selectMode}
           running={busy}
           canSend={canSend}
           onSend={send}

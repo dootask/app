@@ -2,6 +2,7 @@ import type { AiBody } from '../dialog/message/types';
 import type { CardRunResult } from '../dialog/ai/AiBody';
 import { onShellEvent, shellRequest } from '../shared-webview/shellRpc';
 import type { AiModels } from './AiComposer';
+import type { AiMode } from './ModelModeSheet';
 
 /**
  * AI 助手的网页接口（网页端见 resources/web/src/shared-webview/assistant.ts，协议见 docs/chat-rewrite/bridge.md「AI 助手」）
@@ -103,6 +104,7 @@ export function assistantApi(session: string) {
     /** 模型就是和 AI 助手私聊的模型：切换即保存，发送时服务端按保存的模型回复 */
     models: () => shellRequest<AiModels>('assistant.models', { session }),
     selectModel: (model: string) => shellRequest('assistant.selectModel', { session, model }),
+    selectMode: (mode: AiMode) => shellRequest('assistant.selectMode', { session, mode }),
     /** context：带上打开时的页面信息 */
     send: (params: { text: string; images: string[]; context: boolean }) => shellRequest('assistant.send', { session, ...params }),
     /** 重新生成最后一轮；text 有值时为改了问题 */

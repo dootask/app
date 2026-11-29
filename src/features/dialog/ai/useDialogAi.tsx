@@ -3,7 +3,7 @@ import { ClockFading, MessageCirclePlus, PencilLine, RotateCw } from 'lucide-rea
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { showToast } from '../../../bridge/modules/eeui/ToastHost';
-import { showActionSheet, type MenuItem } from '../../../ui/ActionSheet';
+import type { MenuItem } from '../../../ui/ActionSheet';
 import { t } from '../../../ui/i18n';
 import { showDialog } from '../../../ui/Dialog';
 import { showInputSheet } from '../../../ui/InputSheet';
@@ -12,13 +12,14 @@ import { IconButton } from '../parts';
 import type { WebDialog, WebMsg } from '../message/types';
 import { STATUS_MENU_TEXTS, toastError as failed, useTaskStatusMenu } from '../../task/useTaskStatusMenu';
 import { taskApi } from '../../task/api';
+import { MODEL_MODE_TEXTS, showModelModeSheet } from '../../ai/ModelModeSheet';
 import { AI_TEXTS, type AiActions } from './AiBody';
 import { AiComposeSheet, COMPOSE_TEXTS } from './AiComposeSheet';
 import { AiHistorySheet, HISTORY_TEXTS } from './AiHistorySheet';
 import { dialogAi } from './api';
 
 export const DIALOG_AI_TEXTS = [
-  ...AI_TEXTS, ...HISTORY_TEXTS, ...COMPOSE_TEXTS, ...STATUS_MENU_TEXTS, '确定要停止生成吗？', '停止', '取消', '创建成功',
+  ...AI_TEXTS, ...HISTORY_TEXTS, ...COMPOSE_TEXTS, ...MODEL_MODE_TEXTS, ...STATUS_MENU_TEXTS, '确定要停止生成吗？', '停止', '取消', '创建成功',
   '部分任务创建失败，失败原因见各条提示', '任务创建失败，失败原因见各条提示', '重新生成', '编辑问题', '请输入内容',
 ] as const;
 
@@ -96,24 +97,23 @@ export function useDialogAi({ session, dialog, colors, onReset }: {
   }, [api]);
 
   const models = dialog?.ai?.models;
+  const mode = dialog?.ai?.mode;
   const modelLabel = models?.list.find((item) => item.value === models.current)?.label ?? models?.current;
+  const name = dialog?.name ?? '';
   const onPressModel = useMemo(() => {
     if (!models || models.list.length === 0) return undefined;
     // 同一来源排在一起，来源名作组标题，选项只写模型名
     const groups = new Map<string, typeof models.list>();
     for (const item of models.list) groups.set(item.group, [...(groups.get(item.group) ?? []), item]);
-    return () => showActionSheet({
-      groupTitles: [...groups.keys()],
-      groups: [...groups.values()].map((list) => list.map((item) => ({
-        key: item.value,
-        label: item.label,
-        checked: item.value === models.current,
-        onPress: () => {
-          if (item.value !== models.current) api.setModel(item.value).catch(failed);
-        },
-      }))),
+    return () => showModelModeSheet({
+      groups: [...groups].map(([label, list]) => ({ label, options: list.map((item) => ({ id: item.value, label: item.label })) })),
+      model: models.current,
+      onModel: (id) => api.setModel(id).catch(failed),
+      mode,
+      onMode: (value) => api.setMode(value).catch(failed),
+      name,
     });
-  }, [models, api]);
+  }, [models, mode, name, api]);
 
   const createSession = useCallback(() => {
     if (creating.current) return;
@@ -145,8 +145,9 @@ export function useDialogAi({ session, dialog, colors, onReset }: {
   return {
     actions,
     turnItems,
-    /** 顶栏副标题：当前模型（点开切换） */
+    /** 顶栏副标题：当前模型和权限（点开切换） */
     modelLabel,
+    mode: mode?.current,
     onPressModel,
     headerRight,
     /** 输入区 AI 生成；不可用时为 undefined */

@@ -41,7 +41,10 @@
 | `rowHighlight` | 品牌色约 14% 透明度 | 品牌色约 22% 透明度 | 列表行高亮（定位闪烁、多选选中行） |
 | `danger` | `#F04A4A` | `#FF6961` | 危险操作、错误 |
 | `warning` | `#F5A524` | `#FFB340` | 警示 |
+| `warningText` | `#B86E00` | `#FFB340` | 警示色文字 / 图标（白底上 `warning` 对比度不足，如权限「完全允许」） |
+| `warningSoft` | `#FEF3E2` | `#3A2C14` | 警示色浅底（权限「完全允许」的图标块） |
 | `link` | `#2F7AE5` | `#5B9CF0` | 链接 |
+| `linkSoft` | `#EAF2FD` | `#17283F` | 蓝色浅底（权限「只读」的图标块） |
 | `statusStart` / `statusProgress` / `statusTest` / `statusEnd` | `#FF7070` / `#FC984B` / `#2F99EC` / `#0BC037` | `#FF7B72` / `#F5A05E` / `#4DA8F0` / `#3DCB5F` | 工作流状态没设颜色时按状态（未开始 / 进行中 / 待测试 / 已完成）取色，与网页 `--color-status-*` 一致；统一走 `flowColor`（自定义颜色须为 `#RRGGBB`，否则按状态） |
 | `online` | `#34C759` | `#30D158` | 在线点 |
 | `badge` | `#F04A4A` | `#FF453A` | 未读角标 |

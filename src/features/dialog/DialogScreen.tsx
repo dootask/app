@@ -48,6 +48,7 @@ import { SELECTION_TEXTS, SelectFrame, SelectionBar, useMsgSelection } from './M
 import { TEXT_READER_TEXTS, TextReader } from './TextReader';
 import { TRANSLATE_TEXTS, TranslateSheet } from './TranslateSheet';
 import { useDialogSession, type MsgData } from './useDialogSession';
+import { aiModeColor, aiModeName } from '../ai/ModelModeSheet';
 
 /** 打开会话页时直接弹出的发起面板 */
 export type ComposeCard = 'vote' | 'wordChain';
@@ -727,6 +728,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt, compose }: { d
       title={dialog?.name ?? ''}
       onPressTitle={dialog ? openInfo : undefined}
       subtitle={subtitle}
+      subtitleTail={!isGroup && ai.modelLabel && ai.mode ? { text: aiModeName(ai.mode), color: aiModeColor(ai.mode, colors) } : undefined}
       subtitleDot={!isGroup && !ai.modelLabel && dialog?.online?.online ? colors.primary : undefined}
       onPressSubtitle={isGroup ? undefined : ai.onPressModel}
       connecting={dialog?.connecting}

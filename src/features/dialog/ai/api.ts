@@ -1,4 +1,5 @@
 import type { GenerateModels, GenerateStarted } from '../../ai/AiGenerateSheet';
+import type { AiMode } from '../../ai/ModelModeSheet';
 import type { AiProcessBlock, CardRunResult } from './AiBody';
 import { onShellEvent, shellRequest } from '../../shared-webview/shellRpc';
 
@@ -46,6 +47,7 @@ export function dialogAi(session: string) {
     /** 最后一轮重新生成（id 为回复）或改问题再问（id 为提问，带 text） */
     regenerate: (id: number, text?: string) => shellRequest('ai.regenerate', { session, id, ...(text === undefined ? {} : { text }) }),
     setModel: (model: string) => shellRequest('ai.setModel', { session, model }),
+    setMode: (mode: AiMode) => shellRequest('ai.setMode', { session, mode }),
     /** 新会话、切换历史会话：完成后网页已换成新会话的消息 */
     sessionCreate: () => shellRequest('ai.sessionCreate', { session }),
     sessionList: (page: number) => shellRequest<{ list: AiSessionItem[]; hasMore: boolean }>('ai.sessionList', { session, page }),

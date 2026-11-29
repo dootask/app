@@ -135,11 +135,13 @@ const headerAvatarStyle = { width: size.touch, height: size.touch, alignItems: '
  * 导航栏：返回 + 居中标题（可带副标题）+ 右侧操作；盖在列表顶部，列表从它下方滚过
  * 两侧取同样宽，标题始终在正中；onPressSubtitle：副标题可点（带下拉箭头）
  */
-export function ChatHeader({ title, onPressTitle, subtitle, subtitleDot, onPressSubtitle, connecting, tags, backBadge, right, colors, styles, onBack, children }: {
+export function ChatHeader({ title, onPressTitle, subtitle, subtitleTail, subtitleDot, onPressSubtitle, connecting, tags, backBadge, right, colors, styles, onBack, children }: {
   title: string;
   /** 点标题（会话信息页） */
   onPressTitle?: () => void;
   subtitle?: string;
+  /** 副标题后面跟的一段（如 AI 员工的权限模式）：自己的颜色，副标题放不下时截副标题、这段留着 */
+  subtitleTail?: { text: string; color: string };
   /** 副标题前的圆点颜色（如对方在线） */
   subtitleDot?: string;
   onPressSubtitle?: () => void;
@@ -212,7 +214,13 @@ export function ChatHeader({ title, onPressTitle, subtitle, subtitleDot, onPress
               onPress={onPressSubtitle}
               style={({ pressed: down }) => [styles.headerSubtitleRow, down && { opacity: pressed.iconOpacity }]}
             >
-              <Text style={styles.headerSubtitle} numberOfLines={1}>{subtitle}</Text>
+              <Text style={[styles.headerSubtitle, styles.headerSubtitleShrink]} numberOfLines={1}>{subtitle}</Text>
+              {!!subtitleTail && (
+                <>
+                  <View style={[styles.headerSubtitleDot, { backgroundColor: colors.text3 }]} />
+                  <Text style={[styles.headerSubtitle, { color: subtitleTail.color }]} numberOfLines={1}>{subtitleTail.text}</Text>
+                </>
+              )}
               <Icon icon={ChevronDown} color={colors.text3} size={12} />
             </Pressable>
           ) : (
@@ -632,6 +640,8 @@ export function createChatStyles(c: Colors) {
     headerTagTextSuccess: { color: c.primary },
     headerTagTextDanger: { color: c.danger },
     headerSubtitle: { ...typography.caption, color: c.text3 },
+    headerSubtitleShrink: { flexShrink: 1 },
+    headerSubtitleDot: { width: 3, height: 3, borderRadius: 1.5, marginHorizontal: 2 },
     headerSpinner: { transform: [{ scale: 0.6 }], marginVertical: -4 },
     row: { paddingHorizontal: spacing.page, flexDirection: 'row', alignItems: 'flex-end' },
     // 气泡最宽到对侧留出固定空白：有没有头像列，对侧空白都一样

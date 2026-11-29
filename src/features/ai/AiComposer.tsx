@@ -13,6 +13,7 @@ import { CameraDenied } from '../dialog/composer/pickFiles';
 import { pickImages, takePhoto } from '../dialog/info/pickAvatar';
 import type { AssistantContext } from './assistantApi';
 import { AI_IMAGE_MAX, uploadAiImage } from './images';
+import { aiModeColor, aiModeName, MODEL_MODE_TEXTS, showModelModeSheet, type AiMode } from './ModelModeSheet';
 
 /** 页面标签图标按类型（与网页 AssistantComposer 的 CONTEXT_ICONS 一致） */
 const CONTEXT_ICONS: Record<AssistantContext['type'], LucideIcon> = {
@@ -24,12 +25,14 @@ const CONTEXT_ICONS: Record<AssistantContext['type'], LucideIcon> = {
   page: LocateFixed,
 };
 
-export const COMPOSER_TEXTS = ['上传失败', '添加', '拍摄', '相册', '附带当前页面：(*)', '未开启相机权限', '编辑问题', '移除', '停止', '发送'] as const;
+export const COMPOSER_TEXTS = [...MODEL_MODE_TEXTS, '上传失败', '添加', '拍摄', '相册', '附带当前页面：(*)', '未开启相机权限', '编辑问题', '移除', '停止', '发送', 'AI 助手'] as const;
 
 export interface AiModels {
   groups: { label: string; options: { id: string; label: string }[] }[];
   /** 上次用的（或默认的）模型 id */
   current: string;
+  /** 权限模式（只有 AI 助手私聊有） */
+  mode?: { current: AiMode; options: AiMode[] };
 }
 
 /** 待发送的图片：选好即上传，path 为空时还在传 */
@@ -81,7 +84,7 @@ export type Attachments = ReturnType<typeof useAttachments>;
  * AI 生成弹窗、AI 助手页共用
  */
 export function AiComposer({
-  inputRef, value, onChangeText, placeholder, attachments, models, model, onModel,
+  inputRef, value, onChangeText, placeholder, attachments, models, model, onModel, onMode,
   running, canSend, onSend, onStop, editing, onCancelEdit, context, variant, fade, colors,
 }: {
   inputRef: Ref<ComponentRef<typeof TextInput>>;
@@ -92,6 +95,8 @@ export function AiComposer({
   models: AiModels | null;
   model: string;
   onModel: (id: string) => void;
+  /** 切换权限模式（models 带 mode 时） */
+  onMode?: (mode: AiMode) => void;
   running: boolean;
   canSend: boolean;
   onSend: () => void;
@@ -118,6 +123,10 @@ export function AiComposer({
 
   const pickModel = () => {
     if (!models || running) return;
+    if (models.mode) {
+      showModelModeSheet({ groups: models.groups, model, onModel, mode: models.mode, onMode, name: t('AI 助手') });
+      return;
+    }
     showActionSheet({
       groupTitles: models.groups.map((group) => group.label),
       groups: models.groups.map((group) => group.options.map((option) => ({
@@ -200,6 +209,14 @@ export function AiComposer({
               {models
                 ? <Text style={[typography.footnote, styles.chipLabel, { color: colors.text }]} numberOfLines={1}>{modelLabel}</Text>
                 : <View style={[styles.modelPlaceholder, { backgroundColor: colors.fillPressed }]} />}
+              {!!models?.mode && (
+                <>
+                  <View style={[styles.modeDot, { backgroundColor: colors.text3 }]} />
+                  <Text style={[typography.footnote, styles.chipMode, { color: aiModeColor(models.mode.current, colors) }]} numberOfLines={1}>
+                    {aiModeName(models.mode.current)}
+                  </Text>
+                </>
+              )}
               <Icon icon={ChevronDown} color={colors.text3} size={12} />
             </Pressable>
           )}
@@ -279,6 +296,8 @@ const styles = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: 5, height: CHIP, paddingLeft: 9, paddingRight: 11, borderRadius: CHIP / 2, flexShrink: 0, maxWidth: '60%' },
   contextChip: { flexShrink: 1 },
   chipLabel: { flexShrink: 1 },
+  chipMode: { flexShrink: 0 },
+  modeDot: { width: 3, height: 3, borderRadius: 1.5 },
   modelPlaceholder: { width: 72, height: 10, borderRadius: 5 },
   box: { flexDirection: 'row', alignItems: 'flex-end', padding: BOX_PADDING, borderRadius: (ADD + BOX_PADDING * 2) / 2 },
   add: { width: ADD, height: ADD, borderRadius: ADD / 2, alignItems: 'center', justifyContent: 'center' },

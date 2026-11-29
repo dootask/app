@@ -2,6 +2,8 @@
  * 网页推送的消息结构，见 docs/chat-rewrite/bridge.md「数据结构」「消息体」
  */
 
+import type { AiMode } from '../../ai/ModelModeSheet';
+
 export interface Run {
   text: string;
   b?: boolean;
@@ -333,6 +335,8 @@ export interface WebDialogAi {
   /** 可选模型与当前模型 */
   /** group：来源名，菜单按它分组作组标题 */
   models?: { list: { value: string; label: string; group: string }[]; current: string };
+  /** 权限模式：当前的和能选的（不超过管理员设的最高允许），员工私聊才有 */
+  mode?: { current: AiMode; options: AiMode[] };
   /** 支持新会话 / 历史会话 */
   sessions: boolean;
   /** 打开的分段以外还有未读（历史会话按钮的红点） */
