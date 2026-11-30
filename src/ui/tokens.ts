@@ -27,16 +27,16 @@ const light = {
   /** 长按消息时压在页面上的遮罩，比弹窗遮罩更重，突出浮起的消息 */
   menuScrim: 'rgba(0,0,0,0.2)',
   primary: '#84C56A',
-  primaryText: '#4F9A37',
+  primaryText: '#347D1A',
   primarySoft: '#EDF7E8',
   rowHighlight: 'rgba(132,197,106,0.14)',
   danger: '#F04A4A',
   warning: '#F5A524',
   /** 警示色文字 / 图标（白底上 warning 对比度不足） */
-  warningText: '#B86E00',
+  warningText: '#A05E00',
   /** 警示色浅底（如权限「完全允许」的图标块） */
   warningSoft: '#FEF3E2',
-  link: '#2F7AE5',
+  link: '#1C6BD5',
   /** 蓝色浅底（如权限「只读」的图标块） */
   linkSoft: '#EAF2FD',
   /** 工作流状态没设颜色时按状态取（未开始、进行中、待测试、已完成，与网页 --color-status-* 一致） */
@@ -73,8 +73,8 @@ const dark: Colors = {
   capsule: '#3C3C3C',
   text: '#F2F2F2',
   text2: '#AEAEB2',
-  text3: '#7C7C80',
-  text4: '#545458',
+  text3: '#98989D',
+  text4: '#5C5C60',
   overlay: 'rgba(0,0,0,0.6)',
   menuScrim: 'rgba(0,0,0,0.4)',
   primary: '#84C56A',
@@ -85,7 +85,7 @@ const dark: Colors = {
   warning: '#FFB340',
   warningText: '#FFB340',
   warningSoft: '#3A2C14',
-  link: '#5B9CF0',
+  link: '#6AA6F5',
   linkSoft: '#17283F',
   statusStart: '#FF7B72',
   statusProgress: '#F5A05E',
