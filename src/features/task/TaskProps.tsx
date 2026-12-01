@@ -37,7 +37,7 @@ export const PROPS_TEXTS = [
   ...DELAY_TEXTS, ...TAG_TEXTS, ...TIME_SHEET_TEXTS, ...TIMES_CHANGE_TEXTS, ...LOOPS.map((item) => item.label),
   '属性', '状态', '负责人', '协助人员', '计划时间', '优先级', '标签', '可见性', '重复周期', '未设置', '项目人员', '任务人员', '指定成员', '项目人员可见',
   '任务人员可见', '任务延期', '修改时间', '清除时间', '超期未完成', '下个周期', '自定义', '每(*)天', '重复周期（天）', '请输入1-999之间的整数', '修改负责人', '修改协助人员',
-  '选择指定人员', '最多只能选择(*)个', '你当前是负责人，确定要转为协助人员吗？', '周期任务的子任务时间将被重置，是否继续？', '确定', '加载失败', '暂无',
+  '选择指定人员', '添加成员', '未指定成员', '最多只能选择(*)个', '你当前是负责人，确定要转为协助人员吗？', '周期任务的子任务时间将被重置，是否继续？', '确定', '加载失败', '暂无',
   'AI 员工', '交给 AI 员工', 'AI 干活中', 'AI 已完成，待审阅', 'AI 需要帮助', '没做成', '通过', '再改改', '重试', '收回',
   '写下要改的地方，(*)会按意见重做一版', '请写下要改的地方', '收回后(*)会停止干活并退出讨论区，确定收回吗？',
 ] as const;
@@ -111,6 +111,11 @@ export function useTaskProps(task: WebTask, userId: number, defaultTime: [string
   };
 
   const pressVisibility = () => {
+    // 指定成员但一个人都没有：直接选人（同网页的加号）
+    if (task.visibility === 3 && task.visibilityUsers.length === 0) {
+      setSheet('visibility');
+      return;
+    }
     showActionSheet({ groups: [[
       ...[1, 2].map((value): MenuItem => ({
         key: String(value),
@@ -356,9 +361,13 @@ export function TaskProps({ task, users, editable, colors, actions, sections, on
     {
       // 项目人员可见是默认值，算作没设置
       key: 'visibility', icon: Eye, label: t('可见性'), set: task.visibility > 1, onPress: actions.pressVisibility,
-      content: task.visibility === 3
-        ? <People ids={task.visibilityUsers} users={users} colors={colors} />
-        : <PropText colors={colors}>{t('任务人员可见')}</PropText>,
+      content: task.visibility !== 3
+        ? <PropText colors={colors}>{t('任务人员可见')}</PropText>
+        : task.visibilityUsers.length > 0
+          ? <People ids={task.visibilityUsers} users={users} colors={colors} />
+          : editable
+            ? <AddPeople colors={colors} />
+            : <PropText muted colors={colors}>{t('未指定成员')}</PropText>,
     },
     {
       key: 'loop', icon: Repeat, label: t('重复周期'), set: !!loop, onPress: actions.pressLoop,
@@ -497,6 +506,16 @@ export function People({ ids, users, colors }: { ids: number[]; users: Record<nu
   );
 }
 
+/** 人员为空时的添加占位：头像大小的加号圆标加「添加成员」 */
+function AddPeople({ colors }: { colors: Colors }) {
+  return (
+    <View style={styles.inline}>
+      <View style={[styles.addAvatar, { backgroundColor: colors.fill }]}><Icon icon={Plus} color={colors.text3} size={14} /></View>
+      <Text style={[typography.callout, styles.name, { color: colors.text3 }]} numberOfLines={1}>{t('添加成员')}</Text>
+    </View>
+  );
+}
+
 /**
  * 截止提示：超期未完成；不到 24 小时时每秒倒计时（今天到期为橙色，否则蓝色）；完成后不显示
  */
@@ -605,6 +624,7 @@ const styles = StyleSheet.create({
   pillText: { flexShrink: 1 },
   inline: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 1, minHeight: LINE },
   name: { flexShrink: 1, marginLeft: spacing.xs },
+  addAvatar: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 8, height: 8, borderRadius: 4 },
   // 标签高 20，上下补到首行高度
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, paddingVertical: (LINE - 20) / 2 },
