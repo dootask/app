@@ -62,9 +62,11 @@ const PICKERS: Record<'library' | 'camera' | 'file', () => Promise<LocalFile[]>>
  * 会话页输入栏：内容（文字 + @成员）、草稿、@ 候选、回复与编辑、长按发送键的发送方式菜单、加号面板（发送图片视频文件）、按住说话
  * composer 放进 ChatView 的输入栏，accessory 放进紧贴输入栏上方的浮层，panel 为加号面板
  */
-export function useDialogComposer({ session, group, colors, styles, onSent, onCompose, onLocate, extras, onCall, onMeeting, peerId, enterSend, botCommands }: {
+export function useDialogComposer({ session, group, aiBot = false, colors, styles, onSent, onCompose, onLocate, extras, onCall, onMeeting, peerId, enterSend, botCommands }: {
   session: DialogSession;
   group: boolean;
+  /** AI 机器人单聊（与网页一致：不推荐最近照片） */
+  aiBot?: boolean;
   colors: Colors;
   styles: ChatStyles;
   onSent: () => void;
@@ -505,11 +507,13 @@ export function useDialogComposer({ session, group, colors, styles, onSent, onCo
     </>
   );
 
+  const showPhotos = !aiBot;
   const panel = useMemo(() => (
     <MorePanel
       colors={colors}
       styles={styles}
       extras={extras}
+      showPhotos={showPhotos}
       onPick={(source) => {
         switch (source) {
           case 'ai': onCompose?.(); break;
@@ -526,9 +530,9 @@ export function useDialogComposer({ session, group, colors, styles, onSent, onCo
       onPreviewPhotos={(files, original) => setPreview({ files, original })}
       onSendPhotos={(files, original) => void sendPhotos(files, original)}
     />
-  ), [colors, styles, extras, onCompose, onCall, onMeeting, pick, sendPhotos]);
+  ), [colors, styles, extras, showPhotos, onCompose, onCall, onMeeting, pick, sendPhotos]);
 
-  const panelHeights = useMemo(() => ({ more: morePanelHeight(extras.length) }), [extras.length]);
+  const panelHeights = useMemo(() => ({ more: morePanelHeight(extras.length, showPhotos) }), [extras.length, showPhotos]);
 
   return {
     composer, accessory, panel, emojiPanel, panelHeights, sheet, openWordChain: setChainMsg, openCard: setCardSheet, startReply, startEdit, reEdit, replaceText, fillText,

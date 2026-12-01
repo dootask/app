@@ -197,6 +197,7 @@ export function DialogScreen({ dialogId, msgId, thread, locateAt, compose }: { d
   const { composer, accessory, panel, emojiPanel, panelHeights, sheet: composerSheet, openWordChain, openCard, startReply, startEdit, reEdit, replaceText, fillText, getDraft, replyId, quoting } = useDialogComposer({
     session,
     group: isGroup,
+    aiBot: !!dialog?.ai,
     colors,
     styles,
     onSent,

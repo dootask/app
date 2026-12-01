@@ -3,6 +3,7 @@ import { Check, Images } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useChat } from '../../../../packages/chat-ui/src';
 import { Icon } from '../../../ui/Icon';
 import { t } from '../../../ui/i18n';
 import { pressed, radius, spacing, typography, type Colors } from '../../../ui/tokens';
@@ -32,13 +33,15 @@ export function OriginalToggle({ on, color, border, onChange }: { on: boolean; c
 
 /**
  * 加号面板顶部的最近照片：点选（带序号，最多 9 张），选了之后出现原图、预览、发送
- * 面板收起时卸载，选择随之清空
+ * 面板常驻缓存不卸载，收起或操作后清空选择；每次打开面板时刷新最近照片
  */
 export function PhotoStrip({ colors, onPreview, onSend }: {
   colors: Colors;
   onPreview: (files: LocalFile[], original: boolean) => void;
   onSend: (files: LocalFile[], original: boolean) => void;
 }) {
+  const { activePanel } = useChat();
+  const open = activePanel === 'more';
   const [access, setAccess] = useState<PhotoAccess | null>(null);
   const [photos, setPhotos] = useState<LocalFile[] | null>(null);
   const [selected, setSelected] = useState<LocalFile[]>([]);
@@ -52,14 +55,26 @@ export function PhotoStrip({ colors, onPreview, onSend }: {
     };
   }, []);
 
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (!open) {
+      setSelected([]);
+      setOriginal(false);
+    }
+  }
+
   useEffect(() => {
     if (access !== 'granted') return;
+    if (!open && photos !== null) return;
     let stale = false;
     loadRecentPhotos().then((list) => !stale && setPhotos(list)).catch(() => {});
     return () => {
       stale = true;
     };
-  }, [access]);
+    // 面板重新打开时刷新列表（不依赖 photos 避免死循环）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [access, open]);
 
   if (access === 'ask') {
     return (
@@ -114,11 +129,27 @@ export function PhotoStrip({ colors, onPreview, onSend }: {
         <View style={strip.bar}>
           <OriginalToggle on={original} color={colors.text} border={colors.text3} onChange={setOriginal} />
           <View style={strip.spacer} />
-          <Pressable hitSlop={8} onPress={() => onPreview(selected, original)} style={strip.button}>
+          <Pressable
+            hitSlop={8}
+            onPress={() => {
+              const picked = selected;
+              const orig = original;
+              setSelected([]);
+              setOriginal(false);
+              onPreview(picked, orig);
+            }}
+            style={strip.button}
+          >
             <Text style={[typography.subhead, { color: colors.text }]}>{t('预览')}</Text>
           </Pressable>
           <Pressable
-            onPress={() => onSend(selected, original)}
+            onPress={() => {
+              const picked = selected;
+              const orig = original;
+              setSelected([]);
+              setOriginal(false);
+              onSend(picked, orig);
+            }}
             style={({ pressed: down }) => [strip.button, strip.send, { backgroundColor: colors.primary }, down && { opacity: pressed.iconOpacity }]}
           >
             <Text style={[typography.subhead, strip.sendText]}>{`${t('发送')} ${selected.length}`}</Text>

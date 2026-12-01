@@ -36,21 +36,22 @@ const TILE = 60;
 /** 入口一格的高度：图块 + 间距 + 一行说明 + 下方间距 */
 const CELL_HEIGHT = TILE + spacing.sm + (typography.caption.lineHeight ?? 0) + spacing.xl;
 
-/** 面板高度：一排最近照片 + 两排入口（只有一排时按一排），更多入口往下滚 */
-export function morePanelHeight(extraCount: number): number {
+/** 面板高度：一排最近照片（showPhotos 时）+ 两排入口（只有一排时按一排），更多入口往下滚 */
+export function morePanelHeight(extraCount: number, showPhotos = true): number {
   const rows = Math.min(2, Math.ceil((BASE.length + extraCount) / COLUMNS));
-  return PHOTO_STRIP_HEIGHT + spacing.xl + rows * CELL_HEIGHT;
+  return (showPhotos ? PHOTO_STRIP_HEIGHT : 0) + spacing.xl + rows * CELL_HEIGHT;
 }
 
 function isExtra(key: MoreSource): key is MoreExtra {
   return !BASE.includes(key);
 }
 
-/** 加号面板：顶部最近照片，下面是入口；选一项先收起面板再执行 */
-export function MorePanel({ colors, styles, extras, onPick, onPreviewPhotos, onSendPhotos }: {
+/** 加号面板：顶部最近照片（AI 机器人会话不展示），下面是入口；选一项先收起面板再执行 */
+export function MorePanel({ colors, styles, extras, showPhotos = true, onPick, onPreviewPhotos, onSendPhotos }: {
   colors: Colors;
   styles: ChatStyles;
   extras: MoreExtra[];
+  showPhotos?: boolean;
   onPick: (source: MoreSource) => void;
   onPreviewPhotos: (files: LocalFile[], original: boolean) => void;
   onSendPhotos: (files: LocalFile[], original: boolean) => void;
@@ -59,17 +60,19 @@ export function MorePanel({ colors, styles, extras, onPick, onPreviewPhotos, onS
   const items = ITEMS.filter((item) => !isExtra(item.key) || extras.includes(item.key));
   return (
     <ScrollView style={styles.panel} keyboardShouldPersistTaps="handled">
-      <PhotoStrip
-        colors={colors}
-        onPreview={(files, original) => {
-          closePanel();
-          onPreviewPhotos(files, original);
-        }}
-        onSend={(files, original) => {
-          closePanel();
-          onSendPhotos(files, original);
-        }}
-      />
+      {showPhotos && (
+        <PhotoStrip
+          colors={colors}
+          onPreview={(files, original) => {
+            closePanel();
+            onPreviewPhotos(files, original);
+          }}
+          onSend={(files, original) => {
+            closePanel();
+            onSendPhotos(files, original);
+          }}
+        />
+      )}
       <View style={panelStyles.grid}>
       {items.map((item) => (
         <Pressable
