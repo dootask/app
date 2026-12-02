@@ -37,7 +37,7 @@ export const PROPS_TEXTS = [
   ...DELAY_TEXTS, ...TAG_TEXTS, ...TIME_SHEET_TEXTS, ...TIMES_CHANGE_TEXTS, ...LOOPS.map((item) => item.label),
   '属性', '状态', '负责人', '协助人员', '计划时间', '优先级', '标签', '可见性', '重复周期', '未设置', '项目人员', '任务人员', '指定成员', '项目人员可见',
   '任务人员可见', '任务延期', '修改时间', '清除时间', '超期未完成', '下个周期', '自定义', '每(*)天', '重复周期（天）', '请输入1-999之间的整数', '修改负责人', '修改协助人员',
-  '选择指定人员', '添加成员', '未指定成员', '最多只能选择(*)个', '你当前是负责人，确定要转为协助人员吗？', '周期任务的子任务时间将被重置，是否继续？', '确定', '加载失败', '暂无',
+  '选择指定人员', '添加成员', '未指定成员', '最多只能选择(*)个', '你当前是负责人，确定要转为协助人员吗？', '周期任务的子任务时间将被重置，是否继续？', '确定', '加载失败', '重试', '暂无',
   'AI 员工', '交给 AI 员工', 'AI 干活中', 'AI 已完成，待审阅', 'AI 需要帮助', '没做成', '通过', '再改改', '重试', '收回',
   '写下要改的地方，(*)会按意见重做一版', '请写下要改的地方', '收回后(*)会停止干活并退出讨论区，确定收回吗？',
 ] as const;
@@ -565,14 +565,32 @@ export function MemberSheet({ members: source, title, initial, limit, single, re
 }) {
   const [members, setMembers] = useState<WebMember[] | null>(Array.isArray(source) ? source : null);
   const [loader] = useState(() => source);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState(initial);
   const [saving, setSaving] = useState(false);
   const valid = !required || selected.length > 0;
 
+  const retry = useCallback(() => {
+    setError(null);
+    setAttempt((count) => count + 1);
+  }, []);
+
   useEffect(() => {
-    if (!Array.isArray(loader)) loader().then(setMembers).catch(() => setFailed(true));
-  }, [loader]);
+    if (Array.isArray(loader)) return;
+    let alive = true;
+    loader().then(
+      (list) => {
+        if (alive) setMembers(list);
+      },
+      (err: unknown) => {
+        if (alive) setError((err instanceof Error && err.message) || t('加载失败'));
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [loader, attempt]);
 
   const toggle = (userid: number) => {
     if (selected.includes(userid)) {
@@ -600,7 +618,9 @@ export function MemberSheet({ members: source, title, initial, limit, single, re
       title={title}
       standalone
       members={members}
-      failed={failed}
+      failed={error !== null}
+      error={error ?? undefined}
+      onRetry={!Array.isArray(loader) ? retry : undefined}
       selected={selected}
       colors={colors}
       onToggle={toggle}

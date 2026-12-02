@@ -16,7 +16,7 @@ import { formatDay, formatTime } from './parts';
 
 export const TODO_SET_TEXTS = [
   '设置待办', '确定', '所有成员', '指定成员', '自己', '选择成员', '搜索成员', '完成', '提醒时间', '不提醒', '1 小时后', '今晚 20:00', '明早 9:00', '自定义',
-  '加载失败', '暂无',
+  '加载失败', '重试', '暂无',
 ] as const;
 
 /** current：已有的提醒时间（与预设都对不上时单独一项） */
@@ -221,11 +221,11 @@ export function RemindOptions({ remind, custom, current = 0, withNone = true, la
  * 勾选成员（可搜索）；右上角默认「完成」即返回，right 可换成提交操作。
  * 默认是上一步弹窗的下一级（左上返回）；standalone 为直接弹出（左上取消）
  */
-export function MemberPicker({ title, standalone, members, failed, selected, colors, right, onToggle, onBack }: {
+export function MemberPicker({ title, standalone, members, failed, error, onRetry, selected, colors, right, onToggle, onBack }: {
   /** 默认「选择成员」 */
   title?: string;
   standalone?: boolean;
-  members: WebMember[] | null; failed: boolean; selected: number[]; colors: Colors; right?: ReactNode | ((control: SheetControl) => ReactNode);
+  members: WebMember[] | null; failed: boolean; error?: string; onRetry?: () => void; selected: number[]; colors: Colors; right?: ReactNode | ((control: SheetControl) => ReactNode);
   onToggle: (userid: number) => void; onBack: () => void;
 }) {
   const [keyword, setKeyword] = useState('');
@@ -251,7 +251,20 @@ export function MemberPicker({ title, standalone, members, failed, selected, col
       <View style={styles.pickBody}>
         <SearchField value={keyword} onChangeText={setKeyword} placeholder={t('搜索成员')} colors={colors} style={styles.search} />
         {!members && !failed && <ActivityIndicator style={styles.placeholder} color={colors.text3} />}
-        {failed && <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('加载失败')}</Text>}
+        {failed && (
+          <View style={styles.errorBox}>
+            <Text style={[typography.subhead, styles.errorText, { color: colors.text3 }]}>{error || t('加载失败')}</Text>
+            {onRetry && (
+              <Pressable
+                onPress={onRetry}
+                hitSlop={8}
+                style={({ pressed: down }) => [styles.retry, { backgroundColor: colors.fill }, down && { opacity: pressed.iconOpacity }]}
+              >
+                <Text style={[typography.footnote, { color: colors.primaryText }]}>{t('重试')}</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
         {list?.length === 0 && <Text style={[typography.subhead, styles.placeholder, { color: colors.text3 }]}>{t('暂无')}</Text>}
         {!!list?.length && (
           <FlatList
@@ -290,4 +303,7 @@ const styles = StyleSheet.create({
   search: { marginHorizontal: spacing.page },
   pickList: { flex: 1 },
   placeholder: { paddingVertical: spacing.xxl, textAlign: 'center', alignSelf: 'center' },
+  errorBox: { paddingVertical: spacing.xxl, paddingHorizontal: spacing.page, alignItems: 'center', gap: spacing.sm },
+  errorText: { textAlign: 'center' },
+  retry: { paddingHorizontal: spacing.md, height: 32, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
 });

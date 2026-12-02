@@ -1,5 +1,5 @@
 import { Check, ChevronLeft, ChevronRight, FolderKanban } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 
@@ -10,7 +10,7 @@ import { SearchField } from '../../ui/SearchField';
 import { pressed, radius, spacing, typography, type Colors } from '../../ui/tokens';
 import { taskAddApi, type AddPlace, type PickProject, type Place } from './api';
 
-export const PLACE_PICKER_TEXTS = ['放到哪里', '搜索项目或列表', '最近', '全部项目', '仅 1 个列表', '暂无', '加载失败'] as const;
+export const PLACE_PICKER_TEXTS = ['放到哪里', '搜索项目或列表', '最近', '全部项目', '仅 1 个列表', '暂无', '加载失败', '重试'] as const;
 
 const MORPH = LinearTransition.duration(180);
 const HEIGHT = { header: 36, recent: 60, project: 52, column: 46 } as const;
@@ -36,15 +36,32 @@ export function PlacePicker({ title, selected, colors, onPick, onClose, back }: 
   back?: boolean;
 }) {
   const [data, setData] = useState<{ projects: PickProject[]; recent: { projectId: number; columnId: number }[] } | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [keyword, setKeyword] = useState('');
   const [expanded, setExpanded] = useState<number[]>([selected.projectId]);
   const scrolled = useRef(false);
   const listRef = useRef<Animated.FlatList<Row>>(null);
 
-  useEffect(() => {
-    taskAddApi.places().then((res) => setData({ ...res, projects: res.projects.filter((item) => item.columns.length > 0) }), () => setFailed(true));
+  const retry = useCallback(() => {
+    setError(null);
+    setAttempt((count) => count + 1);
   }, []);
+
+  useEffect(() => {
+    let alive = true;
+    taskAddApi.places().then(
+      (res) => {
+        if (alive) setData({ ...res, projects: res.projects.filter((item) => item.columns.length > 0) });
+      },
+      (err: unknown) => {
+        if (alive) setError((err instanceof Error && err.message) || t('加载失败'));
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [attempt]);
 
   const word = keyword.trim().toLowerCase();
   const rows = useMemo(() => {
@@ -114,8 +131,19 @@ export function PlacePicker({ title, selected, colors, onPick, onClose, back }: 
             <SearchField value={keyword} onChangeText={setKeyword} placeholder={t('搜索项目或列表')} colors={colors} style={styles.search} />
             {!data && (
               <View style={styles.loading}>
-                {failed
-                  ? <Text style={[typography.subhead, { color: colors.text3 }]}>{t('加载失败')}</Text>
+                {error !== null
+                  ? (
+                    <>
+                      <Text style={[typography.subhead, styles.errorText, { color: colors.text3 }]}>{error}</Text>
+                      <Pressable
+                        onPress={retry}
+                        hitSlop={8}
+                        style={({ pressed: down }) => [styles.retry, { backgroundColor: colors.fill }, down && { opacity: pressed.iconOpacity }]}
+                      >
+                        <Text style={[typography.footnote, { color: colors.primaryText }]}>{t('重试')}</Text>
+                      </Pressable>
+                    </>
+                  )
                   : <ActivityIndicator color={colors.text3} />}
               </View>
             )}
@@ -227,7 +255,9 @@ function Highlight({ text, word, colors, style }: { text: string; word: string; 
 
 const styles = StyleSheet.create({
   search: { marginHorizontal: spacing.page, marginBottom: spacing.sm },
-  loading: { minHeight: 120, alignItems: 'center', justifyContent: 'center' },
+  loading: { minHeight: 120, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingHorizontal: spacing.page },
+  errorText: { textAlign: 'center' },
+  retry: { paddingHorizontal: spacing.md, height: 32, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   empty: { paddingVertical: spacing.xxl, textAlign: 'center' },
   header: { height: HEIGHT.header, paddingTop: spacing.md, paddingHorizontal: spacing.page },
   recent: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, height: HEIGHT.recent, paddingHorizontal: spacing.page },

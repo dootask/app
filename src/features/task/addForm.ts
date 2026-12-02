@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState, useSyncExternalStore } from 'react';
+import { useEffect, useReducer, useSyncExternalStore } from 'react';
 
 import type { Block, WebMember, WebUser } from '../dialog/message/types';
 import { taskAddApi, taskApi, type AddPlace, type Priority, type TaskTemplate } from './api';
@@ -53,6 +53,8 @@ export interface AddTemplates {
 export interface AddForm {
   /** 默认值还没取到 / 取失败 */
   status: 'loading' | 'failed' | 'ready';
+  /** 初始化失败时的原因（如登录失效），空串走默认「加载失败」 */
+  error: string;
   init: AddInit | null;
   /** 没有可用的项目时为 null */
   place: AddPlace | null;
@@ -79,7 +81,7 @@ export interface AddForm {
 
 function blank(name: string, content: string): AddForm {
   return {
-    status: 'loading', init: null, place: null, name, content, initialContent: content, members: null,
+    status: 'loading', error: '', init: null, place: null, name, content, initialContent: content, members: null,
     owners: [], assists: [], times: { start: 0, end: 0 }, priorities: [], priority: null, visibility: 1, visibilityUsers: [],
     subtasks: [], templates: null, templateId: 0, baseline: { name: '', content: '' },
   };
@@ -148,6 +150,7 @@ export function startTaskAdd(preset: AddPreset = {}) {
     const times = preset.start && preset.end ? { start: preset.start, end: preset.end } : null;
     update({
       status: 'ready',
+      error: '',
       init: { userId: res.userId, self: res.users, defaultTime: res.defaultTime, language: res.language, ai: res.ai },
       place: res.place,
       owners: [res.userId],
@@ -156,7 +159,7 @@ export function startTaskAdd(preset: AddPreset = {}) {
       times: times ?? (priority ? priorityTimes(priority, res.defaultTime) : { start: 0, end: 0 }),
     });
     if (res.place) loadProject(res.place.projectId);
-  }), current(() => update({ status: 'failed' })));
+  }), current((err: unknown) => update({ status: 'failed', error: err instanceof Error ? err.message : '' })));
 }
 
 export const addForm = {

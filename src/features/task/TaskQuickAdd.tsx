@@ -101,7 +101,7 @@ export function TaskQuickAdd({ colors, onClose, onExpand }: {
       .finally(() => setSaving(false));
   };
 
-  const message = form.status === 'failed' ? t('加载失败') : init ? t('暂无项目') : '';
+  const message = form.status === 'failed' ? form.error || t('加载失败') : init ? t('暂无项目') : '';
   // 名称、描述先出来，加载中只占住胶囊与底栏的位置，弹窗打开后高度不跳
   const placeholder = (
     <View style={styles.placeholder}>

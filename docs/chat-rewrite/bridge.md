@@ -473,7 +473,7 @@
 
 ## 链接（dialog.openLink）
 
-`dialog.openLink` `{href}` 返回 `{leave, toast?, external?, file?}`：原生页里点的链接都先交给它（`openHref`）。处理 `dootask://` 链接（link、task、project、file、contact、message），以及 AI 建议的采纳 / 忽略按钮（`dootask://ai-apply/...`、`dootask://ai-dismiss/...`，在网页执行完，`toast` 为成功提示，失败走错误）。网页页面（项目、文件、日历、设置等）叠一层 H5 打开，`leave` 为 false；只有目的地是主页面底栏那几页（仪表盘、消息、应用、项目列表）时网页跳主页面路由，`leave` 为 true，原生页要退出才看得到。`dootask://file/<分享码>` 指向上传的文件时 `file` 为 `{id, url, name, size}`，原生下载后用系统打开；在线文档（没有文件实体）网页用单文件页打开，`file` 为 null。本站会议链接（`/meeting/<频道ID>/<分享码>`）开原生加入会议弹窗；其他网址 `external` 为 true，由原生用系统打开（网页不可用时网址也直接用系统打开）。
+`dialog.openLink` `{href}` 返回 `{leave, toast?, external?, file?}`：原生页里点的链接都先交给它（`openHref`）。处理 `dootask://` 链接（link、task、project、file、contact、message），以及 AI 建议的采纳 / 忽略按钮（`dootask://ai-apply/...`、`dootask://ai-dismiss/...`，在网页执行完，`toast` 为成功提示，失败走错误）。网页页面（项目、文件、日历、设置等）叠一层 H5 打开，`leave` 为 false；只有目的地是主页面底栏那几页（仪表盘、消息、应用、项目列表）时网页跳主页面路由，`leave` 为 true，原生页要退出才看得到。`dootask://file/<分享码>` 指向上传的文件时 `file` 为 `{id, url, name, size}`，原生下载后用系统打开；在线文档（没有文件实体）网页用单文件页打开，`file` 为 null。本站会议链接（`/meeting/<频道ID>/<分享码>`）开原生加入会议弹窗；其他网址 `external` 为 true，`http(s)://` 由原生用应用内浏览器（`expo-web-browser`，iOS SafariViewController / Android Custom Tabs）打开，其余协议交给系统（网页不可用时同样直接打开）。
 
 `dialog.openMicroApp` `{config}` 返回 `{leave: false}`：用富文本 `run.app` 的配置打开微应用，叠一层 H5 显示；未安装时以「应用未安装」失败，由原生提示。
 

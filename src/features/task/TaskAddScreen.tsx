@@ -114,7 +114,7 @@ export function TaskAddScreen() {
   );
 
   if (!init || !place) {
-    const message = form.status === 'failed' ? t('加载失败') : init ? t('暂无项目') : '';
+    const message = form.status === 'failed' ? form.error || t('加载失败') : init ? t('暂无项目') : '';
     return (
       <View style={[styles.page, { backgroundColor: colors.surface }]}>
         {header}

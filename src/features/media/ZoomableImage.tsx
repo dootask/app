@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import {
   GestureDetector, useCompetingGestures, useExclusiveGestures, usePanGesture, usePinchGesture,
@@ -33,8 +33,15 @@ export default function ZoomableImage({ uri, viewport, active, dismiss, onZoomCh
   const [imageSize, setImageSize] = useState<Size>({ width: 0, height: 0 });
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [zoomed, setZoomed] = useState(false);
   const fitted = useMemo(() => containSize(imageSize, viewport), [imageSize, viewport]);
+
+  const retry = useCallback(() => {
+    setFailed(false);
+    setLoading(true);
+    setAttempt((count) => count + 1);
+  }, []);
 
   const scale = useSharedValue(1);
   const x = useSharedValue(0);
@@ -174,28 +181,50 @@ export default function ZoomableImage({ uri, viewport, active, dismiss, onZoomCh
   });
 
   return (
-    <GestureDetector gesture={gesture}>
-      <View collapsable={false} style={[styles.root, viewport]}>
-        <Animated.View style={[{ width: fitted.width, height: fitted.height }, animatedStyle]}>
-          <Image
-            source={{ uri }} contentFit="contain" recyclingKey={uri} style={StyleSheet.absoluteFill}
-            onLoad={(event) => {
-              setImageSize({ width: event.source.width, height: event.source.height });
-              setLoading(false);
-            }}
-            onError={() => { setFailed(true); setLoading(false); }}
-            accessible accessibilityLabel={strings.image}
-          />
-        </Animated.View>
-        {loading && <ActivityIndicator pointerEvents="none" style={styles.indicator} color="#fff" />}
-        {failed && <Text pointerEvents="none" style={styles.message}>{strings.failed}</Text>}
-      </View>
-    </GestureDetector>
+    <View style={[styles.root, viewport]}>
+      <GestureDetector gesture={gesture}>
+        <View collapsable={false} style={[styles.root, viewport]}>
+          <Animated.View style={[{ width: fitted.width, height: fitted.height }, animatedStyle]}>
+            <Image
+              key={attempt}
+              source={{ uri }} contentFit="contain" recyclingKey={`${uri}#${attempt}`} style={StyleSheet.absoluteFill}
+              onLoad={(event) => {
+                setImageSize({ width: event.source.width, height: event.source.height });
+                setFailed(false);
+                setLoading(false);
+              }}
+              onError={() => { setFailed(true); setLoading(false); }}
+              accessible accessibilityLabel={strings.image}
+            />
+          </Animated.View>
+          {loading && <ActivityIndicator pointerEvents="none" style={styles.indicator} color="#fff" />}
+        </View>
+      </GestureDetector>
+      {/* 失败提示与重试按钮放在手势层外：点重试不触发单击关闭，点周围空白仍可关闭或翻页 */}
+      {failed && (
+        <View pointerEvents="box-none" style={styles.errorBox}>
+          <Text pointerEvents="none" style={styles.message}>{strings.failed}</Text>
+          <Pressable
+            onPress={retry}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={strings.retry}
+            style={({ pressed }) => [styles.retryButton, pressed && styles.retryPressed]}
+          >
+            <Text style={styles.retryText}>{strings.retry}</Text>
+          </Pressable>
+        </View>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   indicator: { position: 'absolute', alignSelf: 'center', top: '48%' },
-  message: { position: 'absolute', alignSelf: 'center', top: '48%', color: '#fff' },
+  errorBox: { position: 'absolute', alignItems: 'center', gap: 14 },
+  message: { color: 'rgba(255,255,255,0.85)', fontSize: 15 },
+  retryButton: { paddingHorizontal: 18, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
+  retryPressed: { opacity: 0.7 },
+  retryText: { color: '#fff', fontSize: 14, fontWeight: '500' },
 });
