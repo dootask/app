@@ -1,9 +1,9 @@
 # DooTask App（Expo 壳）— AGENTS 指南
 
-这是 DooTask 的移动端 App，用于替换旧的 eeui（Weex）壳。整个 App 是一个全屏 WebView，加载 DooTask 的 Vue 2 前端；前端通过 eeui 兼容桥（`requireModuleJs`）调用原生能力。以后会逐步把部分页面迁移为 RN 原生页。
+这是 DooTask 的移动端 App，用于替换旧的 eeui（Weex）壳。整个 App 是一个全屏 WebView，加载 DooTask 的 Vue 3 前端；前端通过 eeui 兼容桥（`requireModuleJs`）调用原生能力，并已将核心页面逐步迁移为 RN 原生页。
 
 - 技术栈：Expo SDK 58（React Native 0.88、React 19.3、新架构）、expo-router、react-native-webview，以及 CNG 和 config plugin。
-- 本仓库以 git 子模块形式挂载在 DooTask 主仓库的 `resources/app` 下。前端源码在主仓库的 `resources/assets/js`，只作参考，**本仓库任务不要修改它**。旧 eeui 壳已从主仓库移除，需要对照时查 https://github.com/kuaifan/dootask-app 。
+- 本仓库以 git 子模块形式挂载在 DooTask 主仓库的 `resources/app` 下。前端源码在主仓库的 `resources/web/src`，只作参考，**本仓库任务不要修改它**。旧 eeui 壳已从主仓库移除，需要对照时查 https://github.com/kuaifan/dootask-app 。
 - 回复和代码注释使用简体中文。
 
 ## 必读文档
