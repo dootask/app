@@ -3,7 +3,7 @@
 原生页（会话页，后续的任务页）不直接请求接口，数据都经共享 WebView 向网页的 store 取，和网页共用缓存、WebSocket 推送与发送逻辑。
 
 - 原生端：`src/features/shared-webview/shellRpc.ts`
-- 网页端：主仓库 `resources/assets/js/utils/sharedWebViewShell.js`（通道）、`sharedWebViewDialog.js`（会话相关方法）
+- 网页端：主仓库 `resources/web/src/shared-webview/shell.ts`（通道）、`dialog.ts`（会话相关方法）
 
 ## 通道
 
@@ -163,7 +163,7 @@
 - `User`：`{userid, nickname, userimg, bot}`
 - `Member`：`User` 加 `bot`、`online`、`key`（搜索用的拼音等关键词）
 - `Compose`：原生输入栏内容 `{text, mentions: [{char: '@' | '#', id, name}]}`
-  - mention 在 `text` 里是「符号 + 名称」，`mentions` 按出现顺序排列；网页依次在文本里认领后转成编辑器的 mention 标签，认领不到的忽略（`utils/sharedWebViewCompose.js`）
+  - mention 在 `text` 里是「符号 + 名称」，`mentions` 按出现顺序排列；网页依次在文本里认领后转成编辑器的 mention 标签，认领不到的忽略（`resources/web/src/shared-webview/compose.ts`）
   - 带格式时另有 `html`（网页编辑器格式，全屏编辑写的或网页草稿、撤回原文带格式），此时 `text` 只是它的纯文本（预览、判空用），网页发送、存草稿直接用 `html`。`dialog.open` 的 `draft`、`msg.withdrawnContent`、`msg.editContent` 转纯文本会丢东西时带上 `html`
   - `@` 的 `id` 为 0 即 @所有人
 - `Msg.translation`：译文 `{label, text}`，`label` 为目标语言名称，`text` 为纯文本（Markdown 先渲染再去 HTML）；没有译文时不带
@@ -379,13 +379,13 @@
 | `taskAdd.ai` | `{prompt, model, name, content, templateId, hasOwner, hasTimes, priorityName, projectName, columnName, subtasks, conversationId?, regenerateId?, edited?, images?}` | `{id, conversationId, messageId}`（追问、重新生成、图片同 `ai.compose`）：按要求与表单上已填的内容生成标题、描述与子任务（提示词与背景同网页 TaskAdd），内容经事件 `taskAdd.ai` 推送。`prompt` 可空（名称、描述至少有一个时按已填的内容直接生成）；`content` 为描述 HTML；`subtasks` 为已有子任务的名称 |
 | `taskAdd.aiCancel` | `{id}` | — |
 
-网页端 `utils/sharedWebViewTaskSession.js`（订阅）、`utils/sharedWebViewTaskOps.js`（操作）、`utils/sharedWebViewTaskProps.js`（属性）、`utils/sharedWebViewTaskContent.js`（描述）、`utils/sharedWebViewTaskItems.js`（附件、子任务、关联任务）、`utils/sharedWebViewTaskMove.js`（发送、移动、复制）、`utils/sharedWebViewTaskLogs.js`（动态、流转、指派）与 `utils/sharedWebViewTaskAdd.js`（新建任务 `taskAdd.*`）。事件 `taskAdd.ai`：`{id, status, process, title, blocks, subtasks, content?, error?}`，`status`、`process` 同 `ai.compose`；生成中推送已写出的标题、描述（`blocks` 块结构，预览用）与写完的子任务名称，完成或停止时另带 `content`（描述 HTML，应用时填进描述）；结果不是约定的 JSON 时 `status` 为 `error`。事件 `task.receive`：`{session}`，已打开的原生页里网页点了「领取任务」，要弹出领取。事件 `task.update`：`{session, task?, content?, users?, error?}`，只带变化的部分；`task` 每次整份推送（为 null 表示被删除），`users` 为任务里用到的成员（负责人、协助人、可见成员、附件上传人、子任务负责人）中变化或新取回的；`error` 为打开后刷新失败。
+网页端 `resources/web/src/shared-webview/task.ts`（入口）、`task-session.ts`（订阅）、`task-ops.ts`（操作与描述）、`task-props.ts`（属性）、`task-items.ts`（附件、子任务、关联任务、讨论、发送 / 移动 / 复制、动态与流转）、`task-add.ts`（新建任务 `taskAdd.*`）与 `editor-page.ts`（描述编辑页）。事件 `taskAdd.ai`：`{id, status, process, title, blocks, subtasks, content?, error?}`，`status`、`process` 同 `ai.compose`；生成中推送已写出的标题、描述（`blocks` 块结构，预览用）与写完的子任务名称，完成或停止时另带 `content`（描述 HTML，应用时填进描述）；结果不是约定的 JSON 时 `status` 为 `error`。事件 `task.receive`：`{session}`，已打开的原生页里网页点了「领取任务」，要弹出领取。事件 `task.update`：`{session, task?, content?, users?, error?}`，只带变化的部分；`task` 每次整份推送（为 null 表示被删除），`users` 为任务里用到的成员（负责人、协助人、可见成员、附件上传人、子任务负责人）中变化或新取回的；`error` 为打开后刷新失败。
 
 `task` 字段（时间均为毫秒时间戳，0 为未设置）：`id`、`name`、`projectId`、`projectName`、`columnId`、`columnName`、`color`、`completeAt`、`archivedAt`、`startAt`、`endAt`、`flow {id, name, color, status}|null`、`priority {name, color, level}|null`、`tags [{name, color}]`、`owners`、`assists`（userid 数组）、`visibility`（1 项目人员 / 2 任务人员 / 3 指定成员）、`visibilityUsers`、`loop`（空为不重复）、`loopAt`、`msgNum`、`dialogId`、`fileNum`、`readonly`（部门只读）、`projectInvalid`（`deleted` / `archived` / 空）、`files [{id, name, ext, size, path, thumb, userid, createdAt}]`（新的在前）、`subtasks [{id, name, completeAt, startAt, endAt, flow, owners}]`、`related [{id, name, projectId, projectName, columnName, completeAt, archivedAt, flow, mention, mentionedBy}]`、`employee {assignment, options}`（交给 AI 员工：`assignment` 为 `{userid, name, avatar, assigner, status, error}`，没交时为 null，`assigner` 为指派人，`status` 为 `working` 干活中 / `review` 待审阅 / `help` 需要帮助 / `failed` 没做成，`error` 为没做成的原因；`options` 为能交给的员工 `[{userid, name, avatar}]`，已有指派、不能交（子任务、已完成、没有修改权限、没装 AI 应用）时为空；网页收到 `aiTask` 推送就地更新）。
 
 ## 会话信息与成员（dialog.info / group.*）
 
-网页端 `utils/sharedWebViewDialogInfo.js`。改设置的方法统一返回 `{info, msg?}`：`info` 为改完后的 `dialog.info`，`msg` 为后端提示。
+网页端 `resources/web/src/shared-webview/dialog-info.ts`。改设置的方法统一返回 `{info, msg?}`：`info` 为改完后的 `dialog.info`，`msg` 为后端提示。
 
 `dialog.info` `{dialogId}` 返回：
 - `id`、`me`（当前用户）、`type`、`groupType`、`name`、`avatar`（单聊为对方头像）、`peer {userid, bot, ai, tags}`（仅单聊；`ai` 为 AI 员工；`tags` 为网页资料缓存里的个性标签，格式同 `user.tags` 的列表项，没缓存过为空，原生页先显示再经 `user.tags` 刷新）
