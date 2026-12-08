@@ -3,7 +3,9 @@ import { AppState, Appearance, Dimensions, Keyboard, PixelRatio, Platform } from
 import { useIsFocused } from 'expo-router';
 import { initialWindowMetrics, type EdgeInsets } from 'react-native-safe-area-context';
 
+import { getSharedWebView, MAIN_WEBVIEW_ID } from '../../modules/shared-webview';
 import { FIRST_PAGE_NAME } from '../config';
+import { getSharedWebViewDiagnostics } from '../features/shared-webview/coordinator';
 import { SAFE_AREA_KEY } from './modules/eeui/device';
 import { getPage, invokeWindowAll } from './pages';
 import { bridgeStore } from './store';
@@ -89,12 +91,30 @@ export function useBridgeRuntime() {
     const hideSub = Keyboard.addListener(hideEvent, () => notifyKeyboard(false, 0));
 
     let lastState = AppState.currentState;
+    let deactiveAt = 0;
     const appStateSub = AppState.addEventListener('change', (state) => {
       if (state === lastState) return;
       const wasActive = lastState === 'active';
       lastState = state;
-      if (state === 'active') invokeWindowAll('__onAppActive');
-      else if (wasActive) invokeWindowAll('__onAppDeactive');
+      if (state === 'active') {
+        const backgroundMs = deactiveAt > 0 ? Date.now() - deactiveAt : 0;
+        deactiveAt = 0;
+        if (backgroundMs >= 5000) {
+          void getSharedWebView(MAIN_WEBVIEW_ID)?.getState().then((nativeState) => {
+            const diag = getSharedWebViewDiagnostics();
+            const payload = { backgroundMs, ...diag, nativeState };
+            if (nativeState.created && nativeState.attachedHostId !== diag.targetHostId) {
+              console.warn('[bridge/lifecycle] 前台恢复检测到 WebView 挂载与目标占位不一致', payload);
+            } else {
+              console.info('[bridge/lifecycle] 前台恢复', payload);
+            }
+          }).catch(() => {});
+        }
+        invokeWindowAll('__onAppActive');
+      } else if (wasActive) {
+        deactiveAt = Date.now();
+        invokeWindowAll('__onAppDeactive');
+      }
     });
 
     return () => {

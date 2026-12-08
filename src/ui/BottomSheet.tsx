@@ -107,6 +107,8 @@ export function BottomSheet({ title, left, cancelText, right, onClose, beforeClo
   const backdrop = useSharedValue(replacing ? 1 : 0);
   const opened = useSharedValue(false);
   const closing = useSharedValue(false);
+  const finished = useSharedValue(false);
+  const [isClosing, setIsClosing] = useState(false);
 
   useLayoutEffect(() => {
     openSheets.count += 1;
@@ -115,18 +117,34 @@ export function BottomSheet({ title, left, cancelText, right, onClose, beforeClo
     };
   }, [closing]);
 
-  const finish = useCallback(() => onClose(), [onClose]);
+  const finish = useCallback(() => {
+    if (finished.get()) return;
+    finished.set(true);
+    onClose();
+  }, [finished, onClose]);
   const close = useCallback(() => {
     if (closing.get()) return;
     closing.set(true);
+    setIsClosing(true);
     openSheets.count -= 1;
     if (layerKey !== null) leaveLayer(layerKey);
     Keyboard.dismiss();
     backdrop.set(withTiming(0, { duration: CLOSE_DURATION }));
-    offset.set(withTiming(height, { duration: CLOSE_DURATION }, (done) => {
-      if (done) runOnJS(finish)();
+    offset.set(withTiming(height, { duration: CLOSE_DURATION }, () => {
+      runOnJS(finish)();
     }));
   }, [closing, layerKey, backdrop, offset, height, finish]);
+
+  // 兜底：若切后台或布局变化导致关闭动画回调丢失，确保按时卸载，不残留透明全屏遮罩
+  useEffect(() => {
+    if (!isClosing) return;
+    const timer = setTimeout(() => {
+      if (finished.get()) return;
+      console.warn('[BottomSheet] 关闭动画中断，走兜底卸载');
+      finish();
+    }, CLOSE_DURATION + 150);
+    return () => clearTimeout(timer);
+  }, [isClosing, finished, finish]);
 
   // 用户发起的关闭：有 beforeClose 时先弹回原位再问
   const requestClose = useCallback(() => {
@@ -156,8 +174,9 @@ export function BottomSheet({ title, left, cancelText, right, onClose, beforeClo
   }, []);
 
   const onLayout = (layoutHeight: number) => {
+    if (closing.get()) return;
     setHeight(layoutHeight);
-    if (!closing.get() && !opened.get()) {
+    if (!opened.get()) {
       opened.set(true);
       offset.set(layoutHeight);
       offset.set(withSpring(0, SPRING));
@@ -172,10 +191,12 @@ export function BottomSheet({ title, left, cancelText, right, onClose, beforeClo
     failOffsetY: -8,
     onUpdate: (event) => {
       'worklet';
+      if (closing.get()) return;
       offset.set(Math.max(0, event.translationY));
     },
     onDeactivate: (event) => {
       'worklet';
+      if (closing.get()) return;
       if (!event.canceled && (event.translationY > DISMISS_DISTANCE || event.velocityY > DISMISS_VELOCITY)) {
         runOnJS(requestClose)();
         return;

@@ -202,6 +202,15 @@ export function getLayers(): readonly H5Layer[] {
   return layers;
 }
 
+/** 供前后台恢复诊断日志读取当前协调器状态 */
+export function getSharedWebViewDiagnostics() {
+  return {
+    layerCount: layers.length,
+    coverCount: covers.size,
+    targetHostId: targetHostId(),
+  };
+}
+
 function requireModule() {
   const mod = getSharedWebView(MAIN_WEBVIEW_ID);
   if (!mod) throw new Error('当前安装包不含 DooTaskSharedWebView 原生模块');

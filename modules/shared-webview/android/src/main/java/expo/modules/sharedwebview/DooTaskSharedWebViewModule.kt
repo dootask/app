@@ -50,7 +50,7 @@ class DooTaskSharedWebViewModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DooTaskSharedWebView")
 
-    Events("onMessage", "onLoadStart", "onLoadEnd", "onUrlChange", "onOpenWindow", "onAttach")
+    Events("onMessage", "onLoadStart", "onLoadEnd", "onUrlChange", "onOpenWindow", "onAttach", "onProcessTerminate")
 
     OnCreate {
       SharedWebViewRegistry.emit = { name, body -> sendEvent(name, body) }
@@ -393,6 +393,8 @@ class SharedWebViewInstance(
   /** 渲染进程丢失后原实例不可再用：销毁重建，挂回当前占位并重新加载 */
   private fun recreateAfterRenderProcessGone(dead: WebView) {
     if (dead !== webView) return
+    android.util.Log.w("DooTaskSharedWebView", "渲染进程丢失，重建 WebView id=$id activeHost=$activeHostId url=$lastUrl")
+    emit("onProcessTerminate", mapOf("url" to lastUrl, "activeHostId" to activeHostId, "attachedHostId" to null))
     SharedWebViewRegistry.detach(dead)
     scriptHandlers.clear()
     dead.destroy()

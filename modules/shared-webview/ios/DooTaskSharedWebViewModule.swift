@@ -13,7 +13,7 @@ public class DooTaskSharedWebViewModule: Module {
   public func definition() -> ModuleDefinition {
     Name("DooTaskSharedWebView")
 
-    Events("onMessage", "onLoadStart", "onLoadEnd", "onUrlChange", "onOpenWindow", "onAttach")
+    Events("onMessage", "onLoadStart", "onLoadEnd", "onUrlChange", "onOpenWindow", "onAttach", "onProcessTerminate")
 
     OnCreate {
       SharedWebViewRegistry.shared.emit = { [weak self] name, body in
@@ -199,9 +199,13 @@ final class SharedWebViewRegistry: NSObject, WKHTTPCookieStoreObserver {
     instances.values.forEach { $0.attachToActive() }
   }
 
+  func attachedHostId(of instance: SharedWebViewInstance) -> String? {
+    hosts.first(where: { $0.value.view != nil && $0.value.view === instance.webView.superview })?.key
+  }
+
   func state(_ id: String) -> [String: Any] {
     let instance = instances[id]
-    let attached = hosts.first(where: { $0.value.view != nil && $0.value.view === instance?.webView.superview })?.key
+    let attached = instance.flatMap { attachedHostId(of: $0) }
     return [
       "created": instance != nil,
       "activeHostId": instance?.activeHostId ?? NSNull(),
@@ -228,6 +232,7 @@ final class SharedWebViewInstance: NSObject, WKScriptMessageHandler, WKNavigatio
   private(set) var activeHostId: String?
   private var userAgentSuffix: String?
   private var documentStartScript: String?
+  private var lastUrl: String?
   private var urlObservation: NSKeyValueObservation?
 
   init(id: String, options: SharedWebViewOptions, registry: SharedWebViewRegistry) {
@@ -264,7 +269,11 @@ final class SharedWebViewInstance: NSObject, WKScriptMessageHandler, WKNavigatio
     }
     #endif
     urlObservation = webView.observe(\.url, options: [.new]) { [weak self] view, _ in
-      self?.emit("onUrlChange", ["url": view.url?.absoluteString])
+      let next = view.url?.absoluteString
+      if let scheme = view.url?.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+        self?.lastUrl = next
+      }
+      self?.emit("onUrlChange", ["url": next])
     }
     applyUserScripts()
   }
@@ -324,6 +333,7 @@ final class SharedWebViewInstance: NSObject, WKScriptMessageHandler, WKNavigatio
 
   func load(url: String) {
     guard let target = URL(string: url) else { return }
+    lastUrl = url
     guard let registry else { return }
     registry.syncCookies(into: webView.configuration.websiteDataStore.httpCookieStore) { [weak webView] in
       webView?.load(URLRequest(url: target))
@@ -346,7 +356,10 @@ final class SharedWebViewInstance: NSObject, WKScriptMessageHandler, WKNavigatio
   func attachToActive() {
     guard let target = registry?.host(activeHostId) else { return }
     let (hostId, host) = target
-    if webView.superview === host { return }
+    if webView.superview === host {
+      host.clearSnapshot()
+      return
+    }
     // 从页面占位搬走时留截图占住画面：返回（含侧滑）时下层页面先露出来，WebView 要等出栈后才搬回
     if let from = webView.superview as? SharedWebViewHostView, !from.isPark {
       from.showSnapshot(of: webView)
@@ -398,15 +411,36 @@ final class SharedWebViewInstance: NSObject, WKScriptMessageHandler, WKNavigatio
   }
 
   func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+    NSLog("[DooTaskSharedWebView] didFail id=%@ url=%@ error=%@", id, webView.url?.absoluteString ?? lastUrl ?? "nil", error.localizedDescription)
     emit("onLoadEnd", ["url": webView.url?.absoluteString, "success": false])
   }
 
   func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+    NSLog("[DooTaskSharedWebView] didFailProvisionalNavigation id=%@ url=%@ error=%@", id, webView.url?.absoluteString ?? lastUrl ?? "nil", error.localizedDescription)
     emit("onLoadEnd", ["url": webView.url?.absoluteString, "success": false])
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-    webView.reload()
+    let targetUrl = webView.url?.absoluteString ?? lastUrl
+    let attachedHost = registry?.attachedHostId(of: self)
+    NSLog(
+      "[DooTaskSharedWebView] WebContent 进程终止 id=%@ activeHost=%@ attachedHost=%@ url=%@",
+      id,
+      activeHostId ?? "nil",
+      attachedHost ?? "nil",
+      targetUrl ?? "nil"
+    )
+    emit("onProcessTerminate", ["url": targetUrl, "activeHostId": activeHostId, "attachedHostId": attachedHost])
+    // 内置本地服务页面（带 bridge 且加载 localhost/127.0.0.1）交由 JS 侧先确认本地 NWListener 就绪后再重载，
+    // 避免后台回收 socket 后立即 reload() 失败导致页面僵死。
+    let host = targetUrl.flatMap { URL(string: $0)?.host?.lowercased() }
+    let isLocalWeb = options.bridge && (host == "localhost" || host == "127.0.0.1")
+    if isLocalWeb { return }
+    if webView.url != nil {
+      webView.reload()
+    } else if let targetUrl {
+      load(url: targetUrl)
+    }
   }
 
   // MARK: - WKUIDelegate
@@ -581,6 +615,7 @@ final class SharedWebViewHostView: ExpoView {
   func showSnapshot(of webView: UIView) {
     guard webView.window != nil, let image = webView.snapshotView(afterScreenUpdates: false) else { return }
     clearSnapshot()
+    image.isUserInteractionEnabled = false
     image.frame = bounds
     image.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     addSubview(image)

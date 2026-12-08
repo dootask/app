@@ -12,7 +12,8 @@ import { Linking, Platform, StyleSheet } from 'react-native';
 import { WebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
 import type { ShouldStartLoadRequest, WebViewOpenWindowEvent } from 'react-native-webview/lib/WebViewTypes';
 
-import { APP_VERSION_NAME } from '../config';
+import { APP_VERSION_NAME, DEV_WEB_URL, LOCAL_WEB_ORIGIN } from '../config';
+import { ensureWebServer } from '../native/webServer';
 import { dispatchCall } from './dispatcher';
 import { buildSnapshot, getInjectedScript, registerPage, unregisterPage, type PageHandle } from './pages';
 import { parseBridgeCall, type PageInfo } from './protocol';
@@ -180,7 +181,17 @@ export const BridgeWebView = forwardRef<BridgeWebViewHandle, BridgeWebViewProps>
     [rest.onShouldStartLoadWithRequest],
   );
 
-  const reload = useCallback(() => webviewRef.current?.reload(), []);
+  const reloadOnTerminate = useCallback(() => {
+    console.warn('[BridgeWebView] 渲染进程终止，准备重载', { pageName: info.pageName, url });
+    const isLocal = !DEV_WEB_URL && (url.startsWith(LOCAL_WEB_ORIGIN) || url.startsWith('http://127.0.0.1:'));
+    if (isLocal) {
+      void ensureWebServer()
+        .catch((error) => console.warn('[BridgeWebView] 重启本地服务失败', error))
+        .finally(() => webviewRef.current?.reload());
+      return;
+    }
+    webviewRef.current?.reload();
+  }, [info.pageName, url]);
 
   const source = useMemo(() => toSource(url), [url]);
 
@@ -209,8 +220,8 @@ export const BridgeWebView = forwardRef<BridgeWebViewHandle, BridgeWebViewProps>
       webviewDebuggingEnabled={__DEV__}
       sharedCookiesEnabled
       thirdPartyCookiesEnabled
-      onContentProcessDidTerminate={reload}
-      onRenderProcessGone={reload}
+      onContentProcessDidTerminate={reloadOnTerminate}
+      onRenderProcessGone={reloadOnTerminate}
       {...rest}
       {...(Platform.OS === 'android' ? {
         hapticBackEnabled: nativePreferences.hapticBackEnabled,

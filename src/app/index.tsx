@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { getLocales } from 'expo-localization';
 import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +9,7 @@ import { SharedBridgeWebView } from '../bridge/SharedBridgeWebView';
 import { usePageActive } from '../bridge/hooks';
 import { handleBackPress } from '../bridge/navigation';
 import { SnapshotOverlay, usePageWebViewOverrides } from '../bridge/modules/webview/overrides';
+import { hideSnapshot } from '../bridge/modules/webview/state';
 import type { PageInfo } from '../bridge/protocol';
 import { FIRST_PAGE_NAME } from '../config';
 import { clearAllNotifications, refreshNotificationPermission } from '../features/notifications';
@@ -92,6 +93,28 @@ function ReadyMainPage({ bridgeRef: ref, webLoadedRef, webUrl }: {
     },
     () => ref.current?.page?.invokeWindow('__onPagePause'),
   );
+
+  // 前台兜底：若网页侧因 IDB 挂起或异常未能隐藏 SnapshotOverlay，4 秒后由原生侧强制撤掉，避免静态截图一直盖在首页上
+  useEffect(() => {
+    if (!webViewValues.snapshotVisible) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      clearTimeout(timer);
+      if (AppState.currentState !== 'active') return;
+      timer = setTimeout(() => {
+        const page = ref.current?.page;
+        if (!page || AppState.currentState !== 'active') return;
+        console.warn('[index] 前台恢复后 SnapshotOverlay 超时未隐藏，强制关闭');
+        hideSnapshot(page);
+      }, 4000);
+    };
+    arm();
+    const sub = AppState.addEventListener('change', arm);
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, [webViewValues.snapshotVisible, ref]);
 
   // 只在获得焦点时接管返回键，否则被扫码/预览等原生页覆盖时仍会抢走返回事件
   useFocusEffect(useCallback(() => {

@@ -11,7 +11,11 @@ registerModule('webview', {
   createSnapshot,
 
   showSnapshot(page) {
-    if (getPageWebViewState(page).values.snapshotUri) patchWebView(page, { snapshotVisible: true });
+    const state = getPageWebViewState(page);
+    if (state.values.snapshotUri) {
+      if (!state.values.snapshotVisible) console.info('[bridge/webview] showSnapshot', { pageName: page.pageName });
+      patchWebView(page, { snapshotVisible: true });
+    }
   },
 
   hideSnapshot,

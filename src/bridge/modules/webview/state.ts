@@ -114,6 +114,7 @@ export async function createSnapshot(page: PageHandle, callbackRef: unknown) {
 export function hideSnapshot(page: PageHandle) {
   // 前台 hide 使正在后台创建的快照失效，避免异步完成后重新盖住页面。
   const state = getPageWebViewState(page);
+  if (state.values.snapshotVisible) console.info('[bridge/webview] hideSnapshot', { pageName: page.pageName });
   state.captureVersion++;
   patchWebView(page, { snapshotVisible: false });
 }

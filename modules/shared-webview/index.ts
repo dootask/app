@@ -24,6 +24,8 @@ export interface SharedWebViewEvents {
   /** target=_blank / window.open，WebView 不新开窗口 */
   onOpenWindow: (event: { targetUrl: string }) => void;
   onAttach: (event: { hostId: string }) => void;
+  /** 渲染进程被系统回收（iOS WebContent / Android RenderProcess） */
+  onProcessTerminate: (event: { url: string | null; activeHostId?: string | null; attachedHostId?: string | null }) => void;
 }
 
 export interface SharedWebViewState {
