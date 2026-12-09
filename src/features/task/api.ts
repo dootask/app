@@ -80,6 +80,65 @@ export interface Place {
   name: string;
 }
 
+export type CustomFieldType = 'text' | 'textarea' | 'number' | 'select' | 'multi_select' | 'date' | 'user' | 'checkbox' | 'url';
+
+export interface CustomFieldOption {
+  id: string;
+  label: string;
+  color?: string;
+}
+
+export interface CustomFieldConfig {
+  icon?: string;
+  max_length?: number;
+  placeholder?: string;
+  precision?: number;
+  unit?: string;
+  unit_position?: 'prefix' | 'suffix';
+  min?: number | null;
+  max?: number | null;
+  options?: CustomFieldOption[];
+  include_time?: boolean;
+  multiple?: boolean;
+  scope?: 'project' | 'all';
+}
+
+export interface CustomField {
+  id: number;
+  scope: 'global' | 'project';
+  name: string;
+  type: CustomFieldType;
+  description: string;
+  config: CustomFieldConfig;
+  defaultValue: unknown;
+  required: boolean;
+  value: unknown;
+}
+
+export interface MoveFieldPreview {
+  kept: {
+    fieldId: number;
+    name: string;
+    display: string;
+    filteredUserIds: number[];
+    needsRefill: boolean;
+    field: CustomField;
+  }[];
+  dropped: {
+    fieldId: number;
+    name: string;
+    display: string;
+  }[];
+  added: {
+    fieldId: number;
+    hasDefault: boolean;
+    required: boolean;
+    needsInput: boolean;
+    field: CustomField;
+  }[];
+  users: WebUser[];
+}
+
 export interface MoveParams {
   copy: boolean;
   projectId: number;
@@ -90,6 +149,8 @@ export interface MoveParams {
   complete?: boolean;
   owners: number[];
   assists: number[];
+  /** 跨项目移动 / 复制补充或覆盖的自定义字段值 */
+  customFields?: Record<string, unknown>;
 }
 
 /** 动态里的变化：值、标签、成员（ids 为用户 id，names 为没有 id 的名字） */
@@ -156,7 +217,7 @@ export interface HandoffOptions {
   version: string;
 }
 
-/** 任务模板：选了填入名称（title）与描述（content） */
+/** 任务模板：选了填入名称（title）、描述（content）与预设自定义字段（customFields） */
 export interface TaskTemplate {
   id: number;
   name: string;
@@ -164,6 +225,7 @@ export interface TaskTemplate {
   content: string;
   projectId: number;
   projectName: string;
+  customFields?: Record<string, unknown> | null;
 }
 
 /** 新建任务的项目与列表 */
@@ -203,6 +265,7 @@ export interface AddParams {
   visibilityUsers: number[];
   subtasks: AddSubtask[];
   templateId: number;
+  customFields?: Record<string, unknown>;
 }
 
 export interface AiParams {
@@ -247,6 +310,8 @@ export const taskAddApi = {
     shellRequest<{ place: AddPlace | null; userId: number; users: WebUser[]; defaultTime: [string, string]; language: string; ai: boolean }>('taskAdd.init', place),
   /** 名称下一排的模板；more 为还有没列出的，defaultId 为本项目的默认模板（0 为没有） */
   templates: (projectId: number) => shellRequest<{ list: TaskTemplate[]; more: boolean; defaultId: number }>('taskAdd.templates', { projectId }),
+  /** 项目当前启用的自定义字段（含解析后的初始默认值与默认成员） */
+  fields: (projectId: number) => shellRequest<{ list: CustomField[]; users: WebUser[] }>('taskAdd.fields', { projectId }),
   searchTemplates: (projectId: number, keyword: string, page: number) =>
     shellRequest<{ list: TaskTemplate[]; hasMore: boolean }>('taskAdd.searchTemplates', { projectId, keyword, page }),
   members: (projectId: number) => shellRequest<WebMember[]>('task.members', { projectId }),
@@ -304,6 +369,9 @@ export const taskApi = {
   setPriority: (id: number, level: number) => shellRequest<Msg>('task.setPriority', { id, level }),
   /** 项目成员，projectId 不传为任务所在项目（移动、复制时取目标项目） */
   members: (id: number, projectId?: number) => shellRequest<WebMember[]>('task.members', { id, projectId }),
+  /** 全部成员（成员型自定义字段 scope='all' 用） */
+  allMembers: () => shellRequest<WebMember[]>('task.allMembers'),
+  setCustomFields: (id: number, values: Record<string | number, unknown>) => shellRequest<Msg>('task.setCustomFields', { id, values }),
   setOwners: (id: number, owners: number[]) => shellRequest<Msg>('task.setOwners', { id, owners }),
   setAssists: (id: number, assists: number[]) => shellRequest<Msg>('task.setAssists', { id, assists }),
   /** 交给 AI 员工（employee 为 task.employee.options 里的 userid），结果随 task.update 推送 */
@@ -338,6 +406,8 @@ export const taskApi = {
   send: (id: number, options: { targets: string[]; message: string; aiNew?: boolean; aiUserids: number[] }) => shellRequest<Msg>('task.send', { id, ...options }),
   /** 目标项目的工作流状态，没有工作流时为空 */
   moveFlow: (id: number, projectId: number) => shellRequest<FlowItem[]>('task.moveFlow', { id, projectId }),
+  /** 跨项目移动 / 复制的自定义字段预检 */
+  movePreview: (id: number, projectId: number) => shellRequest<MoveFieldPreview>('task.movePreview', { id, projectId }),
   move: (id: number, params: MoveParams) => shellRequest<Msg>('task.move', { id, ...params }),
   /** 任务对话里最新的几条消息（不含系统消息，按时间先后），还没有对话时为空 */
   discussion: (id: number) => shellRequest<Omit<Page<TaskMessage>, 'hasMore'>>('task.discussion', { id }),

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import type { Block, WebUser } from '../dialog/message/types';
 import { takeNativePreload } from '../shared-webview/coordinator';
 import { onShellBoot, onShellEvent, shellRequest } from '../shared-webview/shellRpc';
+import type { CustomField } from './api';
 
 /**
  * 原生任务详情页的数据：经共享 WebView 订阅网页端 store 里的任务（网页端见 utils/sharedWebViewTaskSession.js，
@@ -89,6 +90,7 @@ export interface WebTask {
   subtasks: Subtask[];
   related: RelatedTask[];
   employee: TaskEmployee;
+  customFields?: CustomField[];
 }
 
 export type TaskEmployeeStatus = 'working' | 'review' | 'help' | 'failed';

@@ -22,6 +22,8 @@ import { addForm, canSubmit, isAddDirty, NAME_MAX, submitTaskAdd, useAddForm, us
 import { ADD_PICKER_TEXTS, useAddPickers } from './AddPickers';
 import { taskApi } from './api';
 import { toastFailure } from './confirm';
+import { CUSTOM_FIELD_TEXTS, CustomFieldValue, useCustomFieldEditor } from './CustomFieldEditors';
+import { resolveCustomFieldIcon } from './customFieldIcons';
 import { TASK_AI_TEXTS, TaskAiSheet } from './TaskAiSheet';
 import { DESCRIPTION_TEXTS, descriptionTone } from './TaskDescription';
 import { People, PriorityPill, PropRow, PropText } from './TaskProps';
@@ -29,7 +31,7 @@ import { AddRow, RowSeparator, SectionButton, TaskSection } from './TaskSection'
 import { formatRange } from './times';
 
 const TEXTS = [
-  ...ADD_PICKER_TEXTS, ...DESCRIPTION_TEXTS, ...TASK_AI_TEXTS,
+  ...ADD_PICKER_TEXTS, ...DESCRIPTION_TEXTS, ...TASK_AI_TEXTS, ...CUSTOM_FIELD_TEXTS,
   '新建任务', '添加', '任务名称', '添加描述', '暂无项目', '更多', '查看', '添加成功', '子任务', '添加子任务',
   '确定要放弃新建任务吗？', '放弃', '加载失败',
 ] as const;
@@ -50,6 +52,7 @@ export function TaskAddScreen() {
   const insets = useSafeAreaInsets();
   const form = useAddForm();
   const pickers = useAddPickers(colors);
+  const fieldEditor = useCustomFieldEditor({ language: form.init?.language ?? 'zh-Hans', colors });
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
@@ -126,8 +129,14 @@ export function TaskAddScreen() {
   }
 
   const { owners, assists, times, priority, visibility, visibilityUsers, subtasks, templateId } = form;
-  const users: Record<number, WebUser> = Object.fromEntries([...init.self, ...(form.members?.list ?? [])].map((user) => [user.userid, user]));
+  const users: Record<number, WebUser> = Object.fromEntries([
+    ...init.self,
+    ...(form.members?.list ?? []),
+    ...(form.customFields?.users ?? []),
+  ].map((user) => [user.userid, user]));
   const templateList = form.templates?.projectId === place.projectId ? form.templates : null;
+  const customFields = form.customFields?.projectId === place.projectId ? form.customFields.list : [];
+  const projectMembers = form.members?.projectId === place.projectId ? form.members.list : undefined;
   const openContent = () => router.push({ pathname: '/task-content', params: { id: 0 } });
 
   return (
@@ -191,6 +200,27 @@ export function TaskAddScreen() {
               ? <People ids={visibilityUsers} users={users} colors={colors} />
               : <PropText colors={colors}>{t(visibility === 1 ? '项目人员可见' : '任务人员可见')}</PropText>}
           </PropRow>
+          {customFields.map((field) => (
+            <PropRow
+              key={field.id}
+              icon={resolveCustomFieldIcon(field)}
+              label={field.name}
+              required={field.required}
+              editable
+              colors={colors}
+              onPress={() => fieldEditor.edit(
+                field,
+                form.customValues[field.id],
+                (next) => {
+                  addForm.setCustomField(field.id, next);
+                  return Promise.resolve();
+                },
+                { projectId: place.projectId, members: projectMembers },
+              )}
+            >
+              <CustomFieldValue field={field} value={form.customValues[field.id]} users={users} colors={colors} />
+            </PropRow>
+          ))}
         </View>
 
         <TaskSection
@@ -221,6 +251,7 @@ export function TaskAddScreen() {
         </TaskSection>
       </KeyboardAwareScrollView>
       {pickers.element}
+      {fieldEditor.sheets}
       {aiOpen && <TaskAiSheet colors={colors} onClose={() => setAiOpen(false)} />}
     </View>
   );

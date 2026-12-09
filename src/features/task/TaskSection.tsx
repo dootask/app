@@ -78,13 +78,16 @@ export function AddRow({ icon, label, colors, onPress }: { icon: LucideIcon; lab
 }
 
 /** 底部弹窗里的设置行：图标、名称，右侧是值 */
-export function SheetRow({ icon, label, danger, disabled, colors, onPress, children }: {
-  icon: LucideIcon; label: string; danger?: boolean; disabled?: boolean; colors: Colors; onPress: () => void; children?: ReactNode;
+export function SheetRow({ icon, label, required, danger, disabled, colors, onPress, children }: {
+  icon: LucideIcon; label: string; required?: boolean; danger?: boolean; disabled?: boolean; colors: Colors; onPress: () => void; children?: ReactNode;
 }) {
   return (
     <Pressable disabled={disabled} onPress={onPress} style={({ pressed: down }) => [styles.sheetRow, down && { backgroundColor: colors.fillPressed }]}>
       <Icon icon={icon} color={danger ? colors.danger : colors.text3} size={20} />
-      <Text style={[typography.callout, styles.label, { color: danger ? colors.danger : colors.text2 }]} numberOfLines={1}>{label}</Text>
+      <Text style={[typography.callout, styles.label, { color: danger ? colors.danger : colors.text2 }]} numberOfLines={1}>
+        {label}
+        {required && <Text style={{ color: colors.danger }}>{' *'}</Text>}
+      </Text>
       <View style={styles.content}>{children}</View>
     </Pressable>
   );

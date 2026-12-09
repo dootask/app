@@ -17,13 +17,16 @@ const fromMirror = (date: Date) => new Date(date.getUTCFullYear(), date.getUTCMo
  * 日历 + 时分滚轮（点日历顶部的时间切换到滚轮），选的是本机时间。
  * 不标「今天」：组件按 UTC 算今天，凌晨会标错日子；今天之前不可选时第一个可选日即今天
  */
-export const DateTimePicker = memo(function DateTimePicker({ date, minDate, language, colors, onChange }: {
+export const DateTimePicker = memo(function DateTimePicker({ date, minDate, language, colors, timePicker = true, onChange }: {
   date: Date;
   /** 最早可选的日子（只看日期） */
   minDate?: Date;
   /** 网页的当前语言，如 zh-Hans、en */
   language: string;
-  colors: Colors; onChange: (date: Date) => void;
+  colors: Colors;
+  /** 是否显示时分选择（默认显示） */
+  timePicker?: boolean;
+  onChange: (date: Date) => void;
 }) {
   const value = useMemo(() => toMirror(date), [date]);
   const min = useMemo(() => minDate && new Date(Date.UTC(minDate.getFullYear(), minDate.getMonth(), minDate.getDate())), [minDate]);
@@ -40,7 +43,7 @@ export const DateTimePicker = memo(function DateTimePicker({ date, minDate, lang
       firstDayOfWeek={language === 'en' ? 0 : 1}
       date={value}
       minDate={min}
-      timePicker
+      timePicker={timePicker}
       onChange={handleChange}
       styles={{
         header: { paddingHorizontal: 0 },

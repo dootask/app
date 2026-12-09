@@ -13,7 +13,9 @@ import { radius, spacing, typography, type Colors } from '../../ui/tokens';
 import type { WebMember, WebUser } from '../dialog/message/types';
 import { formatDay, formatTime } from '../dialog/parts';
 import { MemberPicker } from '../dialog/TodoSetSheet';
-import { flowColor, taskApi, type Msg } from './api';
+import { flowColor, taskApi, type CustomField, type Msg } from './api';
+import { CUSTOM_FIELD_TEXTS, CustomFieldValue, isCustomFieldEmpty, useCustomFieldEditor } from './CustomFieldEditors';
+import { resolveCustomFieldIcon } from './customFieldIcons';
 import { confirmDialog } from '../../ui/Dialog';
 import { DELAY_TEXTS, DelaySheet } from './DelaySheet';
 import { TAG_TEXTS, TagPill, TagSheet } from './TagSheet';
@@ -34,7 +36,7 @@ const LOOPS = [
 ] as const;
 
 export const PROPS_TEXTS = [
-  ...DELAY_TEXTS, ...TAG_TEXTS, ...TIME_SHEET_TEXTS, ...TIMES_CHANGE_TEXTS, ...LOOPS.map((item) => item.label),
+  ...DELAY_TEXTS, ...TAG_TEXTS, ...TIME_SHEET_TEXTS, ...TIMES_CHANGE_TEXTS, ...CUSTOM_FIELD_TEXTS, ...LOOPS.map((item) => item.label),
   '属性', '状态', '负责人', '协助人员', '计划时间', '优先级', '标签', '可见性', '重复周期', '未设置', '项目人员', '任务人员', '指定成员', '项目人员可见',
   '任务人员可见', '任务延期', '修改时间', '清除时间', '超期未完成', '下个周期', '自定义', '每(*)天', '重复周期（天）', '请输入1-999之间的整数', '修改负责人', '修改协助人员',
   '选择指定人员', '添加成员', '未指定成员', '最多只能选择(*)个', '你当前是负责人，确定要转为协助人员吗？', '周期任务的子任务时间将被重置，是否继续？', '确定', '加载失败', '重试', '暂无',
@@ -77,6 +79,7 @@ type Picking = 'owners' | 'assists' | 'visibility';
 export function useTaskProps(task: WebTask, userId: number, defaultTime: [string, string], language: string, colors: Colors) {
   const [sheet, setSheet] = useState<'time' | 'delay' | 'tags' | Picking | null>(null);
   const times = useTimesChange(task, colors);
+  const fieldEditor = useCustomFieldEditor({ language, colors });
   const { id } = task;
 
   const save = useCallback((call: Promise<Msg>) => call.then(toastMsg, (error: unknown) => {
@@ -214,6 +217,15 @@ export function useTaskProps(task: WebTask, userId: number, defaultTime: [string
     });
   };
 
+  const pressCustomField = (field: CustomField) => {
+    fieldEditor.edit(
+      field,
+      field.value,
+      (next) => save(taskApi.setCustomFields(id, { [field.id]: next })),
+      { projectId: task.projectId },
+    );
+  };
+
   const close = () => setSheet(null);
 
   const sheets: ReactNode = (
@@ -278,6 +290,7 @@ export function useTaskProps(task: WebTask, userId: number, defaultTime: [string
         />
       )}
       {times.sheet}
+      {fieldEditor.sheets}
     </>
   );
 
@@ -290,6 +303,7 @@ export function useTaskProps(task: WebTask, userId: number, defaultTime: [string
     pressTags: () => setSheet('tags'),
     pressOwners: () => setSheet('owners'),
     pressAssists: () => setSheet('assists'),
+    pressCustomField,
     reviewer,
     pressEmployee,
     pickEmployee,
@@ -310,6 +324,7 @@ interface PropRowData {
   key: string;
   icon: LucideIcon;
   label: string;
+  required?: boolean;
   set: boolean;
   onPress: () => void;
   content: ReactNode;
@@ -389,13 +404,25 @@ export function TaskProps({ task, users, editable, colors, actions, sections, on
     key: 'employee', icon: Bot, label: t('AI 员工'), set: !!assignment, onPress: actions.pickEmployee,
     content: assignment && <EmployeeChip assignment={assignment} colors={colors} />,
   });
+  const customRows: PropRowData[] = (task.customFields ?? []).map((field) => ({
+    key: `cf_${field.id}`,
+    icon: resolveCustomFieldIcon(field),
+    label: field.name,
+    required: field.required,
+    set: field.required || !isCustomFieldEmpty(field, field.value),
+    onPress: () => actions.pressCustomField(field),
+    content: <CustomFieldValue field={field} value={field.value} users={users} colors={colors} openUrl={!editable} />,
+  }));
   const shown = rows.filter((row) => row.set);
+  const shownCustom = customRows.filter((row) => row.set);
   const rest = editable ? rows.filter((row) => !row.set && (row.key !== 'employee' || options.length > 0)) : [];
+  const restCustom = editable ? customRows.filter((row) => !row.set) : [];
   const addable = editable ? sections : [];
 
   const pressPlus = () => showActionSheet({
     groups: [
       rest.map((row) => ({ key: row.key, label: row.key === 'employee' ? t('交给 AI 员工') : row.label, icon: row.icon, onPress: row.onPress })),
+      restCustom.map((row) => ({ key: row.key, label: row.label, icon: row.icon, onPress: row.onPress })),
       addable.map((item) => ({ key: item.key, label: item.label, icon: item.icon, onPress: item.onAdd })),
     ].filter((group) => group.length > 0),
   });
@@ -421,14 +448,19 @@ export function TaskProps({ task, users, editable, colors, actions, sections, on
           {row.content}
         </PropRow>
       ))}
-      {rest.length + addable.length > 0 && (
+      {shownCustom.map((row) => (
+        <PropRow key={row.key} icon={row.icon} label={row.label} required={row.required} editable={editable} colors={colors} onPress={row.onPress}>
+          {row.content}
+        </PropRow>
+      ))}
+      {rest.length + restCustom.length + addable.length > 0 && (
         <Pressable
           onPress={pressPlus}
           style={({ pressed: down }) => [styles.row, down && { backgroundColor: colors.fillPressed }]}
         >
           <View style={styles.line}><Icon icon={Plus} color={colors.text3} size={ICON_SIZE} /></View>
           <Text style={[typography.subhead, styles.labelText, styles.rest, { color: colors.text3 }]} numberOfLines={1}>
-            {[...rest, ...addable].map((item) => item.label).join(' · ')}
+            {[...rest, ...restCustom, ...addable].map((item) => item.label).join(' · ')}
           </Text>
         </Pressable>
       )}
@@ -437,8 +469,8 @@ export function TaskProps({ task, users, editable, colors, actions, sections, on
 }
 
 /** 一行属性：图标、名称，右侧内容（多行时图标、名称对着第一行） */
-export function PropRow({ icon, label, editable, colors, onPress, children }: {
-  icon: LucideIcon; label: string; editable: boolean; colors: Colors; onPress: () => void; children: ReactNode;
+export function PropRow({ icon, label, required, editable, colors, onPress, children }: {
+  icon: LucideIcon; label: string; required?: boolean; editable: boolean; colors: Colors; onPress: () => void; children: ReactNode;
 }) {
   return (
     <Pressable
@@ -448,7 +480,10 @@ export function PropRow({ icon, label, editable, colors, onPress, children }: {
     >
       <View style={styles.line}><Icon icon={icon} color={colors.text3} size={ICON_SIZE} /></View>
       {/* 标签列定宽对齐；英文等较长的标签（如 AI employee）折成两行，不截断 */}
-      <Text style={[typography.subhead, styles.labelText, styles.label, { color: colors.text3 }]} numberOfLines={2}>{label}</Text>
+      <Text style={[typography.subhead, styles.labelText, styles.label, { color: colors.text3 }]} numberOfLines={2}>
+        {label}
+        {required && <Text style={{ color: colors.danger }}>{' *'}</Text>}
+      </Text>
       <View style={styles.content}>{children}</View>
     </Pressable>
   );

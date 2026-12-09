@@ -13,15 +13,26 @@ import { RichBlocks } from '../dialog/message/RichText';
 import { formatDay, formatTime } from '../dialog/parts';
 import { addForm, canSubmit, isAddDirty, NAME_MAX, plainHtml, plainText, submitTaskAdd, useAddForm, useContentPreview } from './addForm';
 import { ADD_PICKER_TEXTS, useAddPickers } from './AddPickers';
-import { taskApi } from './api';
+import { taskApi, type CustomField } from './api';
 import { confirmDialog } from '../../ui/Dialog';
 import { toastFailure } from './confirm';
+import { resolveCustomFieldIcon } from './customFieldIcons';
+import {
+  CUSTOM_FIELD_TEXTS,
+  formatCustomFieldNumber,
+  getCachedCustomFieldUser,
+  isCustomFieldEmpty,
+  resolveCustomFieldOptions,
+  satisfiesCustomFieldRequired,
+  useCustomFieldEditor,
+} from './CustomFieldEditors';
+import type { WebUser } from '../dialog/message/types';
 import { descriptionTone } from './TaskDescription';
 import { TASK_AI_TEXTS, TaskAiSheet } from './TaskAiSheet';
 import { AvatarStack } from './TaskSection';
 
 export const QUICK_ADD_TEXTS = [
-  ...ADD_PICKER_TEXTS, ...TASK_AI_TEXTS,
+  ...ADD_PICKER_TEXTS, ...TASK_AI_TEXTS, ...CUSTOM_FIELD_TEXTS,
   '新建任务', '创建', '全屏', '任务名称', '添加描述', '编辑描述', '[owner_self].我', '负责人', '计划时间', '优先级', '暂无项目', '加载失败', '添加成功', '查看', '子任务',
   '确定要放弃新建任务吗？', '放弃',
 ] as const;
@@ -48,6 +59,7 @@ export function TaskQuickAdd({ colors, onClose, onExpand }: {
   useTranslations(QUICK_ADD_TEXTS);
   const form = useAddForm();
   const pickers = useAddPickers(colors);
+  const fieldEditor = useCustomFieldEditor({ language: form.init?.language ?? 'zh-Hans', colors });
   const nameInput = useRef<ComponentRef<typeof TextInput>>(null);
   const descInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [saving, setSaving] = useState(false);
@@ -82,7 +94,15 @@ export function TaskQuickAdd({ colors, onClose, onExpand }: {
 
   const { init, place } = form;
   const valid = canSubmit(form) && !saving;
-  const users = Object.fromEntries([...(init?.self ?? []), ...(form.members?.list ?? [])].map((user) => [user.userid, user]));
+  const users: Record<number, WebUser> = Object.fromEntries([
+    ...(init?.self ?? []),
+    ...(form.members?.list ?? []),
+    ...(form.customFields?.users ?? []),
+  ].map((user) => [user.userid, user]));
+  const requiredFields = place && form.customFields?.projectId === place.projectId
+    ? form.customFields.list.filter((field) => field.required)
+    : [];
+  const projectMembers = place && form.members?.projectId === place.projectId ? form.members.list : undefined;
 
   const ownerLabel = () => {
     const [first] = form.owners;
@@ -118,6 +138,7 @@ export function TaskQuickAdd({ colors, onClose, onExpand }: {
       overlay={(
         <>
           {pickers.element}
+          {fieldEditor.sheets}
           {aiOpen && <TaskAiSheet colors={colors} onClose={() => setAiOpen(false)} />}
         </>
       )}
@@ -211,6 +232,32 @@ export function TaskQuickAdd({ colors, onClose, onExpand }: {
                   <ChipText muted={false} colors={colors}>{`${t('子任务')} ${form.subtasks.length}`}</ChipText>
                 </PropChip>
               )}
+              {requiredFields.map((field) => {
+                const value = form.customValues[field.id];
+                const filled = satisfiesCustomFieldRequired(field, value);
+                return (
+                  <PropChip
+                    key={field.id}
+                    colors={colors}
+                    muted={!filled}
+                    danger={!filled}
+                    onPress={() => fieldEditor.edit(
+                      field,
+                      value,
+                      (next) => {
+                        addForm.setCustomField(field.id, next);
+                        return Promise.resolve();
+                      },
+                      { projectId: place.projectId, members: projectMembers },
+                    )}
+                  >
+                    <Icon icon={resolveCustomFieldIcon(field)} color={filled ? colors.text3 : colors.danger} size={15} />
+                    <ChipText muted={!filled} colors={colors}>
+                      {filled ? formatChipValue(field, value, users) : `${field.name} *`}
+                    </ChipText>
+                  </PropChip>
+                );
+              })}
             </View>
           )}
         </View>
@@ -235,14 +282,33 @@ export function TaskQuickAdd({ colors, onClose, onExpand }: {
   );
 }
 
+function formatChipValue(field: CustomField, value: unknown, users: Record<number, WebUser>): string {
+  if (isCustomFieldEmpty(field, value)) return field.name;
+  if (field.type === 'select' || field.type === 'multi_select') {
+    const labels = resolveCustomFieldOptions(field, value).map((opt) => opt.label);
+    return labels.length > 0 ? labels.join(', ') : field.name;
+  }
+  if (field.type === 'number') return formatCustomFieldNumber(field, value) || field.name;
+  if (field.type === 'checkbox') return value === true ? `${field.name}: ${t('是')}` : field.name;
+  if (field.type === 'user') {
+    const ids = (Array.isArray(value) ? value : [value]).map(Number).filter((id) => id > 0);
+    if (ids.length === 0) return field.name;
+    const first = (users[ids[0]] ?? getCachedCustomFieldUser(ids[0]))?.nickname || `#${ids[0]}`;
+    return ids.length > 1 ? `${first} +${ids.length - 1}` : first;
+  }
+  return String(value);
+}
+
 /** 属性胶囊 */
-function PropChip({ colors, muted, onPress, children }: { colors: Colors; muted: boolean; onPress: () => void; children: ReactNode }) {
+function PropChip({ colors, muted, danger, onPress, children }: {
+  colors: Colors; muted: boolean; danger?: boolean; onPress: () => void; children: ReactNode;
+}) {
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed: down }) => [
         styles.chip,
-        muted ? { borderColor: colors.separator, borderWidth: 1 } : { backgroundColor: colors.fill },
+        muted ? { borderColor: danger ? colors.danger : colors.separator, borderWidth: 1 } : { backgroundColor: colors.fill },
         down && { opacity: pressed.iconOpacity },
       ]}
     >

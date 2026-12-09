@@ -371,7 +371,7 @@ function TaskDetail({ task, session, colors }: { task: WebTask; session: TaskSes
       {props.sheets}
       {subtasks.sheets}
       {(actions.sheet === 'move' || actions.sheet === 'copy') && (
-        <TaskMoveSheet key={actions.sheet} task={task} copy={actions.sheet === 'copy'} colors={colors} onClose={actions.closeSheet} />
+        <TaskMoveSheet key={actions.sheet} task={task} copy={actions.sheet === 'copy'} language={session.language} colors={colors} onClose={actions.closeSheet} />
       )}
       {actions.sheet === 'send' && (
         <TaskSendSheet taskId={task.id} colors={colors} onClose={actions.closeSheet} />

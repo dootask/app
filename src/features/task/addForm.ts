@@ -1,7 +1,9 @@
 import { useEffect, useReducer, useSyncExternalStore } from 'react';
 
+import { t } from '../../ui/i18n';
 import type { Block, WebMember, WebUser } from '../dialog/message/types';
-import { taskAddApi, taskApi, type AddPlace, type Priority, type TaskTemplate } from './api';
+import { taskAddApi, taskApi, type AddPlace, type CustomField, type Priority, type TaskTemplate } from './api';
+import { satisfiesCustomFieldRequired } from './CustomFieldEditors';
 import { atTime } from './times';
 
 /**
@@ -77,13 +79,20 @@ export interface AddForm {
   templateId: number;
   /** 套用模板时的名称与描述：之后改过（且不为空）再换模板要先确认覆盖 */
   baseline: { name: string; content: string };
+  /** 当前项目启用的自定义字段（含成员字段默认值涉及的用户信息） */
+  customFields: { projectId: number; list: CustomField[]; users: WebUser[] } | null;
+  /** 当前自定义字段填值（fieldId -> value） */
+  customValues: Record<number, unknown>;
+  /** 当前套用模板携带的自定义字段预设（解决模板与字段并行加载顺序问题） */
+  templateCustomFields: Record<string, unknown> | null;
 }
 
 function blank(name: string, content: string): AddForm {
   return {
     status: 'loading', error: '', init: null, place: null, name, content, initialContent: content, members: null,
     owners: [], assists: [], times: { start: 0, end: 0 }, priorities: [], priority: null, visibility: 1, visibilityUsers: [],
-    subtasks: [], templates: null, templateId: 0, baseline: { name: '', content: '' },
+    subtasks: [], templates: null, templateId: 0, baseline: { name: '', content: '' }, customFields: null, customValues: {},
+    templateCustomFields: null,
   };
 }
 
@@ -114,6 +123,32 @@ function priorityTimes(priority: Priority, defaultTime: [string, string]) {
   return { start: atTime(today, defaultTime[0]).getTime(), end: atTime(last, defaultTime[1]).getTime() };
 }
 
+function pad2(n: number) {
+  return String(n).padStart(2, '0');
+}
+
+function resolveTemplateFieldValue(field: CustomField, raw: unknown): unknown {
+  if (field.type === 'date' && raw === 'today') {
+    const now = new Date();
+    const day = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+    return field.config?.include_time ? `${day} ${pad2(now.getHours())}:${pad2(now.getMinutes())}` : day;
+  }
+  return Array.isArray(raw) ? [...raw] : raw;
+}
+
+function mergeCustomDefaults(list: CustomField[], templateRaw: Record<string, unknown> | null): Record<number, unknown> {
+  const next: Record<number, unknown> = {};
+  for (const field of list) {
+    const tplVal = templateRaw ? templateRaw[String(field.id)] : undefined;
+    if (tplVal !== undefined && tplVal !== null && tplVal !== '') {
+      next[field.id] = resolveTemplateFieldValue(field, tplVal);
+    } else if (field.value !== null && field.value !== undefined) {
+      next[field.id] = field.value;
+    }
+  }
+  return next;
+}
+
 /** 换了项目：取新项目的成员（不在其中的人去掉）与模板（本项目有默认模板且表单还是空的就套用） */
 function loadProject(projectId: number) {
   taskAddApi.members(projectId).then(current((list: WebMember[]) => {
@@ -133,10 +168,28 @@ function loadProject(projectId: number) {
     const template = res.list.find((item) => item.id === res.defaultId);
     if (template && !form.name.trim() && !form.content) applyTemplate(template);
   }), () => {});
+  taskAddApi.fields(projectId).then(current((res: { list: CustomField[]; users: WebUser[] }) => {
+    if (form.place?.projectId !== projectId) return;
+    update((prev) => ({
+      customFields: { projectId, list: res.list, users: res.users },
+      customValues: mergeCustomDefaults(res.list, prev.templateCustomFields),
+    }));
+  }), () => {});
 }
 
 function applyTemplate(template: TaskTemplate) {
-  update({ templateId: template.id, name: template.title, content: template.content, baseline: { name: template.title, content: template.content } });
+  const tplCustom = template.customFields && typeof template.customFields === 'object' ? template.customFields : null;
+  update((prev) => {
+    const list = prev.place && prev.customFields?.projectId === prev.place.projectId ? prev.customFields.list : [];
+    return {
+      templateId: template.id,
+      name: template.title,
+      content: template.content,
+      baseline: { name: template.title, content: template.content },
+      templateCustomFields: tplCustom,
+      ...(list.length > 0 ? { customValues: mergeCustomDefaults(list, tplCustom) } : {}),
+    };
+  });
 }
 
 /** 开始一次新建 */
@@ -175,8 +228,12 @@ export const addForm = {
 
   setPlace(place: AddPlace) {
     const changed = place.projectId !== form.place?.projectId;
-    update({ place });
+    update(changed ? { place, customFields: null, customValues: {}, templateCustomFields: null } : { place });
     if (changed) loadProject(place.projectId);
+  },
+
+  setCustomField(fieldId: number, value: unknown) {
+    update((prev) => ({ customValues: { ...prev.customValues, [fieldId]: value } }));
   },
 
   /** 负责人不再兼任协助人员；自己不是负责人且没有协助人员时，自己当协助人员（同网页） */
@@ -260,18 +317,33 @@ export function isAddDirty(value: AddForm) {
   return !!value.name.trim() || value.content !== value.initialContent || value.subtasks.length > 0;
 }
 
+export function missingRequiredCustomField(value: AddForm): CustomField | null {
+  if (!value.place || value.customFields?.projectId !== value.place.projectId) return null;
+  return value.customFields.list.find((field) => !satisfiesCustomFieldRequired(field, value.customValues[field.id])) ?? null;
+}
+
 export function canSubmit(value: AddForm) {
   return !!value.place && !!value.name.trim();
 }
 
 /**
- * 提交：先过负责人的时间冲突（checkConflicts 由界面列出来让用户决定，取消时 reject 空消息的 Error）
+ * 提交：先校验自定义必填字段，再过负责人的时间冲突（checkConflicts 由界面列出来让用户决定，取消时 reject 空消息的 Error）
  * @returns 提示文字与新任务 id
  */
 export function submitTaskAdd(checkConflicts: (owners: number[], start: number, end: number) => Promise<void>) {
   const value = form;
   const { place } = value;
   if (!place || !canSubmit(value)) return Promise.reject(new Error(''));
+  const missing = missingRequiredCustomField(value);
+  if (missing) return Promise.reject(new Error(t('请填写必填字段「(*)」', missing.name)));
+  const fields = value.customFields?.projectId === place.projectId ? value.customFields.list : [];
+  const customFields: Record<string, unknown> = {};
+  for (const field of fields) {
+    const raw = value.customValues[field.id];
+    if (raw !== undefined && raw !== null && raw !== '' && !(Array.isArray(raw) && raw.length === 0)) {
+      customFields[String(field.id)] = raw;
+    }
+  }
   const conflicts = value.owners.length > 0 && value.times.start > 0
     ? checkConflicts(value.owners, value.times.start, value.times.end)
     : Promise.resolve();
@@ -289,6 +361,7 @@ export function submitTaskAdd(checkConflicts: (owners: number[], start: number, 
     visibilityUsers: value.visibilityUsers,
     subtasks: value.subtasks.map(({ name, owner, start, end }) => ({ name, owner, start, end })),
     templateId: value.templateId,
+    customFields: Object.keys(customFields).length > 0 ? customFields : undefined,
   }));
 }
 
